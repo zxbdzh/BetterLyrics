@@ -17,7 +17,8 @@ public sealed class DisplayEngine : IDisposable
     private long _generation;
     private long _effectGeneration;
     private string? _lastText;
-    private double _lastAnchorMs;
+    // 行首时间既用于计算行内进度，也是区分“同一行重发”和“新行同文本”的身份。
+    private double _lastLineStartMs = double.NaN;
     private double _anchorPlaybackMs;
     private long _anchorWallTicks;
     private double _playbackRate = 1;
@@ -36,7 +37,8 @@ public sealed class DisplayEngine : IDisposable
     }
 
     public void SendLyric(string text, double anchorMs, double lineDurationMs,
-        List<CharTiming>? charTimings = null, double playbackRate = 1)
+        List<CharTiming>? charTimings = null, double playbackRate = 1,
+        double lineStartMs = 0, bool rewind = false)
     {
         lock (_sync)
         {
@@ -49,7 +51,7 @@ public sealed class DisplayEngine : IDisposable
                 {
                     // 暂停、切歌和退出后，旧回调不能重新覆盖设备上的时钟。
                     if (_disposed || generation != _generation) return;
-                    Flush(text, anchorMs, lineDurationMs, charTimings, playbackRate);
+                    Flush(text, anchorMs, lineDurationMs, charTimings, playbackRate, lineStartMs, rewind);
                 }
             }, null, 30, Timeout.Infinite);
         }
@@ -70,9 +72,10 @@ public sealed class DisplayEngine : IDisposable
 
             _showingClock = false;
             _lastText = text.Trim();
+            _lastLineStartMs = double.NaN;
             if (Protocol.DisplayWidth(_lastText) > _settings.ScrollThreshold ||
                 !Protocol.FitsSinglePacket(_lastText))
-                StartMarquee(_lastText, 0);
+                StartMarquee(_lastText, 0, 0, null);
             else
             {
                 WriteLayout(GetStaticLayout());
@@ -93,6 +96,7 @@ public sealed class DisplayEngine : IDisposable
             {
                 _showingClock = true;
                 _lastText = null;
+                _lastLineStartMs = double.NaN;
             }
         }
     }
@@ -104,13 +108,13 @@ public sealed class DisplayEngine : IDisposable
             CancelPending();
             StopEffect();
             _lastText = null;
-            _lastAnchorMs = 0;
+            _lastLineStartMs = double.NaN;
             _showingClock = false;
         }
     }
 
     private void Flush(string text, double anchorMs, double durationMs,
-        List<CharTiming>? timings, double playbackRate)
+        List<CharTiming>? timings, double playbackRate, double lineStartMs, bool rewind)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -118,13 +122,22 @@ public sealed class DisplayEngine : IDisposable
             return;
         }
         text = text.Trim();
-        if (!_showingClock && text == _lastText && Math.Abs(anchorMs - _lastAnchorMs) < 500)
-            return;
+
+        var sameLine = !_showingClock && lineStartMs == _lastLineStartMs && text == _lastText;
+        if (sameLine)
+        {
+            // 同一行的普通校时只把时钟对齐到上报位置，动画和已显示内容保持不动，避免整行重播。
+            _anchorPlaybackMs = anchorMs;
+            _anchorWallTicks = Environment.TickCount64;
+            _playbackRate = playbackRate;
+            // 只有显式回拖（上报位置真正倒退）才重建动画并重新定位。
+            if (!rewind) return;
+        }
 
         StopEffect();
         _showingClock = false;
         _lastText = text;
-        _lastAnchorMs = anchorMs;
+        _lastLineStartMs = lineStartMs;
         _anchorPlaybackMs = anchorMs;
         _anchorWallTicks = Environment.TickCount64;
         _playbackRate = playbackRate;
@@ -135,11 +148,7 @@ public sealed class DisplayEngine : IDisposable
         if (isLong)
         {
             if (_settings.AlternateSplit) StartAlternation(text, durationMs);
-            else if (_settings.AutoScroll)
-            {
-                if (Protocol.FitsSinglePacket(text)) TypeFullThenScroll(text, durationMs);
-                else StartMarquee(text, durationMs);
-            }
+            else if (_settings.AutoScroll) StartMarquee(text, lineStartMs, durationMs, timings);
             else
             {
                 WriteLayout(GetStaticLayout());
@@ -200,19 +209,12 @@ public sealed class DisplayEngine : IDisposable
         });
     }
 
-    private void TypeFullThenScroll(string text, double durationMs)
-    {
-        var count = Math.Max(1, text.EnumerateRunes().Count());
-        var halfDuration = durationMs > 0 ? durationMs / 2 : count * 80;
-        var speedMs = Math.Max(30, (int)(halfDuration / count));
-        StartTypewriter(text, speedMs, () =>
-        {
-            WriteLayout(Protocol.Layout.ScrollRight);
-            WriteText(text);
-        });
-    }
+    private double CurrentPositionMs() =>
+        _anchorPlaybackMs + (Environment.TickCount64 - _anchorWallTicks) * _playbackRate +
+        _settings.LatencyCompMs;
 
-    private void StartMarquee(string text, double durationMs)
+    private void StartMarquee(string text, double lineStartMs, double durationMs,
+        List<CharTiming>? timings)
     {
         WriteLayout(GetStaticLayout());
         var runes = text.EnumerateRunes().ToArray();
@@ -236,31 +238,97 @@ public sealed class DisplayEngine : IDisposable
             return;
         }
 
-        var stepMs = durationMs > 0
-            ? Math.Max(120, (int)((durationMs - 1600) / lastStart))
-            : 300;
-        var start = 0;
+        // 时间基准可用时窗口跟着当前应唱的字走；歌名等没有行时间的数据按固定步进滚一遍。
+        var hasTimeline = timings is { Count: > 0 } || durationMs > 0;
+        var windowStart = -1;
+        var stepStart = 0;
         StartEffect(() =>
         {
-            var width = 0;
-            var bytes = 0;
-            var segment = new StringBuilder();
-            for (var index = start; index < runes.Length; index++)
+            if (!hasTimeline)
             {
-                var rune = runes[index];
-                var runeWidth = rune.Value > 0x2E80 ? 2 : 1;
-                if (width + runeWidth > threshold || bytes + rune.Utf8SequenceLength > Protocol.TextByteBudget)
-                    break;
-                width += runeWidth;
-                bytes += rune.Utf8SequenceLength;
-                segment.Append(rune.ToString());
+                // 歌名等没有行时间的数据：固定步进滚到末尾后停住。
+                var stepTarget = stepStart;
+                stepStart = Math.Min(stepStart + 1, lastStart);
+                WriteText(BuildWindow(runes, stepTarget, threshold));
+                return stepTarget >= lastStart ? null : 300;
             }
-            if (!WriteText(segment.ToString())) return null;
-            var atEnd = start >= lastStart;
-            var delay = start == 0 || atEnd ? 800 + stepMs : stepMs;
-            start = atEnd ? 0 : start + 1;
-            return delay;
+
+            var positionMs = CurrentPositionMs();
+            var sungRunes = timings is { Count: > 0 }
+                ? RuneCountBefore(text, timings.TakeWhile(timing => timing.StartMs <= positionMs)
+                    .Sum(timing => timing.Text.Length))
+                : (int)Math.Min(runes.Length,
+                    Math.Max(0, (positionMs - lineStartMs) / durationMs * runes.Length));
+            // 正在唱的字（至少第 1 个）是右端基准，按候选窗口的实际字宽和字节预算向前找起点，
+            // 不能用首屏容量估算，否则中英混排时窗口可能装不下当前字。
+            var currentIndex = Math.Clamp(sungRunes - 1, 0, runes.Length - 1);
+            var target = FindWindowStart(runes, currentIndex, lastStart, threshold, windowStart);
+            if (target == windowStart) return 100;
+            windowStart = target;
+            WriteText(BuildWindow(runes, target, threshold));
+            return 100;
         });
+    }
+
+    // 从上一窗口起点开始向后找第一个能覆盖当前字符的起点；
+    // 窗口末端随起点单调不减，因此同一行内窗口只前进、不倒退。
+    private static int FindWindowStart(Rune[] runes, int currentIndex, int lastStart, int threshold,
+        int previousStart)
+    {
+        var start = Math.Clamp(previousStart, 0, lastStart);
+        while (start < lastStart &&
+               start + CountFittingRunes(runes, start, threshold) - 1 < currentIndex)
+            start++;
+        return start;
+    }
+
+    private static int CountFittingRunes(Rune[] runes, int start, int threshold)
+    {
+        var width = 0;
+        var bytes = 0;
+        var count = 0;
+        for (var index = start; index < runes.Length; index++)
+        {
+            var rune = runes[index];
+            var runeWidth = rune.Value > 0x2E80 ? 2 : 1;
+            if (width + runeWidth > threshold || bytes + rune.Utf8SequenceLength > Protocol.TextByteBudget)
+                break;
+            width += runeWidth;
+            bytes += rune.Utf8SequenceLength;
+            count++;
+        }
+        return count;
+    }
+
+    private static string BuildWindow(Rune[] runes, int start, int threshold)
+    {
+        var builder = new StringBuilder();
+        var width = 0;
+        var bytes = 0;
+        for (var index = start; index < runes.Length; index++)
+        {
+            var rune = runes[index];
+            var runeWidth = rune.Value > 0x2E80 ? 2 : 1;
+            if (width + runeWidth > threshold || bytes + rune.Utf8SequenceLength > Protocol.TextByteBudget)
+                break;
+            width += runeWidth;
+            bytes += rune.Utf8SequenceLength;
+            builder.Append(rune.ToString());
+        }
+        return builder.ToString();
+    }
+
+    private static int RuneCountBefore(string text, int utf16Length)
+    {
+        var consumed = 0;
+        var count = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (consumed + rune.Utf16SequenceLength > utf16Length) break;
+            consumed += rune.Utf16SequenceLength;
+            count++;
+        }
+        return count;
     }
 
     private void StartAlternation(string text, double durationMs)

@@ -103,8 +103,199 @@ public class HaloPixelBarTests
         await device.WaitForTextAsync("AB");
     }
 
+    [Theory]
+    [InlineData(true, 8000, 9400, false)]  // 比上一次上报靠前，只是普通校时
+    [InlineData(true, 9400, 8000, true)]   // 明显后退，可信回拖
+    [InlineData(true, 9400, 9200, false)]  // 后退小于死区，按抖动处理
+    [InlineData(false, 9400, 8000, false)] // 暂停期间不作为回拖
+    [InlineData(true, -1, 0, false)]       // 没有上一次上报可比
+    public void RewindDetectionUsesOnlyObservableBackwardReports(
+        bool isPlaying, double lastReportedMs, double positionMs, bool expected)
+    {
+        Assert.Equal(expected, HaloSyncPolicy.IsCredibleRewind(isPlaying, lastReportedMs, positionMs));
+    }
+
     [Fact]
-    public async Task LongSinglePacketTextSwitchesToHardwareScrolling()
+    public void OrdinaryCorrectionKeepsTheSelectedLaterLine()
+    {
+        // 与服务相同的选行方式：行首 0/8000/10000，上报 9400 会算出 8000 那一行。
+        var lineStarts = new[] { 0, 8000, 10000 };
+        var candidate = Array.FindLastIndex(lineStarts, startMs => startMs <= 9400);
+        Assert.Equal(1, candidate);
+
+        // 已经显示 10000ms 的新行（下标 2）：普通校时不能退回上一行。
+        Assert.Equal(2, HaloSyncPolicy.ResolveLineIndex(candidate, 2, isRewind: false));
+        // 可信回拖才允许恢复目标行。
+        Assert.Equal(1, HaloSyncPolicy.ResolveLineIndex(candidate, 2, isRewind: true));
+        // 向前推进的新行不受保护影响。
+        Assert.Equal(2, HaloSyncPolicy.ResolveLineIndex(2, 1, isRewind: false));
+    }
+
+    [Theory]
+    [InlineData(true, false, 10100, 9400, true)]  // 偏差 700，需要对齐时钟
+    [InlineData(true, false, 9700, 9400, false)]  // 偏差 300，死区内忽略
+    [InlineData(true, true, 9700, 9400, true)]    // 可信回拖必须重新对齐
+    [InlineData(false, false, 9700, 9400, true)]  // 暂停时同步位置
+    public void ClockCorrectionFollowsTheSameDeadZone(
+        bool isPlaying, bool isRewind, double localMs, double positionMs, bool expected)
+    {
+        Assert.Equal(expected, HaloSyncPolicy.NeedsClockCorrection(isPlaying, isRewind, localMs, positionMs));
+    }
+
+    [Fact]
+    public async Task SameLineClockCorrectionDoesNotReplayTyping()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings
+        {
+            Typewriter = false, TypewriterSync = true, LatencyCompMs = 0
+        });
+        List<CharTiming> timings = [new("A", 1000, 100), new("B", 1100, 100), new("C", 5000, 100)];
+
+        engine.SendLyric("ABC", 5100, 6000, timings, 1, 1000);
+        await device.WaitForTextAsync("ABC");
+        var mark = device.Packets.Count;
+
+        // 上报位置比本地插值落后但仍向前推进：只对齐时钟，不能退回重打。
+        engine.SendLyric("ABC", 1600, 6000, timings, 1, 1000);
+        await Task.Delay(200);
+
+        Assert.DoesNotContain(device.Packets.Skip(mark),
+            packet => IsTextPacket(packet) && DecodeText(packet) != "ABC");
+    }
+
+    [Fact]
+    public async Task RewindWithinSameLineRepositionsTyping()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings
+        {
+            Typewriter = false, TypewriterSync = true, LatencyCompMs = 0
+        });
+        List<CharTiming> timings = [new("A", 1000, 100), new("B", 1100, 100), new("C", 5000, 100)];
+
+        engine.SendLyric("ABC", 5100, 6000, timings, 1, 1000);
+        await device.WaitForTextAsync("ABC");
+        var mark = device.Packets.Count;
+
+        // 明确回拖到 B 的位置：允许重新定位到正确的前缀。
+        engine.SendLyric("ABC", 1150, 6000, timings, 1, 1000, rewind: true);
+        await Task.Delay(200);
+
+        Assert.Contains(device.Packets.Skip(mark),
+            packet => IsTextPacket(packet) && DecodeText(packet) == "AB");
+    }
+
+    [Fact]
+    public async Task DifferentLinesWithSameTextAreNotDeduplicated()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings());
+
+        engine.SendLyric("再见", 0, 1000, null, 1, 100);
+        await device.WaitForTextAsync("再见");
+        var mark = device.Packets.Count;
+
+        // 不同行恰好同文本，即使位置差小于 500ms 也要重新显示。
+        engine.SendLyric("再见", 100, 1000, null, 1, 2000);
+        await Task.Delay(200);
+
+        Assert.Contains(device.Packets.Skip(mark), IsTextPacket);
+    }
+
+    [Fact]
+    public async Task LongLineStopsAtTailWithoutWrapping()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings
+        {
+            AutoScroll = true, AlternateSplit = false, ScrollThreshold = 100
+        });
+        var text = new string(Enumerable.Range(0x4E00, 40).Select(code => (char)code).ToArray());
+
+        engine.SendLyric(text, 9900, 10000, null, 1, 0);
+        var tail = text[22..];
+        await device.WaitForTextAsync(tail);
+        var mark = device.Packets.Count;
+
+        // 到末尾保持最后一屏，不再回绕到开头重播。
+        await Task.Delay(1500);
+
+        Assert.DoesNotContain(device.Packets.Skip(mark), IsTextPacket);
+    }
+
+    [Fact]
+    public async Task LongLineWindowFollowsSyllableTiming()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings
+        {
+            AutoScroll = true, AlternateSplit = false, ScrollThreshold = 30, LatencyCompMs = 0
+        });
+        var text = "一二三四五六七八九十甲乙丙丁戊己庚辛壬癸";
+        var timings = text.Select((character, index) =>
+            new CharTiming(character.ToString(), index * 500, 400)).ToList();
+
+        // 第 18 个字正在唱：窗口右端应停在该字，而不是按行时长线性估算。
+        engine.SendLyric(text, 8600, 10000, timings, 1, 0);
+
+        await device.WaitForTextAsync("五六七八九十甲乙丙丁戊己庚辛壬");
+    }
+
+    [Fact]
+    public async Task MixedWidthWindowKeepsTheSungCharacterVisible()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings
+        {
+            AutoScroll = true, AlternateSplit = false, ScrollThreshold = 30, LatencyCompMs = 0
+        });
+        var ascii = new string('a', 15);
+        var chinese = new string(Enumerable.Range(0x4E00, 20).Select(code => (char)code).ToArray());
+        var text = ascii + chinese;
+        var timings = text.Select((character, index) =>
+            new CharTiming(character.ToString(), index * 500, 400)).ToList();
+
+        // 唱到第 28 个字符（下标 27）：窗口要从下标 11 开始，正在唱的字才留在屏幕内。
+        engine.SendLyric(text, 27 * 500, text.Length * 500, timings, 1, 0);
+        var expected = new string('a', 4) + chinese[..13];
+        await device.WaitForTextAsync(expected);
+
+        // 每个实际发出的窗口都必须同时满足显示宽度和 55 字节包预算。
+        foreach (var packet in device.Packets.Where(IsTextPacket))
+        {
+            var window = DecodeText(packet);
+            Assert.InRange(Protocol.DisplayWidth(window), 1, 30);
+            Assert.InRange(Encoding.UTF8.GetByteCount(window), 1, Protocol.TextByteBudget);
+            Assert.Equal(Protocol.PacketLen, packet.Length);
+        }
+    }
+
+    [Fact]
+    public async Task LineResumesAtCorrectPrefixAfterClock()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings
+        {
+            Typewriter = false, TypewriterSync = true, LatencyCompMs = 0
+        });
+        List<CharTiming> timings = [new("A", 1000, 100), new("B", 1100, 100), new("C", 5000, 100)];
+
+        engine.SendLyric("ABC", 5100, 6000, timings, 1, 1000);
+        await device.WaitForTextAsync("ABC");
+        var mark = device.Packets.Count;
+
+        // 暂停显示时钟后再播放：按当前进度恢复，而不是从第一个字重打。
+        engine.ShowClock();
+        engine.SendLyric("ABC", 5200, 6000, timings, 1, 1000);
+        await Task.Delay(200);
+
+        Assert.Contains(device.Packets.Skip(mark),
+            packet => IsTextPacket(packet) && DecodeText(packet) == "ABC");
+    }
+
+    [Fact]
+    public async Task LongSinglePacketTextScrollsWithPlaybackInsteadOfHardwareScrolling()
     {
         using var device = new RecordingDevice();
         using var engine = new DisplayEngine(device, new HaloPixelBarSettings
@@ -113,8 +304,11 @@ public class HaloPixelBarTests
         });
 
         engine.SendLyric("abcdef", 0, 300);
-        await device.WaitForPacketAsync(packet =>
-            packet.SequenceEqual(Protocol.BuildLayoutPacket(Protocol.Layout.ScrollRight)));
+        await device.WaitForTextAsync("cdef");
+
+        // 单包长文本也走按进度推进的软件窗口，不再切设备固件的无节奏滚动。
+        Assert.DoesNotContain(device.Packets,
+            packet => packet.SequenceEqual(Protocol.BuildLayoutPacket(Protocol.Layout.ScrollRight)));
     }
 
     [Fact]
@@ -131,6 +325,8 @@ public class HaloPixelBarTests
 
         await device.WaitForTextAsync(new string('中', 18));
     }
+
+    private static bool IsTextPacket(byte[] packet) => packet[3] == 0xE8;
 
     private static string DecodeText(byte[] packet) =>
         Encoding.UTF8.GetString(packet, 8, packet[7]);

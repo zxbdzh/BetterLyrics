@@ -19,5 +19,6 @@
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\Protocol.cs" Link="HaloPixelBar\Protocol.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\IHaloPixelBarDevice.cs" Link="HaloPixelBar\IHaloPixelBarDevice.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\DisplayEngine.cs" Link="HaloPixelBar\DisplayEngine.cs" />
+    <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloSyncPolicy.cs" Link="HaloPixelBar\HaloSyncPolicy.cs" />
   </ItemGroup>
 </Project>

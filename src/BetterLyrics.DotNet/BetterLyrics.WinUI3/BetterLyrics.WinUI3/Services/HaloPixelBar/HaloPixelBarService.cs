@@ -18,7 +18,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     IRecipient<CurrentPositionChangedMessage>,
     IRecipient<CurrentLyricsDataChangedMessage>,
     IRecipient<CurrentSongInfoChangedMessage>,
-    IRecipient<CurrentIsPlayingChangedMessage>
+    IRecipient<CurrentIsPlayingChangedMessage>,
+    IRecipient<CurrentMediaSourceProviderChangedMessage>
 {
     private readonly object _sync = new();
     private readonly IGsmtcService _gsmtcService;
@@ -32,6 +33,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     private SongInfo? _currentSong;
     private int _currentLineIndex = -1;
     private double _localPositionMs;
+    // 记录上一次上报的播放位置，用来区分真正的回拖和本地插值超前后的普通校时。
+    private double _lastReportedPositionMs = -1;
     private long _lastTickCount;
     private bool _isPlaying;
     private bool _started;
@@ -113,6 +116,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         _engine = new DisplayEngine(_device, Settings);
         _device.Open();
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
+        _lastReportedPositionMs = _localPositionMs;
         _lastTickCount = Environment.TickCount64;
         _isPlaying = _gsmtcService.CurrentIsPlaying;
         _currentSong = _gsmtcService.CurrentSongInfo;
@@ -150,6 +154,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     public void Receive(CurrentLyricsDataChangedMessage message) => Execute(() =>
     {
         SetLyrics(message.Value);
+        // 歌词换了一套，旧的行身份和进行中的动画都不能再复用。
+        _engine?.Reset();
         SendCurrentLine(true);
     });
 
@@ -159,7 +165,10 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         _lyricsLines = null;
         _currentLineIndex = -1;
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
+        _lastReportedPositionMs = _localPositionMs;
         _lastTickCount = Environment.TickCount64;
+        // 切歌后旧行身份作废，避免新歌同位置同文本被当成同一行跳过。
+        _engine?.Reset();
         if (!Settings.Enable) return;
         var text = string.IsNullOrWhiteSpace(_currentSong.Artist)
             ? _currentSong.Title
@@ -172,20 +181,36 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         _isPlaying = message.Value;
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
         _lastTickCount = Environment.TickCount64;
+        // 暂停/恢复后按当前位置重新选行，不沿用暂停前的行保护状态。
+        _currentLineIndex = -1;
         // 同一行暂停后恢复也要重发，不能只依赖行号变化。
+        SendCurrentLine(true);
+    });
+
+    public void Receive(CurrentMediaSourceProviderChangedMessage message) => Execute(() =>
+    {
+        // 播放源或时间偏移换了，之前的行选择不再可信，按当前位置重新选行。
+        _currentLineIndex = -1;
+        _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
+        _lastReportedPositionMs = _localPositionMs;
+        _lastTickCount = Environment.TickCount64;
         SendCurrentLine(true);
     });
 
     public void Receive(CurrentPositionChangedMessage message) => Execute(() =>
     {
         var positionMs = message.Value.TotalMilliseconds;
-        if (_isPlaying && Math.Abs(_localPositionMs - positionMs) < 500) return;
+        // 外部播放器只上报进度：只有相对上一次上报明显后退才算可信回拖；
+        // 其余差异只是本地插值超前/落后，对齐时钟即可，不能触发整行动画重播。
+        var rewound = HaloSyncPolicy.IsCredibleRewind(_isPlaying, _lastReportedPositionMs, positionMs);
+        _lastReportedPositionMs = positionMs;
+        if (!HaloSyncPolicy.NeedsClockCorrection(_isPlaying, rewound, _localPositionMs, positionMs)) return;
         _localPositionMs = positionMs;
         _lastTickCount = Environment.TickCount64;
-        SendCurrentLine(true);
+        SendCurrentLine(true, rewound);
     });
 
-    private void SendCurrentLine(bool force)
+    private void SendCurrentLine(bool force, bool rewind = false)
     {
         if (!Settings.Enable || _engine == null) return;
         if (!_isPlaying || _lyricsLines == null)
@@ -196,6 +221,9 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
         var positionMs = _localPositionMs + (_gsmtcService.CurrentMediaSourceProviderInfo?.PositionOffset ?? 0);
         var index = _lyricsLines.FindLastIndex(line => line.StartMs <= positionMs);
+        // 普通校时若把上报位置拖回上一行，保持已经显示过的更晚行，避免歌词闪回；
+        // 只有可信回拖才允许恢复到更早的目标行。
+        index = HaloSyncPolicy.ResolveLineIndex(index, _currentLineIndex, rewind);
         if (!force && index == _currentLineIndex) return;
         _currentLineIndex = index;
         if (index < 0)
@@ -220,7 +248,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
             timings = line.PrimaryChars.Select(character =>
                 new CharTiming(character.Text, character.StartMs, character.DurationMs)).ToList();
         }
-        _engine.SendLyric(text, positionMs, durationMs, timings);
+        _engine.SendLyric(text, positionMs, durationMs, timings, 1, line.StartMs, rewind);
     }
 
     private void Execute(Action action)
