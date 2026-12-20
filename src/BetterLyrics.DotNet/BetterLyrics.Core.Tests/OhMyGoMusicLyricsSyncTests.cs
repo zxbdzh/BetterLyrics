@@ -72,6 +72,28 @@ public class OhMyGoMusicLyricsSyncTests
         Settings.TranslationSettings.IsFilterEnabled = true;
     }
 
+    [Fact]
+    public async Task HaloUsesOnlySourceEndsForInstrumentalBreaks()
+    {
+        var parser = new LyricsContentParser();
+        var lrc = new LyricsCacheItem { Raw = "[00:01.00]唱<00:02.00>完\n[00:15.00]下一句" };
+        var inferred = (await parser.ParseForSynchronizationAsync(lrc, CancellationToken.None))[0].LyricsLines[0];
+        Assert.True(inferred.IsPrimaryHasRealSyllableInfo);
+        Assert.NotNull(inferred.EndMs);
+        Assert.Null(inferred.SourceEndMs);
+
+        var ttml = new LyricsCacheItem
+        {
+            Raw = """
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+                  <body><div><p begin="00:00:01.000" end="00:00:03.000" ttm:agent="v1">唱完</p></div></body>
+                </tt>
+                """
+        };
+        var explicitLine = (await parser.ParseForSynchronizationAsync(ttml, CancellationToken.None))[0].LyricsLines[0];
+        Assert.Equal("v1", explicitLine.AgentId);
+        Assert.Equal(3000, explicitLine.SourceEndMs);
+    }
     // 同步导出不能受显示开关影响，也不能生成原来源不存在的翻译或逐字时间。
     [Fact]
     public async Task SynchronizationPreservesHiddenTranslationAndUnfilteredLines()

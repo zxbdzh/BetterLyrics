@@ -130,6 +130,7 @@ public class OhMyGoMusicLyricsAdapterTests
 
         Assert.True(line.IsPrimaryHasRealSyllableInfo);
         Assert.Equal(1234, Assert.Single(line.PrimarySyllables).StartMs);
+        Assert.Equal(2000, line.SourceEndMs);
     }
 
     [Fact]
@@ -144,6 +145,7 @@ public class OhMyGoMusicLyricsAdapterTests
         OhMyGoMusicLyricsAdapter.ApplyWordTimes(new LyricsData([line]), source);
 
         Assert.Equal(8000, line.EndMs);
+        Assert.Equal(8000, line.SourceEndMs);
         Assert.False(line.IsPrimaryHasRealSyllableInfo);
     }
 }

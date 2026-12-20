@@ -54,5 +54,8 @@ public class LyricsLine : BaseLyrics
 
     public bool IsPrimaryHasRealSyllableInfo { get; set; } = false;
 
+    // 只保留来源明确给出的唱词结束时间，避免把播放器补齐的时长当作间奏依据。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? SourceEndMs { get; set; }
     public string AgentId { get; set; } = "";
 }

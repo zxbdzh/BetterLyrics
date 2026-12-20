@@ -415,6 +415,11 @@ public partial class LyricsContentParser
                 var line = lines[i];
                 if (line == null) continue;
 
+                // 必须在补全音节之前记录。逐字 LRC 也可能只有开始时间。
+                if (line.EndMs > line.StartMs)
+                    line.SourceEndMs = line.EndMs;
+                if (line.PrimarySyllables is [.., var last] && last.EndMs > last.StartMs)
+                    line.SourceEndMs = Math.Max(line.SourceEndMs ?? line.StartMs, last.EndMs.Value);
                 // 预先获取下一句的 StartMs（如果是最后一句，用歌曲总长或者 0 代替）
                 var nextLineStartMs = i + 1 < lines.Count ? lines[i + 1].StartMs : (int)(duration ?? 0) * 1000;
 

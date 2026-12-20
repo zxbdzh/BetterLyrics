@@ -88,7 +88,11 @@ public static class OhMyGoMusicLyricsAdapter
             {
                 continue;
             }
-            if (sourceLine.End > sourceLine.Start) targetLine.EndMs = sourceLine.End;
+            if (sourceLine.End > sourceLine.Start)
+            {
+                targetLine.EndMs = sourceLine.End;
+                targetLine.SourceEndMs = sourceLine.End;
+            }
             if (sourceLine.Words.Count == 0) continue;
 
             var syllables = new List<BaseLyrics>(sourceLine.Words.Count);
@@ -117,6 +121,8 @@ public static class OhMyGoMusicLyricsAdapter
 
             targetLine.PrimarySyllables = syllables;
             targetLine.IsPrimaryHasRealSyllableInfo = true;
+            targetLine.SourceEndMs = Math.Max(targetLine.SourceEndMs ?? targetLine.StartMs,
+                syllables.Max(word => word.EndMs!.Value));
             targetLine.RebuildPrimaryChars();
         }
     }
