@@ -31,6 +31,12 @@
                             <ComboBoxItem Content="右对齐" />
                         </ComboBox>
                     </controls:SettingsCard>
+                    <controls:SettingsCard Header="左右对唱" Description="有分唱标记时，短句分列左右，合唱居中">
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.DuetAlignment, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard Header="开唱倒计时" Description="前奏和至少 6 秒的间奏结束前显示 3、2、1">
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.ShowCountdown, Mode=TwoWay}" />
+                    </controls:SettingsCard>
                     <TextBlock Text="显示效果" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
                     <controls:SettingsExpander Header="自动滚动" Description="长文本超过阈值时自动滚动显示"
                         IsExpanded="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.AutoScroll, Mode=OneWay}">

@@ -38,7 +38,7 @@ public sealed class DisplayEngine : IDisposable
 
     public void SendLyric(string text, double anchorMs, double lineDurationMs,
         List<CharTiming>? charTimings = null, double playbackRate = 1,
-        double lineStartMs = 0, bool rewind = false)
+        double lineStartMs = 0, bool rewind = false, Protocol.Layout? layout = null)
     {
         lock (_sync)
         {
@@ -51,13 +51,13 @@ public sealed class DisplayEngine : IDisposable
                 {
                     // 暂停、切歌和退出后，旧回调不能重新覆盖设备上的时钟。
                     if (_disposed || generation != _generation) return;
-                    Flush(text, anchorMs, lineDurationMs, charTimings, playbackRate, lineStartMs, rewind);
+                    Flush(text, anchorMs, lineDurationMs, charTimings, playbackRate, lineStartMs, rewind, layout);
                 }
             }, null, 30, Timeout.Infinite);
         }
     }
 
-    public void ShowText(string text)
+    public void ShowText(string text, Protocol.Layout? layout = null)
     {
         lock (_sync)
         {
@@ -78,12 +78,22 @@ public sealed class DisplayEngine : IDisposable
                 StartMarquee(_lastText, 0, 0, null);
             else
             {
-                WriteLayout(GetStaticLayout());
+                WriteLayout(layout ?? GetStaticLayout());
                 WriteText(_lastText);
             }
         }
     }
 
+    public void HoldLyric()
+    {
+        lock (_sync)
+        {
+            // 停在最后一次实际写出的画面，恢复时按播放位置重建逐字和滚动。
+            CancelPending();
+            StopEffect();
+            _lastLineStartMs = double.NaN;
+        }
+    }
     public void ShowClock()
     {
         lock (_sync)
@@ -114,7 +124,7 @@ public sealed class DisplayEngine : IDisposable
     }
 
     private void Flush(string text, double anchorMs, double durationMs,
-        List<CharTiming>? timings, double playbackRate, double lineStartMs, bool rewind)
+        List<CharTiming>? timings, double playbackRate, double lineStartMs, bool rewind, Protocol.Layout? layout)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -156,19 +166,19 @@ public sealed class DisplayEngine : IDisposable
             }
         }
         else if (_settings.TypewriterSync && timings is { Count: > 0 })
-            StartTypewriterSync(text, timings);
+            StartTypewriterSync(text, timings, layout);
         else if (_settings.Typewriter)
-            StartTypewriter(text, CalculateTypewriterSpeed(text, durationMs));
+            StartTypewriter(text, CalculateTypewriterSpeed(text, durationMs), layout: layout);
         else
         {
-            WriteLayout(GetStaticLayout());
+            WriteLayout(layout ?? GetStaticLayout());
             WriteText(text);
         }
     }
 
-    private void StartTypewriter(string text, int speedMs, Action? onComplete = null)
+    private void StartTypewriter(string text, int speedMs, Action? onComplete = null, Protocol.Layout? layout = null)
     {
-        WriteLayout(GetStaticLayout());
+        WriteLayout(layout ?? GetStaticLayout());
         var runes = text.EnumerateRunes().ToArray();
         var index = 0;
         var charEnd = 0;
@@ -188,9 +198,9 @@ public sealed class DisplayEngine : IDisposable
         });
     }
 
-    private void StartTypewriterSync(string text, List<CharTiming> timings)
+    private void StartTypewriterSync(string text, List<CharTiming> timings, Protocol.Layout? layout)
     {
-        WriteLayout(GetStaticLayout());
+        WriteLayout(layout ?? GetStaticLayout());
         var lastVisibleCount = 0;
         StartEffect(() =>
         {

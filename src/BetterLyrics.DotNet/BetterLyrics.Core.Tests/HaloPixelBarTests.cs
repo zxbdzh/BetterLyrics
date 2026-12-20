@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using System.Collections.Concurrent;
@@ -326,6 +327,117 @@ public class HaloPixelBarTests
         await device.WaitForTextAsync(new string('中', 18));
     }
 
+    [Fact]
+    public async Task IntroAndBreakFollowPositionWithoutReplayingCountdown()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "夜航", Artist = "乐队" });
+        display.SetLyrics(new([
+            new() { PrimaryText = "出发", StartMs = 8000, SourceEndMs = 10000 },
+            new() { PrimaryText = "靠岸", StartMs = 16000 }
+        ]));
+        foreach (int pos in new[] { 0, 1999, 2000, 5000, 5200, 6000, 7000, 6800, 7999, 8000 })
+            display.Update(pos, pos, true);
+        await device.WaitForTextAsync("出发");
+        display.Update(10000, 10000, true);
+        display.Update(14100, 14100, true);
+        display.Update(16000, 16000, true);
+        await device.WaitForTextAsync("靠岸");
+        display.Update(13000, 17000, true, rewind: true);
+        Assert.Equal(["夜航 - 乐队", "前奏", "3", "2", "1", "出发", "间奏", "2", "靠岸", "3"],
+            device.Packets.Where(IsTextPacket).Select(DecodeText));
+    }
+
+    [Theory]
+    [InlineData(null, true, false)]
+    [InlineData(4001, true, false)]
+    [InlineData(4000, false, false)]
+    [InlineData(4000, true, true)]
+    public async Task NeverInferBreakFromEstimatedEndsOrShortGaps(int? sourceEnd, bool countdown, bool expectBreak)
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ShowCountdown = countdown };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([
+            new() { PrimaryText = "长音", EndMs = 2000, SourceEndMs = sourceEnd },
+            new() { PrimaryText = "下一句", StartMs = 10000 }
+        ]));
+        display.Update(0, 0, true);
+        await device.WaitForTextAsync("长音");
+        display.Update(9000, 9000, true);
+        Assert.Equal(expectBreak ? "1" : "长音", DecodeText(device.Packets.Last()));
+    }
+
+    [Fact]
+    public async Task ExplicitBlankStartsBreakButOverlappingVocalsProtectLongNotes()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([
+            new() { PrimaryText = "主唱", SourceEndMs = 8000 },
+            new() { PrimaryText = "和声", StartMs = 1000, SourceEndMs = 3000 },
+            new() { StartMs = 4000 },
+            new() { PrimaryText = "下一句", StartMs = 10000 },
+            new() { StartMs = 12000 },
+            new() { PrimaryText = "再唱", StartMs = 21000 }
+        ]));
+        display.Update(7500, 1, true);
+        await device.WaitForTextAsync("和声");
+        display.Update(13000, 2, true);
+        Assert.Equal("间奏", DecodeText(device.Packets.Last()));
+    }
+
+    [Fact]
+    public async Task DuetUsesSingerOrderAndCentersGroupsWithoutChangingUserAlignment()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { TextAlignment = 2, LyricMode = 1 };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([
+            new() { PrimaryText = "A", SecondaryText = "你", AgentId = "v2" },
+            new() { PrimaryText = "我", AgentId = "v1", StartMs = 1000 },
+            new() { PrimaryText = "合", AgentId = "v1000", StartMs = 2000 },
+            new() { PrimaryText = "无", StartMs = 3000 }
+        ]));
+        foreach (var (time, text, layout) in new[] { (0, "你", Protocol.Layout.Left), (1000, "我", Protocol.Layout.Right),
+            (2000, "合", Protocol.Layout.Center), (3000, "无", Protocol.Layout.Right) })
+        {
+            display.Update(time, time, true);
+            await device.WaitForTextAsync(text);
+            Assert.Equal(Protocol.BuildLayoutPacket(layout), device.Packets.ToArray()[^2]);
+        }
+        Assert.Equal(2, settings.TextAlignment);
+    }
+
+    [Fact]
+    public async Task PauseKeepsLyricForTenSecondsAndSongChangeClearsOldTimeline()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([new() { PrimaryText = "旧歌" }, new() { PrimaryText = "续唱", StartMs = 1000 }]));
+        display.Update(100, 2500, true);
+        await device.WaitForTextAsync("旧歌");
+        display.Update(100, 2600, false);
+        display.Update(1600, 12599, false, force: true);
+        Assert.Equal("旧歌", DecodeText(device.Packets.Last()));
+        display.Update(1600, 12600, false);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        display.Update(1600, 13000, true);
+        await device.WaitForTextAsync("续唱");
+        display.SetSong(new() { Title = "新歌" });
+        display.SetLyrics(new() { IsPlaceholder = true, LyricsLines = [new() { PrimaryText = "加载中" }] });
+        display.Update(1600, 14000, true);
+        Assert.Equal("新歌", DecodeText(device.Packets.Last()));
+    }
     private static bool IsTextPacket(byte[] packet) => packet[3] == 0xE8;
 
     private static string DecodeText(byte[] packet) =>

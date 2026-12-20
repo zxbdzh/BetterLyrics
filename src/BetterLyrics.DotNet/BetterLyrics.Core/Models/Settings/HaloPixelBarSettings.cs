@@ -13,6 +13,8 @@ public partial class HaloPixelBarSettings : ObservableObject
     [ObservableProperty] public partial bool TypewriterSync { get; set; } = true;
     [ObservableProperty] public partial int LatencyCompMs { get; set; } = 100;
     [ObservableProperty] public partial int TextAlignment { get; set; }
+    [ObservableProperty] public partial bool DuetAlignment { get; set; } = true;
+    [ObservableProperty] public partial bool ShowCountdown { get; set; } = true;
     [ObservableProperty] public partial bool AlternateSplit { get; set; }
     [ObservableProperty] public partial int AlternateInterval { get; set; } = 3000;
 }
