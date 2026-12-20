@@ -270,7 +270,7 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 
 ### A106 像素屏玩法调研
 
-以下是候选玩法。本机已回读屏幕配置，尚未为这些玩法切画面。先用短文字验证可读性和恢复，保留原有场景。示例中的每一帧依次出现，屏上同一时间只放一行。
+以下是候选玩法。示例中的每一帧依次出现，屏上同一时间只放一行。目标设备的文字、布局、时钟、主题色和内置频谱短测结果见下方记录，尚未接入真实分唱或自动间奏切换。
 
 | 场景 | 屏上会看到什么 | 能复用什么、还要查什么 |
 | --- | --- | --- |
@@ -280,20 +280,32 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 | 暂停和待办 | 暂停保留歌词约 10 秒后回时钟。有明确等待时短显 `(o.o) 待处理 2`，结束回时钟 | 先试无隐私的假数字，不读通知正文。锁屏只显示时钟。原生提醒能否在恢复播放时立即让位须另测，未确认前不用它打断听歌 |
 | 像素小剧场 | 预存列车穿过夜景、唱片转动、猫抬头三个循环。长间奏、纯音乐、桌面等待各选一段 | 同型号有设备自播记录。需要占用现有场景，先查清原画面能否恢复。短循环不保证与真实节拍同步 |
 
-**文字与内置画面。** [当前协议](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/Protocol.cs)为单包文字预留 55 字节。[同型号实测](https://github.com/Seraph310/halo-pixelbar-mcp/blob/main/PROTOCOL_NOTES.md)按 16 字符、48 个 UTF-8 字节限制普通文字，并验证了中文居中、滚动、独立屏色和时钟第一款。第一轮建议用 8、12、16 个汉字分别检查截断、压缩和对齐。[另一款歌词插件](https://github.com/ncbldl0/moekoe-pixelbar-lyrics#为什么只有一行)因实际换行失败撤掉双行，实时原文和译文先按单行切换考虑。静态位图可以自行排两行。
+**文字与内置画面。** [当前协议](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/Protocol.cs)为单包文字预留 55 字节。[同型号实测](https://github.com/Seraph310/halo-pixelbar-mcp/blob/main/PROTOCOL_NOTES.md)按 16 字符、48 个 UTF-8 字节限制普通文字，并验证了中文居中、滚动、独立屏色和时钟第一款。[另一款歌词插件](https://github.com/ncbldl0/moekoe-pixelbar-lyrics#为什么只有一行)因实际换行失败撤掉双行，实时原文和译文先按单行切换考虑。静态位图可以自行排两行。
 
 **独立消息。** [HaloPixelToolBox 的 A106 记录](https://git.xfe.studio/XFEstudio/HaloPixelToolBox/Blob?branch=codex%2Fmessage-notifications&path=docs%2Fmessage-notifications.md)区分普通文字与原生提示，实测提示通道报告容量 80 字符、每包 50 个文本字节。这个数不能用于推算普通歌词的一屏宽度。工具箱在提示后等 8 秒补发状态，这是它的软件策略。目标设备的实际显示时长、是否可取消、程序异常退出后能否自行清屏均待确认。
 
 **预设与上传。** [PixelBar SDK](https://github.com/traceless929/PixelBar)列出 11 款时钟和 4 种频谱。内置频谱的声音来源未确认，只适合手动预览。[A106 画布实测](https://github.com/lankongtongmeng/dsh-pixelbar-studio/blob/main/docs/PROTOCOL.md)报告 256×32 点阵共用一个主题色，每段最多 20 帧，按 100 毫秒一帧可循环约 2 秒。作者验证类别 2–6 可放自定义内容，原场景会被覆盖。类别 7 虽有回复，屏上仍是原生动画。必须目视验收，不能靠回读认定图案正确。上传会写入设备存储，不适合每帧重传。
 
-**首次试玩建议。** 单独获得屏幕试写授权后，从可确认恢复的时钟开始。试三档长度、左右对唱、倒数接歌词，再回原时钟和原屏色。观察左右留白、首字是否丢失、换行是否闪屏，最后核对配置与目视画面。遇到其他程序或用户接管立即停写。首轮不改灯、不上传图案、不接真实消息。
+### A106 像素屏真机短测（2026-12-20）
+
+原版 A106、USB 接口 `FF14:0001`，初始为天蓝 `#66CCFF`、时钟第 1 款。临时脚本只查询屏幕配置并发送文字或切换显示，没有上传图案、读取原文字、触发消息或设置灯带和声音。每组结束重新打开 USB 通道，连查两次 `0xEE`。7 组共 14 次回读的 12 字节均与初始配置 `00 66 CC FF 00 01 00 00 FF 00 FF FF` 一致。该查询只能验证配置。
+
+| 项目 | 设备记录 | 现场观感与结论 |
+| --- | --- | --- |
+| 文字长度 | 居中依次发送 8、12、16 个汉字，最后一行 48 个 UTF-8 字节 | 确认 16 字完整清楚，末尾「戊己」可见。更长或混合字符的上限未测 |
+| 对唱和倒数 | 复测依次读到左、右、中，短句后每秒发送一个数字，最后发「一起出发」 | 现场确认左右分明、倒数完整、结束回到天蓝时钟。使用预排文字，未测真实歌曲与歌词时间轴 |
+| 内置时钟 | 从第 1 款依次切到第 11 款，各约 3 秒，编号 0–10 均读到 | 未看清样式差异，暂不认定 11 款外观均已验证 |
+| 时钟屏色 | 同款时钟附带橙色时配置未变，该组提前停止。改用独立主题色设置，按两组读到 `#FF6600`、`#40FF80`、`#CC80FF`，时钟编号保持 0 | 现场没看到变色，目视验收未通过。尚不清楚时钟是否采用主题色，不能外推至歌词颜色 |
+| 内置频谱 | 播放音乐时依次切换类别 8 的样式 0–3，每款约 5 秒，四个编号均匹配 | 四款均看到起伏。未做静音、其他应用和节拍对照，不能据此判断声源隔离或跟拍精度 |
+
+**核验时注意旧状态。** 首组切左对齐后约 87 毫秒仍读到居中，脚本提前停止。复测对唱结束后，原连接约 2 秒内仍读到文字模式。两次另开连接及现场观察均确认已回时钟。后续改为每次切换后重新打开同一接口再查，遇到旧值只等候复查，不补发设置。尚未定位旧值来自接收队列还是设备处理延迟。
 
 ### 可控范围与待测项
 
 | 项目 | 已有依据 | 还要在目标设备上确认 |
 | --- | --- | --- |
-| 歌词、文字布局、时钟 | [现有显示引擎](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/DisplayEngine.cs) 实际发送文字、布局和时钟。协议中另有场景枚举，不等于能自由切换全部模板 | 实际可见宽度、长句与灯光并发时的延迟、回时钟与恢复 |
-| 屏幕主题色、内置画面 | [社区 PixelBar SDK](https://github.com/traceless929/PixelBar/blob/main/src/PixelBar.Sdk/README.md) 列出屏色、时钟和 4 种频谱 | 能否独立切入、回歌词，频谱是否混入其他应用声音，主题是否需预装 |
+| 歌词、文字布局、时钟 | [现有显示引擎](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/DisplayEngine.cs) 实际发送文字、布局和时钟。协议中另有场景枚举，不等于能自由切换全部模板 | 混合字符宽度、长句与灯光并发时的延迟、真实分唱切换、时钟外观差异 |
+| 屏幕主题色、内置画面 | [社区 PixelBar SDK](https://github.com/traceless929/PixelBar/blob/main/src/PixelBar.Sdk/README.md) 列出屏色、时钟和 4 种频谱 | 屏色在时钟和文字模式下是否可见，能否从频谱准时回歌词，是否混入其他应用声音，主题是否需预装 |
 | 氛围灯 | [社区 SDK](https://github.com/traceless929/PixelBar) 和[另一台实机记录](https://github.com/Seraph310/halo-pixelbar-mcp/blob/main/PROTOCOL_NOTES.md) 涉及 6 种灯效、RGB、亮度和速度。两者的接口页、速度范围说法不同；后者报告需间隔约 30 毫秒连写三次，本机本次恒亮短测单发可见 | 不同灯效下开关回读的一致性、可见延迟、更新上限、手动接管和设置是否持久化。未知写入寿命前不做持续高频写入 |
 | 音频参数 | 上述实机记录中，独立硬件音量为 0–16，区别于系统音量 | 音量和音效仅验证读取，设置和恢复未测。自定义均衡器、输入源的软件控制仍未知；不在听歌测试中改变声音 |
 | 播放器取音 | [现有频谱分析](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Providers/SpectrumAnalyzerProvider.cs) 默认取系统混音；临时程序已用[进程回环](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)取得 Oh MyGo Music 的实时音频 | 暂停时可听提示音未触发鼓点；仍需检查播放中提示音是否串入、持续运行、切歌与播放器重启后的重新匹配 |
