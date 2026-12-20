@@ -24,6 +24,7 @@ public sealed class DisplayEngine : IDisposable
     private long _anchorWallTicks;
     private double _playbackRate = 1;
     private bool _showingClock;
+    private int _displayedClockStyle = -1;
     private bool _hasLyricText;
     private Protocol.ScreenState? _preview;
     private long _previewUntil;
@@ -119,9 +120,32 @@ public sealed class DisplayEngine : IDisposable
                 HasYielded = _device.ReadScreen() != expected;
                 _preview = null;
             }
+
             return !_disposed && !HasYielded;
         }
     }
+
+    internal bool ApplyClockStyle()
+    {
+        lock (_sync) return ApplyClockStyleCore();
+    }
+
+    private bool ApplyClockStyleCore()
+    {
+        if (_disposed || !_showingClock || IsPreviewing || HasYielded || !_device.IsConnected) return false;
+        var style = CurrentClockStyle;
+        if (style == _displayedClockStyle) return false;
+        if (!_device.Write(BuildClockPacket(style))) return false;
+        _displayedClockStyle = style;
+        return true;
+    }
+
+    private int CurrentClockStyle => _settings.ClockStyle is >= 0 and <= PatternReportEncoder.MaxPattern
+        ? _settings.ClockStyle : 0;
+
+    private static byte[] BuildClockPacket(int style) => style == 0
+        ? Protocol.BuildUIModelPacket(Protocol.UIModel.Clock)
+        : PatternReportEncoder.Encode(style);
 
     public bool HoldLyric()
     {
@@ -142,10 +166,17 @@ public sealed class DisplayEngine : IDisposable
             if (_disposed) return;
             CancelPending();
             StopEffect();
-            if (_showingClock) return;
-            if (EnsureOpen() && _device.Write(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock)))
+            if (_showingClock)
+            {
+                ApplyClockStyleCore();
+                return;
+            }
+
+            var style = CurrentClockStyle;
+            if (EnsureOpen() && _device.Write(BuildClockPacket(style)))
             {
                 _showingClock = true;
+                _displayedClockStyle = style;
                 _hasLyricText = false;
                 _lastText = null;
                 _lastLineStartMs = double.NaN;

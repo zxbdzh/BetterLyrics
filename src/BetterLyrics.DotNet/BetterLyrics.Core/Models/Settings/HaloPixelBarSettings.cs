@@ -5,6 +5,7 @@ namespace BetterLyrics.Core.Models.Settings;
 public partial class HaloPixelBarSettings : ObservableObject
 {
     [ObservableProperty] public partial bool Enable { get; set; }
+    [ObservableProperty] public partial int ClockStyle { get; set; }
     [ObservableProperty] public partial int LyricMode { get; set; }
     [ObservableProperty] public partial bool AutoScroll { get; set; } = true;
     [ObservableProperty] public partial int ScrollThreshold { get; set; } = 30;

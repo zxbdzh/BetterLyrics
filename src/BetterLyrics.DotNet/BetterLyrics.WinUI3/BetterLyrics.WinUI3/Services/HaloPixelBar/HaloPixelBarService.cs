@@ -175,6 +175,22 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         _updatingSettings = true;
         try
         {
+            // 款式变更只允许更新当前时钟，不能重置歌词、倒数或暂停保留状态。
+            if (propertyName == nameof(HaloPixelBarSettings.ClockStyle))
+            {
+                var device = _device;
+                var engine = _engine;
+                var generation = _deviceGeneration;
+                engine?.UpdateSettings(Settings);
+                if (device is not null && engine is not null)
+                    _ = Task.Run(() => Execute(() =>
+                    {
+                        if (ReferenceEquals(_device, device) && _deviceGeneration == generation)
+                            engine.ApplyClockStyle();
+                    }));
+                return;
+            }
+
             if (Settings.AutoScroll && Settings.AlternateSplit)
             {
                 if (propertyName == nameof(HaloPixelBarSettings.AutoScroll))

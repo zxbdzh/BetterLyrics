@@ -1,6 +1,7 @@
 using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using PixelBar.Sdk.Protocol;
 using System.Collections.Concurrent;
 using System.Text;
 using Xunit;
@@ -57,6 +58,85 @@ public class HaloPixelBarTests
         await Task.Delay(180);
 
         Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+    }
+
+    [Theory]
+    [InlineData(1, "2EAAECEF000901F0B4C800010000FFFBFF")]
+    [InlineData(11, "2EAAECEF000901F0B4C80001000AFF0500")]
+    public void PatternReportEncoderMatchesPinnedUpstreamPackets(int style, string expectedHex)
+    {
+        var packet = PatternReportEncoder.Encode(style);
+        Assert.Equal(64, packet.Length);
+        Assert.Equal(Convert.FromHexString(expectedHex), packet[..17]);
+        Assert.All(packet[17..], value => Assert.Equal(0, value));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public void ClockStyleUsesTheSelectedUpstreamPattern(int style)
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings { ClockStyle = style });
+
+        engine.ShowClock();
+
+        Assert.Equal(PatternReportEncoder.Encode(style), device.Packets.Single());
+    }
+
+    [Fact]
+    public void ClockStyleOnlyWritesWhileOnClockAndDoesNotRepeatOrInterruptPreview()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+
+        engine.ShowText("正在播放");
+        var lyricPacketCount = device.Packets.Count;
+        settings.ClockStyle = 4;
+        engine.UpdateSettings(settings);
+        Assert.False(engine.ApplyClockStyle());
+        Assert.Equal(lyricPacketCount, device.Packets.Count);
+
+        engine.ShowClock();
+        Assert.Equal(PatternReportEncoder.Encode(4), device.Packets.Last());
+        settings.ClockStyle = 5;
+        engine.UpdateSettings(settings);
+        Assert.True(engine.ApplyClockStyle());
+        var clockPacketCount = device.Packets.Count;
+        Assert.False(engine.ApplyClockStyle());
+        Assert.Equal(clockPacketCount, device.Packets.Count);
+
+        Assert.True(engine.PreviewSpectrum(1, 0));
+        var previewPacket = device.Packets.Last();
+        settings.ClockStyle = 8;
+        engine.UpdateSettings(settings);
+        Assert.False(engine.ApplyClockStyle());
+        Assert.Same(previewPacket, device.Packets.Last());
+        device.Screen = new(previewPacket[11], previewPacket[12], previewPacket[13]);
+        Assert.True(engine.EndPreview());
+        engine.ShowClock();
+        Assert.Equal(PatternReportEncoder.Encode(8), device.Packets.Last());
+    }
+
+    [Fact]
+    public void InvalidClockStyleFallsBackToTheLegacyClockPacket()
+    {
+        using var device = new RecordingDevice();
+        using var engine = new DisplayEngine(device, new HaloPixelBarSettings { ClockStyle = 12 });
+
+        engine.ShowClock();
+
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Single());
     }
 
     [Fact]
@@ -427,10 +507,13 @@ public class HaloPixelBarTests
         display.Update(100, 2500, true);
         await device.WaitForTextAsync("旧歌");
         display.Update(100, 2600, false);
+        settings.ClockStyle = 2;
+        engine.UpdateSettings(settings);
+        Assert.False(engine.ApplyClockStyle());
         display.Update(1600, 12599, false, force: true);
         Assert.Equal("旧歌", DecodeText(device.Packets.Last()));
         display.Update(1600, 12600, false);
-        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        Assert.Equal(PatternReportEncoder.Encode(2), device.Packets.Last());
         display.Update(1600, 13000, true);
         await device.WaitForTextAsync("续唱");
         display.SetSong(new() { Title = "新歌" });
