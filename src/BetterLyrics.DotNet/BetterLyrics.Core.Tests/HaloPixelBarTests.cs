@@ -510,6 +510,25 @@ public class HaloPixelBarTests
         engine.Dispose();
         Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
     }
+
+    [Fact]
+    public async Task PauseBeforeFirstSyllableDoesNotHoldTheCountdown()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { TextAlignment = 1 };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        var line = new LyricsLine { PrimaryText = "唱", StartMs = 4000, IsPrimaryHasRealSyllableInfo = true };
+        line.PrimaryChars.Add(new() { Text = "唱", StartMs = 12000 });
+        display.SetLyrics(new([line]));
+        display.Update(3500, 3500, true);
+        await device.WaitForTextAsync("1");
+        display.Update(4000, 4000, true);
+        await device.WaitForPacketAsync(p => p.SequenceEqual(Protocol.BuildLayoutPacket(Protocol.Layout.Left)));
+        display.Update(4100, 4100, false);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+    }
+
     private static bool IsTextPacket(byte[] packet) => packet[3] == 0xE8;
 
     private static string DecodeText(byte[] packet) =>

@@ -24,6 +24,7 @@ public sealed class DisplayEngine : IDisposable
     private long _anchorWallTicks;
     private double _playbackRate = 1;
     private bool _showingClock;
+    private bool _hasLyricText;
     private Protocol.ScreenState? _preview;
     private long _previewUntil;
     public bool IsPreviewing => _preview.HasValue;
@@ -121,7 +122,8 @@ public sealed class DisplayEngine : IDisposable
             return !_disposed && !HasYielded;
         }
     }
-    public void HoldLyric()
+
+    public bool HoldLyric()
     {
         lock (_sync)
         {
@@ -129,8 +131,10 @@ public sealed class DisplayEngine : IDisposable
             CancelPending();
             StopEffect();
             _lastLineStartMs = double.NaN;
+            return _hasLyricText;
         }
     }
+
     public void ShowClock()
     {
         lock (_sync)
@@ -142,6 +146,7 @@ public sealed class DisplayEngine : IDisposable
             if (EnsureOpen() && _device.Write(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock)))
             {
                 _showingClock = true;
+                _hasLyricText = false;
                 _lastText = null;
                 _lastLineStartMs = double.NaN;
             }
@@ -157,6 +162,7 @@ public sealed class DisplayEngine : IDisposable
             _lastText = null;
             _lastLineStartMs = double.NaN;
             _showingClock = false;
+            _hasLyricText = false;
         }
     }
 
@@ -457,7 +463,13 @@ public sealed class DisplayEngine : IDisposable
         _ => Protocol.Layout.Center
     };
 
-    private bool WriteText(string text) => EnsureOpen() && _device.Write(Protocol.BuildTextPacket(text));
+    private void WriteText(string text)
+    {
+        // 排队中的歌词可能还没发送首字，暂停时不能把前奏倒数当成已显示的歌词。
+        if (EnsureOpen() && _device.Write(Protocol.BuildTextPacket(text)))
+            _hasLyricText = !double.IsNaN(_lastLineStartMs);
+    }
+
     private bool WriteLayout(Protocol.Layout layout) => EnsureOpen() && _device.Write(Protocol.BuildLayoutPacket(layout));
     private bool EnsureOpen() => _device.IsConnected || _device.Open();
 

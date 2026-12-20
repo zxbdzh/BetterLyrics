@@ -72,6 +72,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     {
         if (_engine?.IsPreviewing == true && _engine.EndPreview()) SendCurrentLine(true);
     });
+
     public void Start()
     {
         lock (_sync)

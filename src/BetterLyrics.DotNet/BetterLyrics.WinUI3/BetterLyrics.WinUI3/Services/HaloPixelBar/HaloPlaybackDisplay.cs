@@ -97,16 +97,14 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         Reset();
         return true;
     }
+
     public void Update(double positionMs, long now, bool playing, bool force = false, bool rewind = false)
     {
         if (!engine.EndPreview(now)) return;
         if (!playing)
         {
-            if (_showingLyric && _holdUntil == null)
-            {
-                engine.HoldLyric();
+            if (_showingLyric && _holdUntil == null && engine.HoldLyric())
                 _holdUntil = now + 10_000;
-            }
             if (_holdUntil > now) return;
             ShowCaption("");
             return;
