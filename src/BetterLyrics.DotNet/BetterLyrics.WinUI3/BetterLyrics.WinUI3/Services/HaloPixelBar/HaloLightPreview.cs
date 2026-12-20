@@ -5,7 +5,7 @@ using BetterLyrics.Core.Helpers;
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
 /// <summary>
-/// A106 单次试听。独立的发送线程顺序调用，读取端提供已校验的 44 字节灯光配置。
+/// A106 灯光控制。独立的发送线程顺序调用，读取端提供已校验的 44 字节灯光配置。
 /// 首帧传底色，之后只传提亮和回落。暂停、断流或到时由调用方立即释放，不等下一帧。
 /// </summary>
 internal sealed class HaloLightPreview : IDisposable
@@ -15,6 +15,8 @@ internal sealed class HaloLightPreview : IDisposable
     private readonly Action<byte[]> _write;
     private readonly Func<long> _elapsedMs;
     private readonly byte[] _original;
+    private readonly long _durationMs;
+    private readonly int _maxPulses;
     private byte[] _last;
     private byte[]? _pending;
     private long _lastPulseMs = -460;
@@ -22,11 +24,15 @@ internal sealed class HaloLightPreview : IDisposable
     private bool _bright;
     private bool _stopped;
 
-    public HaloLightPreview(Func<byte[]> read, Action<byte[]> write, Func<long> elapsedMs)
+    internal HaloLightPreview(
+        Func<byte[]> read, Action<byte[]> write, Func<long> elapsedMs,
+        long durationMs = 12000, int maxPulses = 12)
     {
         _read = read;
         _write = write;
         _elapsedMs = elapsedMs;
+        _durationMs = durationMs;
+        _maxPulses = maxPulses;
         _original = _last = (byte[])read().Clone();
         // 只从已验证的呼吸模式进入恒亮。熄灯、未知布局或其他模式一律不接管。
         _stopped = _original.Length != 44 || _original[0] != 0x13 || _original[1] != 1
@@ -35,18 +41,33 @@ internal sealed class HaloLightPreview : IDisposable
             _stopped = _original[2 + i * 6] != i + 1;
     }
 
+    internal bool CanControl => !_stopped;
+
+    // 正式模式由歌曲生命周期结束；不放宽单次试听的默认预算。
+    internal static HaloLightPreview ForCurrentSong(Func<byte[]> read, Action<byte[]> write, Func<long> clock) =>
+        new(read, write, clock, long.MaxValue, int.MaxValue);
+
+    internal bool CheckOwnership() => !_stopped && StillOwned();
+
+    internal bool IsRestoring { get; private set; }
+
+    internal bool IsOriginalCurrent() => _read().AsSpan().SequenceEqual(_original);
+
+    internal bool HasSameOriginalConfiguration(HaloLightPreview other) =>
+        _original.AsSpan().SequenceEqual(other._original);
+
     // 时间与 elapsedMs 共用本次试听的单调时钟，不能用歌曲进度代替。
     public void Apply(HaloLightFrame frame, long capturedMs)
     {
         if (_stopped || _pending != null) return;
-        if (_elapsedMs() >= 12000) { Dispose(); return; }
+        if (_elapsedMs() >= _durationMs) { Dispose(); return; }
         // 首帧必须是底色，之后提亮与回落交替，跳过的提亮不会产生额外回落。
         if (_last[1] == 1 ? frame.IsPulse : frame.IsPulse == _bright) return;
         if (!StillOwned()) return;
 
         // 查询也可能耗时。写入前再次看时钟，过期重拍连同它的回落一起丢弃。
         var now = _elapsedMs();
-        if (now >= 12000) { Dispose(); return; }
+        if (now >= _durationMs) { Dispose(); return; }
         if (capturedMs < 0 || capturedMs > now || now - capturedMs > 60)
         {
             if (_bright) Dispose();
@@ -67,7 +88,7 @@ internal sealed class HaloLightPreview : IDisposable
             _lastPulseMs = now;
             _pulses++;
         }
-        else if (_pulses == 12) Dispose();
+        else if (_pulses == _maxPulses) Dispose();
     }
 
     private bool StillOwned()
@@ -102,6 +123,7 @@ internal sealed class HaloLightPreview : IDisposable
     {
         if (_stopped) return;
         _stopped = true;
+        IsRestoring = true;
         if (_last == _original && _pending == null) return;
         if (!StillOwned() || _last.AsSpan().SequenceEqual(_original)) return;
 

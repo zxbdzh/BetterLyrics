@@ -158,6 +158,48 @@ public class HaloLightPreviewTests
         Assert.Equal(3, device.State[1]);
     }
 
+    [Fact]
+    public void ForCurrentSongKeepsControlPastTheTrialBudgetAndStillRestores()
+    {
+        var device = new Speaker();
+        var preview = device.OpenForCurrentSong();
+        preview.Apply(Dim, 0);
+        // 14 拍、末拍在 13.5 秒之后：正式灯控不受 12 拍和 12 秒的试听预算限制。
+        for (var i = 0; i < 14; i++)
+        {
+            preview.Apply(Pulse, device.Now = 500 + i * 1000);
+            preview.Apply(Dim, device.Now += 145);
+        }
+
+        Assert.True(preview.CanControl);
+        Assert.Equal(29, device.Sent.Count);
+
+        preview.Dispose();
+        Assert.False(preview.CanControl);
+        Assert.Equal(Baseline, device.State);
+    }
+
+    [Theory]
+    [InlineData(true)]  // 12 拍用尽
+    [InlineData(false)] // 12 秒用尽
+    public void DefaultPreviewStillEndsAtTheTrialBudget(bool byPulses)
+    {
+        var device = new Speaker();
+        using var preview = device.Open();
+        preview.Apply(Dim, 0);
+        if (byPulses)
+            for (var i = 0; i < 12; i++)
+            {
+                preview.Apply(Pulse, device.Now = 500 + i * 500);
+                preview.Apply(Dim, device.Now += 145);
+            }
+        else
+            preview.Apply(Pulse, device.Now = 12000);
+
+        Assert.False(preview.CanControl);
+        Assert.Equal(Baseline, device.State);
+    }
+
     private sealed class Speaker
     {
         public long Now;
@@ -167,6 +209,8 @@ public class HaloLightPreviewTests
         public Action? AfterWrite;
 
         public HaloLightPreview Open() => new(Read, Write, () => Now);
+
+        public HaloLightPreview OpenForCurrentSong() => HaloLightPreview.ForCurrentSong(Read, Write, () => Now);
 
         private byte[] Read()
         {

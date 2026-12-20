@@ -1,0 +1,483 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using BetterLyrics.Core.Helpers;
+using BetterLyrics.Core.Models.Domain;
+
+namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
+
+public enum HaloMusicLightState
+{
+    Off,
+    Starting,
+    Active,
+    Paused,
+    Stopping,
+    Unavailable
+}
+
+public enum HaloMusicLightStopReason
+{
+    None,
+    UserStopped,
+    PlaybackEnded,
+    PlaybackNotPlaying,
+    SongPending,
+    SongChanged,
+    SourceChanged,
+    PlayerExited,
+    DeviceUnavailable,
+    UnsupportedPlayer,
+    PlayerProcessNotFound,
+    MultiplePlayerProcesses,
+    UnsupportedAudioFormat,
+    UnsupportedLightState,
+    LightNotConfirmed,
+    ManualLightChanged,
+    CaptureFailed,
+    RestoreFailed,
+    SettingsDisabled,
+    ServiceStopped,
+    PreviewActive,
+    ControlYielded
+}
+
+public readonly record struct HaloMusicLightStatus(
+    HaloMusicLightState State,
+    HaloMusicLightStopReason Reason);
+
+internal interface IHaloAudioCapture : IDisposable
+{
+    int SampleRate { get; }
+    event Action<ReadOnlyMemory<float>, long>? SamplesAvailable;
+    event Action<Exception?>? Stopped;
+    void Start();
+    void Stop();
+}
+
+internal interface IHaloAudioCaptureFactory
+{
+    Task<IHaloAudioCapture> CreateAsync(int processId, CancellationToken token);
+}
+
+internal sealed class HaloMusicLightCaptureException(HaloMusicLightStopReason reason) : Exception
+{
+    internal HaloMusicLightStopReason Reason { get; } = reason;
+}
+
+internal sealed class HaloMusicLightSession : IDisposable
+{
+    private const int SampleRate = 44100;
+    private const int ChannelCount = 2;
+    private readonly int _processId;
+    private readonly Func<HaloLightPreview?> _createPreview;
+    private readonly IHaloAudioCaptureFactory _captureFactory;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<AppColor>?>> _getAlbumColors;
+    private readonly Func<bool> _isSourceAlive;
+    private readonly Func<bool> _isDeviceAlive;
+    private readonly Func<bool> _isTrackCurrent;
+    private readonly Channel<HaloAudioChunk> _audio =
+        Channel.CreateBounded<HaloAudioChunk>(new BoundedChannelOptions(32)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
+        });
+    private readonly Channel<HaloLightCommand> _commands =
+        Channel.CreateUnbounded<HaloLightCommand>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false
+        });
+    private readonly CancellationTokenSource _stop = new();
+    private readonly TaskCompletionSource<bool> _previewReady =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<HaloMusicLightStopReason> _completion =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> _ready =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _lifecycle = new();
+    private Task? _runTask;
+    private int _stopReason;
+    private int _paused;
+    private int _previewReadyFlag;
+    private long _epoch;
+    private long _lastAudioAt;
+    private int _disposed;
+
+    internal HaloMusicLightSession(
+        int processId,
+        Func<HaloLightPreview?> createPreview,
+        IHaloAudioCaptureFactory captureFactory,
+        Func<CancellationToken, Task<IReadOnlyList<AppColor>?>> getAlbumColors,
+        Func<bool> isSourceAlive,
+        Func<bool> isDeviceAlive,
+        Func<bool> isTrackCurrent)
+    {
+        _processId = processId;
+        _createPreview = createPreview;
+        _captureFactory = captureFactory;
+        _getAlbumColors = getAlbumColors;
+        _isSourceAlive = isSourceAlive;
+        _isDeviceAlive = isDeviceAlive;
+        _isTrackCurrent = isTrackCurrent;
+    }
+
+    internal Task<HaloMusicLightStopReason> Completion => _completion.Task;
+    internal Task<bool> Ready => _ready.Task;
+    internal bool IsStopping => Volatile.Read(ref _stopReason) != 0;
+    internal bool IsPaused => Volatile.Read(ref _paused) != 0;
+    internal bool AcceptsAudio => !IsStopping && !IsPaused && Volatile.Read(ref _previewReadyFlag) != 0;
+
+    internal void Start()
+    {
+        lock (_lifecycle)
+        {
+            ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            _runTask ??= Task.Run(RunAsync);
+        }
+    }
+
+    internal void Pause()
+    {
+        lock (_lifecycle)
+        {
+            if (IsStopping || Interlocked.Exchange(ref _paused, 1) != 0) return;
+            Volatile.Write(ref _previewReadyFlag, 0);
+            Interlocked.Increment(ref _epoch);
+            _commands.Writer.TryWrite(new(HaloLightCommandKind.Pause));
+        }
+    }
+
+    internal void Resume()
+    {
+        lock (_lifecycle)
+        {
+            if (IsStopping || Interlocked.Exchange(ref _paused, 0) == 0) return;
+            _commands.Writer.TryWrite(new(HaloLightCommandKind.Resume));
+        }
+    }
+
+    internal void Stop(HaloMusicLightStopReason reason) => RequestStop(reason);
+
+    public void Dispose()
+    {
+        lock (_lifecycle)
+        {
+            if (_disposed != 0) return;
+            _disposed = 1;
+            RequestStop(HaloMusicLightStopReason.ServiceStopped);
+            // 运行中的会话由 RunAsync 在所有读写任务退出后释放取消源。
+            if (_runTask is null) _stop.Dispose();
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        IHaloAudioCapture? capture = null;
+        Task? writer = null;
+        Task? processor = null;
+        Task? monitor = null;
+        try
+        {
+            monitor = Task.Run(MonitorSourceAsync);
+            writer = Task.Run(WriteLightAsync);
+            if (!await _previewReady.Task.WaitAsync(_stop.Token).ConfigureAwait(false)) return;
+            _stop.Token.ThrowIfCancellationRequested();
+
+            IReadOnlyList<AppColor>? albumColors = null;
+            try
+            {
+                albumColors = await _getAlbumColors(_stop.Token).WaitAsync(_stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
+            catch
+            {
+                // 封面读取失败时沿用分析器的安全回退色。
+            }
+
+            if (!_isTrackCurrent())
+            {
+                RequestStop(HaloMusicLightStopReason.SongChanged);
+                return;
+            }
+
+            if (!_isSourceAlive())
+            {
+                RequestStop(HaloMusicLightStopReason.PlayerExited);
+                return;
+            }
+            capture = await _captureFactory.CreateAsync(_processId, _stop.Token).ConfigureAwait(false);
+            _stop.Token.ThrowIfCancellationRequested();
+            if (capture.SampleRate != SampleRate)
+                throw new HaloMusicLightCaptureException(HaloMusicLightStopReason.UnsupportedAudioFormat);
+            capture.SamplesAvailable += OnSamplesAvailable;
+            capture.Stopped += OnCaptureStopped;
+            var light = new HaloMusicLight(SampleRate);
+            processor = Task.Run(() => ProcessAudioAsync(light, albumColors, _stop.Token));
+            Interlocked.Exchange(ref _lastAudioAt, Environment.TickCount64);
+            capture.Start();
+            _ready.TrySetResult(true);
+            await Task.WhenAny(processor, writer, monitor).ConfigureAwait(false);
+            RequestStop(HaloMusicLightStopReason.CaptureFailed);
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (HaloMusicLightCaptureException error) { RequestStop(error.Reason); }
+        catch { RequestStop(HaloMusicLightStopReason.CaptureFailed); }
+        finally
+        {
+            RequestStop(HaloMusicLightStopReason.ServiceStopped);
+            if (capture is not null)
+            {
+                capture.SamplesAvailable -= OnSamplesAvailable;
+                capture.Stopped -= OnCaptureStopped;
+                try { capture.Stop(); } catch { }
+                try { capture.Dispose(); } catch { }
+            }
+            await AwaitQuietlyAsync(processor).ConfigureAwait(false);
+            await AwaitQuietlyAsync(monitor).ConfigureAwait(false);
+            await AwaitQuietlyAsync(writer).ConfigureAwait(false);
+            _ready.TrySetResult(false);
+
+            _stop.Dispose();
+            _completion.TrySetResult((HaloMusicLightStopReason)Volatile.Read(ref _stopReason));
+        }
+    }
+
+    private async Task ProcessAudioAsync(HaloMusicLight light, IReadOnlyList<AppColor>? albumColors,
+        CancellationToken token)
+    {
+        var processedEpoch = -1L;
+        var processedFrames = 0L;
+        await foreach (var chunk in _audio.Reader.ReadAllAsync(token).ConfigureAwait(false))
+        {
+            var epoch = Interlocked.Read(ref _epoch);
+            if (IsPaused || chunk.Epoch != epoch) continue;
+            if (!_isTrackCurrent())
+            {
+                RequestStop(HaloMusicLightStopReason.SongChanged);
+                return;
+            }
+            if (Volatile.Read(ref _previewReadyFlag) == 0) continue;
+            if (epoch != processedEpoch)
+            {
+                processedFrames = 0;
+                light.TrySetAlbumColors(light.Reset(), albumColors);
+                QueueFrame(light.Ambient, chunk.CapturedAtMs, epoch);
+                processedEpoch = epoch;
+            }
+
+            processedFrames += chunk.Samples.Length / ChannelCount;
+            light.Process(chunk.Samples.Span, (at, frame) =>
+            {
+                if (!AcceptsAudio) return;
+                // 分析器返回本段累计帧数，以块尾时间倒推，跨块时也不能生成未来事件。
+                var capturedAt = GetFrameCapturedAtMs(chunk.CapturedAtMs, processedFrames, at);
+                QueueFrame(frame, capturedAt, epoch);
+            });
+        }
+    }
+
+    internal static long GetFrameCapturedAtMs(long chunkEndMs, long framesAtEnd, long eventFrame) =>
+        chunkEndMs - (framesAtEnd - eventFrame) * 1000L / SampleRate;
+
+    private async Task WriteLightAsync()
+    {
+        HaloLightPreview? preview = null;
+        var paused = false;
+        try
+        {
+            preview = CreateControlledPreview();
+            if (preview is null) return;
+            if (!IsPaused) Volatile.Write(ref _previewReadyFlag, 1);
+            _previewReady.TrySetResult(true);
+            await foreach (var command in _commands.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
+            {
+                _stop.Token.ThrowIfCancellationRequested();
+                if (command.Kind == HaloLightCommandKind.Pause)
+                {
+                    Volatile.Write(ref _previewReadyFlag, 0);
+                    if (!preview.CheckOwnership())
+                    {
+                        RequestStop(HaloMusicLightStopReason.ManualLightChanged);
+                        return;
+                    }
+                    if (!Restore(preview)) return;
+                    paused = true;
+                    if (!preview.IsOriginalCurrent())
+                    {
+                        RequestStop(HaloMusicLightStopReason.ManualLightChanged);
+                        return;
+                    }
+                    continue;
+                }
+                if (command.Kind == HaloLightCommandKind.Resume)
+                {
+                    if (!paused) continue;
+                    if (!preview.IsOriginalCurrent())
+                    {
+                        RequestStop(HaloMusicLightStopReason.ManualLightChanged);
+                        return;
+                    }
+                    var resumed = CreateControlledPreview();
+                    if (resumed is null) return;
+                    if (!preview.HasSameOriginalConfiguration(resumed))
+                    {
+                        resumed.Dispose();
+                        RequestStop(HaloMusicLightStopReason.ManualLightChanged);
+                        return;
+                    }
+                    preview = resumed;
+                    paused = false;
+                    // 重新读取呼吸灯配置期间主动丢弃音频，不能把设备等待时间算成断流。
+                    Interlocked.Exchange(ref _lastAudioAt, Environment.TickCount64);
+                    Volatile.Write(ref _previewReadyFlag, 1);
+                    continue;
+                }
+                if (command.Kind == HaloLightCommandKind.Verify)
+                {
+                    if (paused ? !preview.IsOriginalCurrent() : !preview.CheckOwnership())
+                    {
+                        RequestStop(HaloMusicLightStopReason.ManualLightChanged);
+                        return;
+                    }
+                    continue;
+                }
+                if (paused || IsPaused || command.Epoch != Interlocked.Read(ref _epoch)) continue;
+                if (!_isTrackCurrent())
+                {
+                    RequestStop(HaloMusicLightStopReason.SongChanged);
+                    return;
+                }
+                try { preview.Apply(command.Frame, command.CapturedAtMs); }
+                catch (OperationCanceledException) when (IsStopping || IsPaused || command.Epoch != Interlocked.Read(ref _epoch))
+                {
+                    continue;
+                }
+                if (!preview.CanControl)
+                {
+                    // 迟到的回落会主动还原，不能把这类退出误报成用户改灯。
+                    RequestStop(preview.IsRestoring ? HaloMusicLightStopReason.LightNotConfirmed : HaloMusicLightStopReason.ManualLightChanged);
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (!_isTrackCurrent()) { RequestStop(HaloMusicLightStopReason.SongChanged); }
+        catch (HaloMusicLightCaptureException error) { RequestStop(error.Reason); }
+        catch (System.IO.IOException) when (preview is not null) { RequestStop(HaloMusicLightStopReason.LightNotConfirmed); }
+        catch { RequestStop(HaloMusicLightStopReason.DeviceUnavailable); }
+        finally
+        {
+            _previewReady.TrySetResult(false);
+            Volatile.Write(ref _previewReadyFlag, 0);
+            if (preview is not null)
+            {
+                Restore(preview);
+            }
+        }
+    }
+
+    private bool Restore(HaloLightPreview preview)
+    {
+        try { preview.Dispose(); return true; }
+        catch
+        {
+            // 不能把用户点了停止当作恢复成功；遇到不确定写入不重试。
+            if (IsStopping) Interlocked.Exchange(ref _stopReason, (int)HaloMusicLightStopReason.RestoreFailed);
+            else RequestStop(HaloMusicLightStopReason.RestoreFailed);
+            return false;
+        }
+    }
+
+    private HaloLightPreview? CreateControlledPreview()
+    {
+        var preview = _createPreview();
+        if (preview is null)
+        {
+            RequestStop(HaloMusicLightStopReason.DeviceUnavailable);
+            return null;
+        }
+        if (!preview.CanControl)
+        {
+            preview.Dispose();
+            RequestStop(HaloMusicLightStopReason.UnsupportedLightState);
+            return null;
+        }
+        return preview;
+    }
+
+    private async Task MonitorSourceAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            if (!_isDeviceAlive())
+            {
+                RequestStop(HaloMusicLightStopReason.DeviceUnavailable);
+                return;
+            }
+            if (!_isSourceAlive())
+            {
+                RequestStop(HaloMusicLightStopReason.PlayerExited);
+                return;
+            }
+            if (!_isTrackCurrent())
+            {
+                RequestStop(HaloMusicLightStopReason.SongChanged);
+                return;
+            }
+            if (IsAudioStalled(Environment.TickCount64))
+            {
+                RequestStop(HaloMusicLightStopReason.CaptureFailed);
+                return;
+            }
+            _commands.Writer.TryWrite(new(HaloLightCommandKind.Verify));
+            await Task.Delay(500, _stop.Token).ConfigureAwait(false);
+        }
+    }
+
+    internal bool IsAudioStalled(long nowMs) =>
+        _ready.Task.IsCompletedSuccessfully && AcceptsAudio &&
+        nowMs - Interlocked.Read(ref _lastAudioAt) > 1500;
+
+    private void OnSamplesAvailable(ReadOnlyMemory<float> samples, long capturedAtMs)
+    {
+        var epoch = Interlocked.Read(ref _epoch);
+        if (!AcceptsAudio) return;
+        Interlocked.Exchange(ref _lastAudioAt, Environment.TickCount64);
+        if (!samples.IsEmpty && samples.Length % ChannelCount == 0 &&
+            _audio.Writer.TryWrite(new(samples, capturedAtMs, epoch))) return;
+        RequestStop(HaloMusicLightStopReason.CaptureFailed);
+    }
+
+    private void OnCaptureStopped(Exception? error) => RequestStop(error is HaloMusicLightCaptureException captureError
+        ? captureError.Reason : HaloMusicLightStopReason.CaptureFailed);
+
+    private void QueueFrame(HaloLightFrame frame, long capturedAtMs, long epoch)
+    {
+        if (!_commands.Writer.TryWrite(new(HaloLightCommandKind.Frame, frame, capturedAtMs, epoch)))
+            RequestStop(HaloMusicLightStopReason.CaptureFailed);
+    }
+
+    private void RequestStop(HaloMusicLightStopReason reason)
+    {
+        if (reason == HaloMusicLightStopReason.None) reason = HaloMusicLightStopReason.ServiceStopped;
+        if (Interlocked.CompareExchange(ref _stopReason, (int)reason, 0) != 0) return;
+        _stop.Cancel();
+        _audio.Writer.TryComplete();
+        _commands.Writer.TryComplete();
+    }
+
+    private static async Task AwaitQuietlyAsync(Task? task)
+    {
+        if (task is null) return;
+        try { await task.ConfigureAwait(false); } catch { }
+    }
+
+    private readonly record struct HaloAudioChunk(ReadOnlyMemory<float> Samples, long CapturedAtMs, long Epoch);
+    private enum HaloLightCommandKind { Frame, Pause, Resume, Verify }
+    private readonly record struct HaloLightCommand(
+        HaloLightCommandKind Kind, HaloLightFrame Frame = default, long CapturedAtMs = 0, long Epoch = 0);
+}
