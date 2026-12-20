@@ -1,11 +1,18 @@
+using BetterLyrics.Core.Enums;
+using BetterLyrics.Core.Extensions;
+using BetterLyrics.Core.Helpers;
+using BetterLyrics.Core.Implementations.Services.GsmtcService;
 using BetterLyrics.Core.Interfaces.Services;
 using BetterLyrics.Core.Messages.Playback;
+using BetterLyrics.Core.Models;
 using BetterLyrics.Core.Models.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Extensions.Logging;
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -35,6 +42,11 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     private bool _isPlaying;
     private bool _started;
     private bool _updatingSettings;
+    private readonly IHaloAudioCaptureFactory _musicLightCaptureFactory = new WasapiProcessAudioCaptureFactory();
+    private HaloMusicLightSession? _musicLightSession;
+    private SongInfo? _musicLightSong;
+    private long _musicLightGeneration;
+    private HaloMusicLightStatus _musicLightStatus = new(HaloMusicLightState.Off, HaloMusicLightStopReason.None);
 
     private HaloPixelBarSettings Settings => _settingsService.AppSettings.HaloPixelBarSettings;
 
@@ -49,6 +61,241 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     public bool IsDeviceConnected
     {
         get { lock (_sync) return _device?.IsConnected ?? false; }
+    }
+
+    /// <summary>最近一次单曲跟随灯的状态和停止原因。</summary>
+    public HaloMusicLightStatus MusicLightStatus
+    {
+        get { lock (_sync) return _musicLightStatus; }
+    }
+
+    /// <summary>启动当前正在播放的 Oh MyGo Music 单曲灯光跟随会话。</summary>
+    /// <returns>通过输入、唯一播放器进程、播放状态和设备状态检查后返回 true，并将状态设为 Starting。</returns>
+    /// <remarks>准入失败返回 false，并通过 <see cref="MusicLightStatus"/> 报告原因。已有会话时返回 false 并保留其状态。采集限制为播放器进程树，异步检查格式或灯状态不支持时结束会话。</remarks>
+    public bool StartCurrentSongMusicLight()
+    {
+        HaloMusicLightSession session;
+        Process? process;
+        SongInfo song;
+        long generation;
+
+        lock (_sync)
+        {
+            if (!_started || !Settings.Enable)
+            {
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, HaloMusicLightStopReason.SettingsDisabled);
+                return false;
+            }
+
+            if (_musicLightSession is not null) return false;
+            if (_engine?.IsPreviewing == true || _engine?.HasYielded == true)
+            {
+                var reason = _engine.HasYielded ? HaloMusicLightStopReason.ControlYielded : HaloMusicLightStopReason.PreviewActive;
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, reason);
+                return false;
+            }
+            song = _gsmtcService.CurrentSongInfo;
+            if (song == SongInfoExtensions.Placeholder || !PlayerIdHelper.IsOhMyGoMusic(song.PlayerId))
+            {
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, HaloMusicLightStopReason.UnsupportedPlayer);
+                return false;
+            }
+
+            if (_gsmtcService.IsCurrentSongPending)
+            {
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, HaloMusicLightStopReason.SongPending);
+                return false;
+            }
+            if (!_gsmtcService.CurrentIsPlaying || _gsmtcService.CurrentPlaybackStatus == SessionPlaybackStatus.Stopped)
+            {
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, HaloMusicLightStopReason.PlaybackNotPlaying);
+                return false;
+            }
+
+            var processReason = HaloMusicLightProcessMatcher.Find(song.PlayerId, out process);
+            if (processReason != HaloMusicLightStopReason.None || process is null)
+            {
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, processReason);
+                return false;
+            }
+
+            if (_device is null || !_device.IsConnected)
+            {
+                process.Dispose();
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, HaloMusicLightStopReason.DeviceUnavailable);
+                return false;
+            }
+
+            // 元数据可能相同；播放器提供曲目编号时还要核对它，不能跟到下一次播放。
+            var snapshot = _gsmtcService.CurrentOhMyGoMusicStatus;
+            if (snapshot != null && !OhMyGoMusicClient.MatchesSong(snapshot, song)) snapshot = null;
+            bool IsCurrentTrack() => !_gsmtcService.IsCurrentSongPending &&
+                ReferenceEquals(song, _gsmtcService.CurrentSongInfo) &&
+                _gsmtcService.CurrentPlaybackStatus != SessionPlaybackStatus.Stopped &&
+                (snapshot is null || (_gsmtcService.CurrentOhMyGoMusicStatus is { } current &&
+                    current.TrackId == snapshot.TrackId && current.InstanceId == snapshot.InstanceId));
+            var device = _device;
+            var connectionId = device.ConnectionId;
+            if (connectionId is null)
+            {
+                process.Dispose();
+                SetMusicLightStatusLocked(HaloMusicLightState.Unavailable, HaloMusicLightStopReason.DeviceUnavailable);
+                return false;
+            }
+            generation = ++_musicLightGeneration;
+            session = new HaloMusicLightSession(
+                process.Id,
+                () => CreateMusicLightPreview(device, generation, connectionId, IsCurrentTrack),
+                _musicLightCaptureFactory,
+                async token => await _gsmtcService.GetAlbumArtAccentColorsAsync(PaletteGeneratorType.CelebiQuantizer, true, token).ConfigureAwait(false),
+                () => IsMusicLightProcessAlive(process),
+                () => device.IsConnected && ReferenceEquals(device.ConnectionId, connectionId),
+                IsCurrentTrack);
+            _musicLightSession = session;
+            _musicLightSong = song;
+            SetMusicLightStatusLocked(HaloMusicLightState.Starting, HaloMusicLightStopReason.None);
+        }
+
+        session.Start();
+        _ = ObserveMusicLightAsync(session, process);
+        return true;
+    }
+
+    /// <summary>暂停灯光跟随并恢复进入会话前的呼吸灯设置，保留当前单曲会话供恢复。</summary>
+    private void PauseCurrentSongMusicLight()
+    {
+        lock (_sync)
+        {
+            if (_musicLightSession is null || _musicLightSession.IsStopping) return;
+            _musicLightSession.Pause();
+            SetMusicLightStatusLocked(HaloMusicLightState.Paused, HaloMusicLightStopReason.None);
+        }
+    }
+
+    /// <summary>在同一单曲仍播放时恢复灯光跟随。</summary>
+    private void ResumeCurrentSongMusicLight()
+    {
+        lock (_sync)
+        {
+            if (_musicLightSession is null || _musicLightSession.IsStopping) return;
+            if (!_gsmtcService.CurrentIsPlaying || _gsmtcService.IsCurrentSongPending ||
+                !ReferenceEquals(_musicLightSong, _gsmtcService.CurrentSongInfo)) return;
+            _musicLightSession.Resume();
+            SetMusicLightStatusLocked(HaloMusicLightState.Active, HaloMusicLightStopReason.None);
+        }
+    }
+
+    /// <summary>结束当前单曲会话并恢复进入会话前的灯光配置。</summary>
+    public void StopCurrentSongMusicLight() => StopCurrentSongMusicLight(HaloMusicLightStopReason.UserStopped);
+
+    private HaloLightPreview? CreateMusicLightPreview(
+        HaloPixelBarDevice device, long generation, object connectionId, Func<bool> isCurrentTrack)
+    {
+        lock (_sync)
+        {
+            if (!_started || !Settings.Enable || !ReferenceEquals(_device, device) ||
+                generation != _musicLightGeneration || !ReferenceEquals(device.ConnectionId, connectionId))
+                return null;
+
+            HaloLightPreview? preview = null;
+            bool CanUseConnection() => ReferenceEquals(_device, device) && generation == _musicLightGeneration &&
+                ReferenceEquals(device.ConnectionId, connectionId);
+            bool CanWrite() => CanUseConnection() && (preview?.IsRestoring == true ||
+                (_started && Settings.Enable && _gsmtcService.CurrentIsPlaying && isCurrentTrack() &&
+                 _musicLightSession is { IsStopping: false, IsPaused: false }));
+
+            byte[] Read()
+            {
+                lock (_sync)
+                {
+                    if (!CanUseConnection() || (!(_started && Settings.Enable) && preview?.IsRestoring != true))
+                        throw new IOException("花再设备已断开或灯光控制权已失效。");
+                    var report = device.ReadAmbientLight(out var actualConnectionId);
+                    if (actualConnectionId is null || !ReferenceEquals(actualConnectionId, connectionId) || report is null)
+                        throw new IOException("花再设备连接已更换，灯光状态无法确认。");
+                    return HaloAmbientLightProtocol.ParseReport(report, actualConnectionId)?.CopyConfiguration()
+                        ?? throw new IOException("花再灯光回包无效。");
+                }
+            }
+
+            void Write(byte[] packet)
+            {
+                lock (_sync)
+                {
+                    // 暂停或停止只放行原配置恢复，积压的动态帧在设备锁内再次拦截。
+                    if (!CanWrite()) throw new OperationCanceledException();
+                    if (device.Write(packet, connectionId, CanWrite) != true)
+                        throw new IOException("花再灯光写入失败或设备连接失效。");
+                }
+            }
+
+            preview = HaloLightPreview.ForCurrentSong(Read, Write, static () => Environment.TickCount64);
+            return preview;
+        }
+    }
+
+    private async Task ObserveMusicLightAsync(HaloMusicLightSession session, Process process)
+    {
+        var started = await session.Ready.ConfigureAwait(false);
+        if (started)
+        {
+            lock (_sync)
+            {
+                if (ReferenceEquals(_musicLightSession, session) && !session.IsStopping && _musicLightStatus.State == HaloMusicLightState.Starting)
+                    SetMusicLightStatusLocked(HaloMusicLightState.Active, HaloMusicLightStopReason.None);
+            }
+        }
+
+        var reason = await session.Completion.ConfigureAwait(false);
+        process.Dispose();
+        session.Dispose();
+
+        lock (_sync)
+        {
+            if (!ReferenceEquals(_musicLightSession, session)) return;
+            _musicLightSession = null;
+            _musicLightSong = null;
+            _musicLightGeneration++;
+            SetMusicLightStatusLocked(started || reason == HaloMusicLightStopReason.UserStopped
+                ? HaloMusicLightState.Off : HaloMusicLightState.Unavailable, reason);
+        }
+    }
+
+    private void StopCurrentSongMusicLight(HaloMusicLightStopReason reason)
+    {
+        lock (_sync)
+        {
+            if (_musicLightSession is null || _musicLightSession.IsStopping) return;
+            _musicLightSession.Stop(reason);
+            // 恢复需要多条指令，完成前不开放面板读取和新会话。
+            SetMusicLightStatusLocked(HaloMusicLightState.Stopping, reason);
+        }
+    }
+
+    private async Task StopDeviceAfterMusicLightAsync(HaloMusicLightSession session, HaloPixelBarDevice? device)
+    {
+        await session.Completion.ConfigureAwait(false);
+        lock (_sync)
+        {
+            if (!_started || !Settings.Enable)
+            {
+                if (device is null || ReferenceEquals(_device, device)) StopDevice();
+            }
+        }
+    }
+
+    private void SetMusicLightStatusLocked(HaloMusicLightState state, HaloMusicLightStopReason reason)
+    {
+        var status = new HaloMusicLightStatus(state, reason);
+        if (_musicLightStatus == status) return;
+        _musicLightStatus = status;
+        OnPropertyChanged(nameof(MusicLightStatus));
+    }
+
+    private static bool IsMusicLightProcessAlive(Process process)
+    {
+        try { return !process.HasExited; }
+        catch { return false; }
     }
 
     internal bool IsCurrentLight(HaloAmbientLightSnapshot snapshot)
@@ -95,10 +342,14 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     private Task<HaloAmbientLightResult> RunAmbientLightOperationAsync(
         Func<HaloAmbientLightController, HaloAmbientLightResult> operation, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         HaloPixelBarDevice? device;
         long generation;
         lock (_sync)
         {
+            // 律动与手动面板互斥，不把旧草稿排队到恢复之后再写入。
+            if (_musicLightSession is not null)
+                return Task.FromResult(new HaloAmbientLightResult(HaloAmbientLightStatus.NeedsReread, null));
             if (!_started || !Settings.Enable || _device is null)
                 return Task.FromResult(new HaloAmbientLightResult(HaloAmbientLightStatus.Offline, null));
             device = _device;
@@ -118,6 +369,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
                     return new HaloAmbientLightResult(HaloAmbientLightStatus.NeedsReread, null);
                 if (!device.IsConnected)
                     return new HaloAmbientLightResult(HaloAmbientLightStatus.Offline, null);
+                if (_musicLightSession is not null)
+                    return new HaloAmbientLightResult(HaloAmbientLightStatus.NeedsReread, null);
                 if (_engine?.IsPreviewing == true)
                     return new HaloAmbientLightResult(HaloAmbientLightStatus.PreviewActive, null);
                 if (_engine?.HasYielded == true)
@@ -138,7 +391,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     {
         lock (_sync)
         {
-            if (!_started || !Settings.Enable || _display == null) return false;
+            if (!_started || !Settings.Enable || _display == null || _musicLightSession is not null) return false;
             return _display.PreviewSpectrum(style, Environment.TickCount64);
         }
     }
@@ -201,7 +454,15 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
             if (!Settings.Enable)
             {
-                StopDevice();
+                if (_musicLightSession is { } session)
+                {
+                    StopCurrentSongMusicLight(HaloMusicLightStopReason.SettingsDisabled);
+                    _ = StopDeviceAfterMusicLightAsync(session, _device);
+                }
+                else
+                {
+                    StopDevice();
+                }
                 return;
             }
             if (_device == null)
@@ -263,6 +524,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     public void Receive(CurrentSongInfoChangedMessage message) => Execute(() =>
     {
+        StopCurrentSongMusicLight(HaloMusicLightStopReason.SongChanged);
         _engine?.EndPreview();
         _display?.SetSong(message.Value);
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
@@ -273,6 +535,24 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     public void Receive(CurrentIsPlayingChangedMessage message) => Execute(() =>
     {
+        if (_musicLightSession is not null)
+        {
+            if (message.Value)
+            {
+                ResumeCurrentSongMusicLight();
+            }
+            else if (_gsmtcService.CurrentPlaybackStatus == SessionPlaybackStatus.Stopped ||
+                     _gsmtcService.CurrentSongInfo == SongInfoExtensions.Placeholder ||
+                     _musicLightSong is { DurationMs: > 0 } song &&
+                     _gsmtcService.CurrentPosition.TotalMilliseconds >= song.DurationMs - 500)
+            {
+                StopCurrentSongMusicLight(HaloMusicLightStopReason.PlaybackEnded);
+            }
+            else
+            {
+                PauseCurrentSongMusicLight();
+            }
+        }
         if (_isPlaying != message.Value) _engine?.EndPreview();
         _isPlaying = message.Value;
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
@@ -284,6 +564,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     public void Receive(CurrentMediaSourceProviderChangedMessage message) => Execute(() =>
     {
+        StopCurrentSongMusicLight(HaloMusicLightStopReason.SourceChanged);
         // 播放源或时间偏移换了，之前的行选择不再可信，按当前位置重新选行。
         _display?.Reset();
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
@@ -298,6 +579,9 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         // 外部播放器只上报进度：只有相对上一次上报明显后退才算可信回拖；
         // 其余差异只是本地插值超前/落后，对齐时钟即可，不能触发整行动画重播。
         var rewound = HaloSyncPolicy.IsCredibleRewind(_isPlaying, _lastReportedPositionMs, positionMs);
+        if (_musicLightSong is { DurationMs: > 0 } song && rewound && positionMs <= 1000 &&
+            _lastReportedPositionMs >= song.DurationMs - 2000)
+            StopCurrentSongMusicLight(HaloMusicLightStopReason.PlaybackEnded);
         _lastReportedPositionMs = positionMs;
         if (!HaloSyncPolicy.NeedsClockCorrection(_isPlaying, rewound, _localPositionMs, positionMs)) return;
         _localPositionMs = positionMs;
@@ -344,9 +628,26 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
             _started = false;
             Settings.PropertyChanged -= OnSettingsChanged;
             IsActive = false;
-            StopDevice();
+            if (_musicLightSession is { } session)
+            {
+                var device = _device;
+                StopCurrentSongMusicLight(HaloMusicLightStopReason.ServiceStopped);
+                _ = StopDeviceAfterMusicLightAsync(session, device);
+            }
+            else
+            {
+                StopDevice();
+            }
         }
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        HaloMusicLightSession? session;
+        lock (_sync) session = _musicLightSession;
+        Stop();
+        // 退出入口随后立即结束进程，锁外有界等待灯光恢复，后台续体不捕获 UI 上下文。
+        if (session is not null && !session.Completion.Wait(TimeSpan.FromSeconds(5)))
+            _logger.LogWarning("Halo PixelBar music light restoration did not finish before exit timeout.");
+    }
 }
