@@ -69,6 +69,11 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
     /// 上一次成功应用到 UI 的 SMTC 媒体信息快照；系统息屏/挂起恢复后用于判断歌曲是否已经变化。
     /// </summary>
     private (string? Title, string? Artist, string? Album)? _appliedMediaPropsSnapshot;
+    // 歌曲刷新会防抖一秒。原曲已失效，不能让依赖当前曲目的设备在等待期间继续写入。
+    private int _mediaRevision;
+    private int _appliedRevision;
+    public bool IsCurrentSongPending => Volatile.Read(ref _mediaRevision) != Volatile.Read(ref _appliedRevision);
+    public SessionPlaybackStatus CurrentPlaybackStatus => _currentDesiredSession?.PlaybackStatus ?? SessionPlaybackStatus.Stopped;
 
     private bool _isRefreshingAfterDisplayResume;
 
@@ -218,6 +223,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             {
                 // 息屏期间切歌但 SMTC 事件丢失：走一次完整的切歌流程
                 _logger.LogDebug("Media properties changed while the display was off; refreshing the current song.");
+                Interlocked.Increment(ref _mediaRevision);
                 await OnAnyMediaPropertyChangedCoreAsync(mediaSession);
             }
             else
@@ -550,6 +556,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
         // 避免其他播放源的媒体信息变化应影响当前播放源
         if (!IsCurrentDesiredSession(mediaSession)) return;
 
+        Interlocked.Increment(ref _mediaRevision);
         _ = _onMediaPropsChangedDebouncer.RunAsync(
             () =>
             {
@@ -578,6 +585,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
     private async Task OnAnyMediaPropertyChangedCoreAsync(IMediaSessionProvider? mediaSession)
     {
         if (!IsCurrentDesiredSession(mediaSession)) return;
+        var revision = Volatile.Read(ref _mediaRevision);
 
         var sessionId = mediaSession?.SessionId;
 
@@ -595,6 +603,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             await mediaSession.TryRefreshTimelinePropsAsync();
         }
 
+        if (revision != Volatile.Read(ref _mediaRevision) || !IsCurrentDesiredSession(mediaSession)) return;
         _appliedMediaPropsSnapshot = mediaSession == null ? null : GetMediaPropsSnapshot(mediaSession);
 
         // 处理歌曲信息
@@ -648,6 +657,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
 
         _appUIThreadProvider.Execute(() =>
         {
+            if (revision != Volatile.Read(ref _mediaRevision) || !IsCurrentDesiredSession(mediaSession)) return;
             if (string.IsNullOrEmpty(fixedTitle) && string.IsNullOrEmpty(fixedArtist) && string.IsNullOrEmpty(fixedAlbum))
             {
                 CurrentSongInfo = SongInfoExtensions.Placeholder;
@@ -666,6 +676,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
                     StartedAt = DateTime.Now.ToBinary()
                 };
             }
+            Volatile.Write(ref _appliedRevision, revision);
 
             UpdateTargetScrobbledDuration();
             IsScrobbled = false;

@@ -17,6 +17,8 @@ namespace BetterLyrics.Core.Implementations.Services.GsmtcService;
 public abstract partial class GsmtcServiceBase : IGsmtcService
 {
     private readonly Debouncer _albumArtDebouncer = new();
+    private sealed record SongCover(SongInfo Song, byte[]? Bytes);
+    private SongCover? _currentCover;
     private readonly ISystemUIProvider _systemUIProvider = Ioc.Default.GetService<ISystemUIProvider>();
 
     [ObservableProperty]
@@ -158,9 +160,13 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
     public async Task<List<AppColor>> GetAlbumArtAccentColorsAsync(PaletteGeneratorType paletteGeneratorType,
         bool isDark, CancellationToken token = default)
     {
-        var colors = (await PaletteHelper.GetAccentColorsAsync(AlbumArtBytes, 4, paletteGeneratorType, isDark))
+        // 切歌时旧图仍可留给界面过渡，但不应用它为下一首歌取色。
+        var cover = _currentCover;
+        if (cover is null || !ReferenceEquals(cover.Song, CurrentSongInfo)) return [];
+        var colors = (await PaletteHelper.GetAccentColorsAsync(cover.Bytes, 4, paletteGeneratorType, isDark))
             .Select(ColorHelper.FromVector3).ToList();
         token.ThrowIfCancellationRequested();
+        if (!ReferenceEquals(cover.Song, CurrentSongInfo)) return [];
 
         return colors;
     }
@@ -182,12 +188,12 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
 
     private async Task RefreshArtAlbumAsync(bool ignoreCache, CancellationToken token)
     {
-        if (CurrentSongInfo != SongInfoExtensions.Placeholder)
-            AlbumArtBytes =
-                await Task.Run(
-                    async () => await _albumArtSearchService.SearchAsync(CurrentSongInfo, _smtcAlbumArtBuffer,
-                        ignoreCache, token), token);
-        else
-            AlbumArtBytes = null;
+        var song = CurrentSongInfo;
+        var buffer = _smtcAlbumArtBuffer;
+        var bytes = song == SongInfoExtensions.Placeholder ? null :
+            await Task.Run(() => _albumArtSearchService.SearchAsync(song, buffer, ignoreCache, token), token);
+        if (token.IsCancellationRequested || !ReferenceEquals(song, CurrentSongInfo)) return;
+        _currentCover = new(song, bytes);
+        AlbumArtBytes = bytes;
     }
 }

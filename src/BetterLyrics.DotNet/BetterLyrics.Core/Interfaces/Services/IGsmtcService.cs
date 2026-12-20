@@ -25,6 +25,8 @@ public interface IGsmtcService : INotifyPropertyChanged
 
     bool CurrentIsPlaying { get; }
     SongInfo CurrentSongInfo { get; }
+    bool IsCurrentSongPending { get; }
+    SessionPlaybackStatus CurrentPlaybackStatus { get; }
     TimeSpan CurrentPosition { get; }
     LyricsData? CurrentLyricsData { get; }
 
