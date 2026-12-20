@@ -268,6 +268,26 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 
 快档实际控灯约 6.81 秒，提亮 12 次，达到次数上限。最短提亮间隔约 351 毫秒，27 条设置全部读回匹配。独立重连后 44 字节配置完全还原，三次试听的远端临时文件均已清理。此次只证明缩短间隔能保留更多候选，未确认目视跟拍达标。按现场决定暂停调试，仓库中保留 460 毫秒参数。
 
+### A106 像素屏玩法调研
+
+以下是候选玩法。本机已回读屏幕配置，尚未为这些玩法切画面。先用短文字验证可读性和恢复，保留原有场景。示例中的每一帧依次出现，屏上同一时间只放一行。
+
+| 场景 | 屏上会看到什么 | 能复用什么、还要查什么 |
+| --- | --- | --- |
+| 双人对唱 | 靠左的「你到哪了」→ 靠右的「快到站了」→ 居中的「下一站见」 | [TTML 解析](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/Lyrics/ContentParser/LyricsContentParser.Ttml.cs)保留演唱者标记，桌面端已有[分唱对齐规则](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Helpers/Lyrics/LyricsLayoutStrategy/LyricsLayoutStrategyBase.cs)。音响端尚未按人切换。仅在标记明确、短句放得下时使用。没有标记沿用用户对齐，重叠演唱不来回抢屏 |
+| 跟唱提示 | 歌名 → `前奏 8s` → `3` → `2` → `1` → 第一行词 | 按首句时间或可信间奏结束时间倒数。下一句前一秒退出动效，唱词准时接管。快进直接跳到当前内容，长尾音不插倒数 |
+| 纯音乐 | `L### M#-- H##-`，低、中、高三格表随乐器强弱变化 | [三频分析](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/HaloMusicLight.cs)已有 `Bands`。用播放器独立取音、固定宽度字符分档，先试几帧静态样本。字形、闪烁、刷新开销和连续写入安全性待测。无可靠取音时显示歌名或进度 |
+| 暂停和待办 | 暂停保留歌词约 10 秒后回时钟。有明确等待时短显 `(o.o) 待处理 2`，结束回时钟 | 先试无隐私的假数字，不读通知正文。锁屏只显示时钟。原生提醒能否在恢复播放时立即让位须另测，未确认前不用它打断听歌 |
+| 像素小剧场 | 预存列车穿过夜景、唱片转动、猫抬头三个循环。长间奏、纯音乐、桌面等待各选一段 | 同型号有设备自播记录。需要占用现有场景，先查清原画面能否恢复。短循环不保证与真实节拍同步 |
+
+**文字与内置画面。** [当前协议](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/Protocol.cs)为单包文字预留 55 字节。[同型号实测](https://github.com/Seraph310/halo-pixelbar-mcp/blob/main/PROTOCOL_NOTES.md)按 16 字符、48 个 UTF-8 字节限制普通文字，并验证了中文居中、滚动、独立屏色和时钟第一款。第一轮建议用 8、12、16 个汉字分别检查截断、压缩和对齐。[另一款歌词插件](https://github.com/ncbldl0/moekoe-pixelbar-lyrics#为什么只有一行)因实际换行失败撤掉双行，实时原文和译文先按单行切换考虑。静态位图可以自行排两行。
+
+**独立消息。** [HaloPixelToolBox 的 A106 记录](https://git.xfe.studio/XFEstudio/HaloPixelToolBox/Blob?branch=codex%2Fmessage-notifications&path=docs%2Fmessage-notifications.md)区分普通文字与原生提示，实测提示通道报告容量 80 字符、每包 50 个文本字节。这个数不能用于推算普通歌词的一屏宽度。工具箱在提示后等 8 秒补发状态，这是它的软件策略。目标设备的实际显示时长、是否可取消、程序异常退出后能否自行清屏均待确认。
+
+**预设与上传。** [PixelBar SDK](https://github.com/traceless929/PixelBar)列出 11 款时钟和 4 种频谱。内置频谱的声音来源未确认，只适合手动预览。[A106 画布实测](https://github.com/lankongtongmeng/dsh-pixelbar-studio/blob/main/docs/PROTOCOL.md)报告 256×32 点阵共用一个主题色，每段最多 20 帧，按 100 毫秒一帧可循环约 2 秒。作者验证类别 2–6 可放自定义内容，原场景会被覆盖。类别 7 虽有回复，屏上仍是原生动画。必须目视验收，不能靠回读认定图案正确。上传会写入设备存储，不适合每帧重传。
+
+**首次试玩建议。** 单独获得屏幕试写授权后，从可确认恢复的时钟开始。试三档长度、左右对唱、倒数接歌词，再回原时钟和原屏色。观察左右留白、首字是否丢失、换行是否闪屏，最后核对配置与目视画面。遇到其他程序或用户接管立即停写。首轮不改灯、不上传图案、不接真实消息。
+
 ### 可控范围与待测项
 
 | 项目 | 已有依据 | 还要在目标设备上确认 |
