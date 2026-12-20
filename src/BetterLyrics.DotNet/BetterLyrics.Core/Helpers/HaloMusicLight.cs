@@ -1,0 +1,215 @@
+using BetterLyrics.Core.Models.Domain;
+using NAudio.Dsp;
+using Vector3 = System.Numerics.Vector3;
+
+namespace BetterLyrics.Core.Helpers;
+
+/// <summary>只使用 A106 恒亮短测过的两档亮度。档内强弱由 RGB 调节。</summary>
+public readonly record struct HaloLightFrame(AppColor Color, bool IsPulse)
+{
+    public byte Brightness => IsPulse ? (byte)40 : (byte)20;
+}
+
+/// <summary>
+/// 从当前播放器的交错立体声算出灯色，不采集、不调度硬件。单线程顺序调用。
+/// </summary>
+public sealed class HaloMusicLight
+{
+    private const int FftBits = 11;
+    private const int FftSize = 1 << FftBits;
+    private static readonly Vector3 SkyBlue = new(102, 204, 255);
+    private static readonly Vector3 Warm = new(255, 130, 50);
+    private static readonly Vector3 Cool = new(182, 238, 255);
+
+    private readonly HaloBeatDetector _beats;
+    private readonly Action<long> _rememberBeat;
+    private readonly int _rate;
+    private readonly int _spacing;
+    private readonly int _hold;
+    private readonly float[] _mono;
+    private readonly float[] _stereo;
+    private readonly float[] _hann;
+    private readonly Complex[] _fft = new Complex[FftSize];
+    private readonly double _windowEnergy;
+    private int _writeIndex;
+    private int _hopIndex;
+    private long _frames;
+    private long _candidate;
+    private long _nextPulse;
+    private long _release;
+    private long _track;
+    private bool _processing;
+    private Vector3 _accent = SkyBlue;
+    private Vector3 _ambient = SkyBlue * 0.5f;
+
+    /// <summary>最近 40 毫秒的三频能量占比。静音或坏窗为全零。</summary>
+    public (double Low, double Mid, double High) Bands { get; private set; }
+
+    /// <summary>当前底色，供进入恒亮或取消短闪时取用；不是逐帧写灯命令。</summary>
+    public HaloLightFrame Ambient => new(ToColor(_ambient), false);
+
+    public HaloMusicLight(int sampleRate)
+    {
+        _beats = new HaloBeatDetector(sampleRate);
+        _rememberBeat = end => _candidate = end;
+        _rate = sampleRate;
+        _spacing = sampleRate * 460 / 1000;
+        _hold = (sampleRate * 145 + 999) / 1000;
+        _mono = new float[sampleRate / 100];
+        _hann = new float[_mono.Length * 4];
+        _stereo = new float[2 * _hann.Length];
+        for (var i = 0; i < _hann.Length; i++)
+        {
+            _hann[i] = (float)(0.5 - 0.5 * Math.Cos(Math.Tau * i / (_hann.Length - 1)));
+            _windowEnergy += _hann[i] * _hann[i];
+        }
+    }
+
+    /// <summary>切歌或重新定位。取消未完成的脉冲，返回异步取封面时要携带的本段编号。</summary>
+    public long Reset()
+    {
+        EnsureIdle();
+        _beats.Reset();
+        Array.Clear(_stereo);
+        Array.Clear(_mono);
+        _writeIndex = _hopIndex = 0;
+        _frames = _candidate = _nextPulse = _release = 0;
+        Bands = default;
+        // 从实际显示的底色过渡；快速切歌时，刚收到但没显示过的封面不应闪现。
+        _ambient = Normalize(_ambient) * 0.5f;
+        _accent = SkyBlue;
+        return ++_track;
+    }
+
+    /// <summary>传入 GetAlbumArtAccentColorsAsync 的结果；已切歌的结果不再生效。</summary>
+    public bool TrySetAlbumColors(long track, IReadOnlyList<AppColor>? colors)
+    {
+        EnsureIdle();
+        if (track != _track) return false;
+
+        _accent = SkyBlue;
+        if (colors != null)
+        {
+            foreach (var color in colors)
+            {
+                // 纯亮封面经深色筛选后可能只剩黑色占位，不让它把整灯变黑。
+                if (color.A == 0 || Math.Max(color.R, Math.Max(color.G, color.B)) < 32) continue;
+                _accent = Normalize(new Vector3(color.R, color.G, color.B));
+                break;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// 输入为归一化的 L、R 成对样本。只在提亮和回落时报告本段已消费的立体声帧数和新灯色。
+    /// 时间来自音频，不是设备时钟。发送端仍须丢弃过期事件、限制次数并处理暂停或断流。
+    /// </summary>
+    public void Process(ReadOnlySpan<float> stereo, Action<long, HaloLightFrame> onChange)
+    {
+        ArgumentNullException.ThrowIfNull(onChange);
+        if (stereo.Length % 2 != 0) throw new ArgumentException("需要成对的左右声道样本。", nameof(stereo));
+        EnsureIdle();
+        _processing = true;
+        try
+        {
+            for (var i = 0; i < stereo.Length; i += 2)
+            {
+                var left = stereo[i];
+                var right = stereo[i + 1];
+                if (Math.Abs(left) > 1 || Math.Abs(right) > 1) left = right = float.NaN;
+                _stereo[_writeIndex++] = left;
+                _stereo[_writeIndex++] = right;
+                if (_writeIndex == _stereo.Length) _writeIndex = 0;
+                _mono[_hopIndex++] = (left + right) * 0.5f;
+                _frames++;
+
+                if (_hopIndex == _mono.Length)
+                {
+                    _hopIndex = 0;
+                    _beats.Process(_mono, _rememberBeat);
+                    if (_frames >= _hann.Length) UpdateAmbient();
+                    if (_candidate == _frames && _frames >= _nextPulse)
+                    {
+                        _nextPulse = _frames + _spacing;
+                        _release = _frames + _hold;
+                        // 短闪走瞬时低频，不等底色平滑；高频增加明亮的辅助色。
+                        var pulse = Mix(0.58f, 0.42f);
+                        onChange(_frames, new HaloLightFrame(ToColor(Normalize(pulse)), true));
+                    }
+                }
+
+                // 145 毫秒不是 10 毫秒的整数倍，不能等下一分析窗才回落。
+                if (_release == _frames)
+                {
+                    _release = 0;
+                    onChange(_frames, Ambient);
+                }
+            }
+        }
+        finally
+        {
+            _processing = false;
+        }
+    }
+
+    private void UpdateAmbient()
+    {
+        var (bands, rms) = AnalyzeStereo();
+        Bands = bands;
+        // -54 至 -12 dBFS 映射到半亮至全亮 RGB，低于底噪时柔和地回到主色。
+        var level = rms > 0 ? (float)Math.Clamp((20 * Math.Log10(rms) + 54) / 42, 0, 1) : 0;
+        var target = Mix(0.24f * level, 0.40f * level) * (0.5f + 0.5f * level);
+        _ambient = Vector3.Lerp(_ambient, target, 0.12f);
+    }
+
+    // 三频按能量加权，中频保留封面主色，不在频段交界处硬切。
+    private Vector3 Mix(float warmth, float sparkle) =>
+        _accent + (Warm - _accent) * (float)Bands.Low * warmth + (Cool - _accent) * (float)Bands.High * sparkle;
+
+    private ((double Low, double Mid, double High) Bands, double Rms) AnalyzeStereo()
+    {
+        double low = 0, mid = 0, high = 0, energy = 0;
+        // 先合成单声道会抵消反相高音。复用同一缓冲，分别变换后再加能量。
+        for (var channel = 0; channel < 2; channel++)
+        {
+            var index = _writeIndex + channel;
+            for (var i = 0; i < _hann.Length; i++)
+            {
+                var value = _stereo[index] * _hann[i];
+                if (!float.IsFinite(value)) return default;
+                energy += value * value;
+                _fft[i].X = value;
+                _fft[i].Y = 0;
+                index += 2;
+                if (index >= _stereo.Length) index -= _stereo.Length;
+            }
+            Array.Clear(_fft, _hann.Length, FftSize - _hann.Length);
+            FastFourierTransform.FFT(true, FftBits, _fft);
+            for (var bin = 1; bin * _rate < 12000 * FftSize; bin++)
+            {
+                var frequency = bin * _rate;
+                if (frequency < 50 * FftSize) continue;
+                var value = _fft[bin];
+                var power = value.X * value.X + value.Y * value.Y;
+                if (frequency < 250 * FftSize) low += power;
+                else if (frequency < 2000 * FftSize) mid += power;
+                else high += power;
+            }
+        }
+        var total = low + mid + high;
+        var rms = Math.Sqrt(energy / (2 * _windowEnergy));
+        if (rms < 0.001 || total == 0) return default;
+        return ((low / total, mid / total, high / total), rms);
+    }
+
+    private static Vector3 Normalize(Vector3 color) => color * (255f / Math.Max(color.X, Math.Max(color.Y, color.Z)));
+
+    private static AppColor ToColor(Vector3 rgb) => new(255,
+        (byte)MathF.Round(rgb.X), (byte)MathF.Round(rgb.Y), (byte)MathF.Round(rgb.Z));
+
+    private void EnsureIdle()
+    {
+        if (_processing) throw new InvalidOperationException("不能在音频回调内重入或切换歌曲。");
+    }
+}
