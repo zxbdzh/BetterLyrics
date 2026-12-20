@@ -275,8 +275,17 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 - [播放显示逻辑](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloPlaybackDisplay.cs)按当前进度选句。间奏判断使用歌词来源给出的整句或末音节结束时间，或带时间的空行标记。多个声部重叠时等到最晚的已知结束时间。普通 LRC 只有起唱时间时继续留词，不用推算的时长插入倒数。
 - 暂停后停止滚动和逐字更新，已经发出的歌词保留约 10 秒再回时钟。暂停时仍在倒数且首字尚未发出，直接回时钟。恢复播放或拖动进度时按当前位置重新选句。
 - 频谱可预览约 5 秒，也可以点「结束预览」。结束时程序重新打开同一 USB 接口查询画面。若仍是刚才的频谱，按当前播放状态显示歌词、提示或时钟。若画面已变更或查询失败，程序会停止更新屏幕。关掉「启用花再音响歌词」再打开即可恢复控制。
-- [PixelBar SDK 源码版本 `862b726e`](https://github.com/traceless929/PixelBar/tree/862b726ef04412ca80b0d6b54d88436dc62694b8/src/PixelBar.Sdk/Protocol)提供 `SceneReportEncoder.cs` 和 `HidReportLayout.cs`。本地仅补充 `using System;`，由原有设备连接发送频谱指令。[上游 MIT 许可](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/PixelBar.Sdk/LICENSE)随程序输出到 `Licenses/PixelBar.Sdk.txt`。
-- [模拟设备测试](../src/BetterLyrics.DotNet/BetterLyrics.Core.Tests/HaloPixelBarTests.cs)覆盖切歌、回拖、暂停、倒数、预览结束按进度恢复和手动换屏让出。正式版与实机的联动仍待现场确认。
+- [PixelBar SDK 源码版本 `862b726e`](https://github.com/traceless929/PixelBar/tree/862b726ef04412ca80b0d6b54d88436dc62694b8/src/PixelBar.Sdk/Protocol)提供 `SceneReportEncoder.cs`、`PatternReportEncoder.cs` 和 `HidReportLayout.cs`。本地仅补充 `using System;`，由原有设备连接发送时钟和频谱指令。[上游 MIT 许可](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/PixelBar.Sdk/LICENSE)随程序输出到 `Licenses/PixelBar.Sdk.txt`。
+- [模拟设备测试](../src/BetterLyrics.DotNet/BetterLyrics.Core.Tests/HaloPixelBarTests.cs)覆盖切歌、回拖、暂停、倒数、预览结束按进度恢复和手动换屏让出。`1.3.549.8` 实机已确认频谱自动或手动返回歌词、暂停约 10 秒回时钟和前奏倒数；不包括下列新面板。
+
+### 时钟和氛围灯控制面板（待真机验收）
+
+在「设置 → 花再 Halo PixelBar」启用音响歌词后使用。同一条 USB 连接负责屏幕和灯光；手动设置不启动音乐律动，也不调整音量或音效。
+
+- **时钟样式**默认沿用音响设置，也可指定样式 1–11。显示时钟时切换立即发送；歌词、暂停保留、倒计时和频谱预览期间只保存选择，等下次显示时钟再用。
+- **氛围灯**首次展开时读取设备。开灯、关灯是独立操作。开灯时可选六种灯效，切换灯效会载入该预设原有的颜色和亮度。选好 RGB 颜色和低、中、高亮度后点「应用到音响」，只改所选预设，保留其速度和其余五套配置。点「读取设备」会丢弃未应用的修改。
+- **写入保护**：先重读并比较连接和 44 字节配置，检测到关灯或其他变化时不覆盖。实际发送前再次检查连接、启用状态和取消请求；发出后回读确认，结果不明不自动重试。重连后必须重新读取。频谱预览、离线或已让出控制时暂停灯光操作。
+- **验证边界**：[灯光回归测试](../src/BetterLyrics.DotNet/BetterLyrics.Core.Tests/HaloAmbientLightTests.cs)使用 A106 回包样本和模拟设备。预设写入复用已有短测编码，开关参考[同型号协议记录](https://github.com/Seraph310/halo-pixelbar-mcp/blob/ffe0afda5113943681acdb5880367841f9996c99/PROTOCOL_NOTES.md)。新面板仍需现场核对样式外观、各灯效对选色的响应、开关回读和断线提示。
 
 ### A106 像素屏玩法调研
 

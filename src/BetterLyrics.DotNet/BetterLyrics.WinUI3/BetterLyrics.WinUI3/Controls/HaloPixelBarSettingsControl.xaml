@@ -17,6 +17,78 @@
                     <controls:SettingsCard Header="设备状态">
                         <TextBlock Text="{x:Bind ViewModel.DeviceStatusText, Mode=OneWay}" />
                     </controls:SettingsCard>
+                    <controls:SettingsCard Header="时钟样式" Description="播放歌词时更改，下次显示时钟时生效">
+                        <ComboBox AutomationProperties.Name="时钟样式"
+                                  SelectedIndex="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.ClockStyle, Mode=TwoWay}">
+                            <ComboBoxItem Content="沿用音响设置" />
+                            <ComboBoxItem Content="样式 1" />
+                            <ComboBoxItem Content="样式 2" />
+                            <ComboBoxItem Content="样式 3" />
+                            <ComboBoxItem Content="样式 4" />
+                            <ComboBoxItem Content="样式 5" />
+                            <ComboBoxItem Content="样式 6" />
+                            <ComboBoxItem Content="样式 7" />
+                            <ComboBoxItem Content="样式 8" />
+                            <ComboBoxItem Content="样式 9" />
+                            <ComboBoxItem Content="样式 10" />
+                            <ComboBoxItem Content="样式 11" />
+                        </ComboBox>
+                    </controls:SettingsCard>
+                    <controls:SettingsExpander Header="氛围灯" Description="{x:Bind ViewModel.LightStatus, Mode=OneWay}"
+                                               IsExpanded="{x:Bind ViewModel.LightExpanded, Mode=TwoWay}">
+                        <controls:SettingsExpander.Items>
+                            <controls:SettingsCard Header="灯光控制">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="读取设备" IsEnabled="{x:Bind ViewModel.CanReadLight, Mode=OneWay}"
+                                            Command="{x:Bind ViewModel.ReadLightCommand}" />
+                                    <Button Content="{x:Bind ViewModel.LightPowerLabel, Mode=OneWay}"
+                                            Visibility="{x:Bind ViewModel.LightKnown, Mode=OneWay}"
+                                            IsEnabled="{x:Bind ViewModel.CanSwitchLight, Mode=OneWay}"
+                                            Command="{x:Bind ViewModel.SwitchLightCommand}" />
+                                </StackPanel>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard Header="灯效" Description="切换时载入该灯效的颜色和亮度"
+                                                   Visibility="{x:Bind ViewModel.LightIsOn, Mode=OneWay}">
+                                <ComboBox AutomationProperties.Name="氛围灯灯效" IsEnabled="{x:Bind ViewModel.CanEditLight, Mode=OneWay}"
+                                          SelectedIndex="{x:Bind ViewModel.LightModeIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="氛围呼吸" />
+                                    <ComboBoxItem Content="幻彩潮汐" />
+                                    <ComboBoxItem Content="纯色静光" />
+                                    <ComboBoxItem Content="炫彩涟漪" />
+                                    <ComboBoxItem Content="流光逐影" />
+                                    <ComboBoxItem Content="动态光影" />
+                                </ComboBox>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard Header="颜色" Visibility="{x:Bind ViewModel.LightIsOn, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.LightHex, Mode=OneWay}" />
+                                    <controls:ColorPickerButton AutomationProperties.Name="氛围灯颜色"
+                                                                IsEnabled="{x:Bind ViewModel.CanEditLight, Mode=OneWay}"
+                                                                SelectedColor="{x:Bind ViewModel.LightColor, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}">
+                                        <controls:ColorPickerButton.ColorPickerStyle>
+                                            <Style TargetType="controls:ColorPicker">
+                                                <Setter Property="IsAlphaEnabled" Value="False" />
+                                            </Style>
+                                        </controls:ColorPickerButton.ColorPickerStyle>
+                                    </controls:ColorPickerButton>
+                                </StackPanel>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard Header="亮度" Visibility="{x:Bind ViewModel.LightIsOn, Mode=OneWay}">
+                                <controls:Segmented AutomationProperties.Name="氛围灯亮度"
+                                                    IsEnabled="{x:Bind ViewModel.CanEditLight, Mode=OneWay}"
+                                                    SelectedIndex="{x:Bind ViewModel.BrightnessIndex, Mode=TwoWay}">
+                                    <controls:SegmentedItem Content="低" />
+                                    <controls:SegmentedItem Content="中" />
+                                    <controls:SegmentedItem Content="高" />
+                                </controls:Segmented>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard Header="应用灯效、颜色和亮度" Visibility="{x:Bind ViewModel.LightIsOn, Mode=OneWay}">
+                                <Button Content="应用到音响" Style="{StaticResource AccentButtonStyle}"
+                                        IsEnabled="{x:Bind ViewModel.CanEditLight, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ApplyLightCommand}" />
+                            </controls:SettingsCard>
+                        </controls:SettingsExpander.Items>
+                    </controls:SettingsExpander>
                     <controls:SettingsCard Header="歌词显示模式">
                         <ComboBox SelectedIndex="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.LyricMode, Mode=TwoWay}">
                             <ComboBoxItem Content="原文" />
