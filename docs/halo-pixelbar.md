@@ -2,6 +2,8 @@
 
 Windows 电脑经 USB 连接花再 Halo PixelBar，允许 BetterLyrics 后台常驻。首个验收播放器是 Oh MyGo Music。目标是听歌能看清歌词、重拍能看见灯光响应，暂停后用同一块屏幕看时间和需要自己处理的任务。
 
+**像素屏已接入 BetterLyrics 桌面版。** 在「设置 → 花再 Halo PixelBar」打开「启用花再音响歌词」。左右对唱和开唱倒计时默认开启，可分别关闭。柱状、波浪、对称、密集四款内置频谱仅供手动预览，声源隔离尚未验证。
+
 **原版 A106 已完成双色跟拍和三频混色短测，460 毫秒档的节奏观感未通过。** 临时程序单独采集 Oh MyGo Music。三频短测未取得可用的封面色，使用天蓝备用色。BetterLyrics 的正式播放流程尚未启用这些灯光功能。结论限于 Windows USB 连接的原版 Halo PixelBar，不外推至同名 AI 版或其他面板。
 
 ## 范围和分工
@@ -268,14 +270,22 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 
 快档实际控灯约 6.81 秒，提亮 12 次，达到次数上限。最短提亮间隔约 351 毫秒，27 条设置全部读回匹配。独立重连后 44 字节配置完全还原，三次试听的远端临时文件均已清理。此次只证明缩短间隔能保留更多候选，未确认目视跟拍达标。按现场决定暂停调试，仓库中保留 460 毫秒参数。
 
+### BetterLyrics 像素屏接入
+
+- [播放显示逻辑](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloPlaybackDisplay.cs)按当前进度选句。间奏判断使用歌词来源给出的整句或末音节结束时间，或带时间的空行标记。多个声部重叠时等到最晚的已知结束时间。普通 LRC 只有起唱时间时继续留词，不用推算的时长插入倒数。
+- 暂停后停止滚动和逐字更新，已经发出的歌词保留约 10 秒再回时钟。暂停时仍在倒数且首字尚未发出，直接回时钟。恢复播放或拖动进度时按当前位置重新选句。
+- 频谱可预览约 5 秒，也可以点「结束预览」。结束时程序重新打开同一 USB 接口查询画面。若仍是刚才的频谱，按当前播放状态显示歌词、提示或时钟。若画面已变更或查询失败，程序会停止更新屏幕。关掉「启用花再音响歌词」再打开即可恢复控制。
+- [PixelBar SDK 源码版本 `862b726e`](https://github.com/traceless929/PixelBar/tree/862b726ef04412ca80b0d6b54d88436dc62694b8/src/PixelBar.Sdk/Protocol)提供 `SceneReportEncoder.cs` 和 `HidReportLayout.cs`。本地仅补充 `using System;`，由原有设备连接发送频谱指令。[上游 MIT 许可](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/PixelBar.Sdk/LICENSE)随程序输出到 `Licenses/PixelBar.Sdk.txt`。
+- [模拟设备测试](../src/BetterLyrics.DotNet/BetterLyrics.Core.Tests/HaloPixelBarTests.cs)覆盖切歌、回拖、暂停、倒数、预览结束按进度恢复和手动换屏让出。正式版与实机的联动仍待现场确认。
+
 ### A106 像素屏玩法调研
 
-以下是候选玩法。示例中的每一帧依次出现，屏上同一时间只放一行。目标设备的文字、布局、时钟、主题色和内置频谱短测结果见下方记录，尚未接入真实分唱或自动间奏切换。
+屏上同一时间只放一行。对唱、倒计时与暂停回时钟已接入播放服务。自绘频谱、待办和动画仍是候选玩法。前一轮真机短测用的是预排文字，正式程序在真实歌曲上的表现待核对。
 
 | 场景 | 屏上会看到什么 | 能复用什么、还要查什么 |
 | --- | --- | --- |
-| 双人对唱 | 靠左的「你到哪了」→ 靠右的「快到站了」→ 居中的「下一站见」 | [TTML 解析](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/Lyrics/ContentParser/LyricsContentParser.Ttml.cs)保留演唱者标记，桌面端已有[分唱对齐规则](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Helpers/Lyrics/LyricsLayoutStrategy/LyricsLayoutStrategyBase.cs)。音响端尚未按人切换。仅在标记明确、短句放得下时使用。没有标记沿用用户对齐，重叠演唱不来回抢屏 |
-| 跟唱提示 | 歌名 → `前奏 8s` → `3` → `2` → `1` → 第一行词 | 按首句时间或可信间奏结束时间倒数。下一句前一秒退出动效，唱词准时接管。快进直接跳到当前内容，长尾音不插倒数 |
+| 双人对唱 | 靠左的「你到哪了」→ 靠右的「快到站了」→ 居中的「下一站见」 | [TTML 解析](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/Lyrics/ContentParser/LyricsContentParser.Ttml.cs)保留演唱者标记，桌面端已有[分唱对齐规则](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Helpers/Lyrics/LyricsLayoutStrategy/LyricsLayoutStrategyBase.cs)。音响按演唱者首次出现顺序给短句分配左右位置，合唱居中。无标记沿用原对齐，长句沿用滚动或交替显示 |
+| 跟唱提示 | 歌名 → `前奏` → `3` → `2` → `1` → 第一行词 | 首句在第 3 秒或之后开始才倒数。间奏至少 6 秒才切换，唱词开始立即接管。快进直接跳到当前位置 |
 | 纯音乐 | `L### M#-- H##-`，低、中、高三格表随乐器强弱变化 | [三频分析](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/HaloMusicLight.cs)已有 `Bands`。用播放器独立取音、固定宽度字符分档，先试几帧静态样本。字形、闪烁、刷新开销和连续写入安全性待测。无可靠取音时显示歌名或进度 |
 | 暂停和待办 | 暂停保留歌词约 10 秒后回时钟。有明确等待时短显 `(o.o) 待处理 2`，结束回时钟 | 先试无隐私的假数字，不读通知正文。锁屏只显示时钟。原生提醒能否在恢复播放时立即让位须另测，未确认前不用它打断听歌 |
 | 像素小剧场 | 预存列车穿过夜景、唱片转动、猫抬头三个循环。长间奏、纯音乐、桌面等待各选一段 | 同型号有设备自播记录。需要占用现有场景，先查清原画面能否恢复。短循环不保证与真实节拍同步 |
