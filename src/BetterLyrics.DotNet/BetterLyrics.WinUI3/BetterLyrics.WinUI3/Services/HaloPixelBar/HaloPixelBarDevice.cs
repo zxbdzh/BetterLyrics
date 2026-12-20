@@ -8,11 +8,17 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
 {
     private readonly object _sync = new();
     private HidStream? _stream;
+    private object? _connectionId;
     private bool _disposed;
 
     public bool IsConnected
     {
         get { lock (_sync) return _stream != null; }
+    }
+
+    internal object? ConnectionId
+    {
+        get { lock (_sync) return _connectionId; }
     }
 
     public static HidDevice? FindDevice()
@@ -43,6 +49,8 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
                 if (device == null || !device.TryOpen(out var stream)) return false;
                 stream.WriteTimeout = 500;
                 _stream = stream;
+                // 同一设备实例重开底层流时，旧快照也必须失效。
+                _connectionId = new object();
                 return true;
             }
             catch
@@ -73,6 +81,30 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
 
     public Protocol.ScreenState? ReadScreen()
     {
+        var report = ReadReport(Protocol.BuildScreenQuery());
+        return report is null ? null : Protocol.ParseScreen(report);
+    }
+
+    public byte[]? ReadAmbientLight(out object? connectionId)
+    {
+        lock (_sync)
+        {
+            connectionId = _connectionId;
+            return ReadReport(HaloAmbientLightProtocol.BuildQuery());
+        }
+    }
+
+    public bool? Write(byte[] packet, object connectionId, Func<bool> canWrite)
+    {
+        lock (_sync)
+        {
+            if (_stream == null || !ReferenceEquals(_connectionId, connectionId) || !canWrite()) return null;
+            return Write(packet);
+        }
+    }
+
+    private byte[]? ReadReport(byte[] request)
+    {
         lock (_sync)
         {
             // 原连接可能积压之前的回复，临时打开同一个接口读本次查询，不能换到另一台设备。
@@ -83,8 +115,8 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
                 {
                     query.ReadTimeout = 120;
                     query.WriteTimeout = 120;
-                    query.Write(Protocol.BuildScreenQuery());
-                    return Protocol.ParseScreen(query.Read());
+                    query.Write(request);
+                    return query.Read();
                 }
             }
             catch (Exception error) when (error is System.IO.IOException or TimeoutException
@@ -101,6 +133,7 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
             try { _stream?.Dispose(); }
             catch { }
             _stream = null;
+            _connectionId = null;
         }
     }
 

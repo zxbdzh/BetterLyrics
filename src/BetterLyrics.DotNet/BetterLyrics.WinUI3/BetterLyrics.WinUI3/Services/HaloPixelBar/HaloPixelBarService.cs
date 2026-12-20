@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.ComponentModel;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
@@ -22,6 +23,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     private readonly ISettingsService _settingsService;
     private readonly ILogger<HaloPixelBarService> _logger;
     private HaloPixelBarDevice? _device;
+    private long _deviceGeneration;
     private DisplayEngine? _engine;
     private Timer? _syncTimer;
     private Timer? _reconnectTimer;
@@ -49,6 +51,11 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         get { lock (_sync) return _device?.IsConnected ?? false; }
     }
 
+    internal bool IsCurrentLight(HaloAmbientLightSnapshot snapshot)
+    {
+        lock (_sync) return ReferenceEquals(snapshot.ConnectionId, _device?.ConnectionId);
+    }
+
     public bool IsPreviewing
     {
         get { lock (_sync) return _engine?.IsPreviewing == true; }
@@ -57,6 +64,74 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     public bool HasYielded
     {
         get { lock (_sync) return _engine?.HasYielded == true; }
+    }
+
+    /// <summary>异步查询当前灯光状态。</summary>
+    /// <returns>返回快照及确认、手动关灯、离线、预览、让控或读取失败状态。</returns>
+    /// <exception cref="OperationCanceledException">操作在进入设备临界区前被取消。</exception>
+    public Task<HaloAmbientLightResult> ReadAmbientLightAsync(CancellationToken cancellationToken = default) =>
+        RunAmbientLightOperationAsync(controller => controller.Read(), cancellationToken);
+
+    /// <summary>按已读取的快照修改一个氛围灯预设。</summary>
+    /// <param name="expected">当前设备连接上最近一次查询返回的完整状态快照。</param>
+    /// <param name="mode">六种效果之一，模式定义见 <see cref="HaloAmbientLightMode"/>。</param>
+    /// <param name="rgb24">RGB 颜色，格式为 0xRRGGBB。</param>
+    /// <param name="brightness">亮度，仅接受 20、40 或 60。</param>
+    /// <returns>只有完整回读匹配目标时返回 Confirmed；状态过期、手动关灯、离线、让控和写入不确定均返回对应状态。</returns>
+    /// <exception cref="OperationCanceledException">设备尚未写入，操作已取消。</exception>
+    public Task<HaloAmbientLightResult> ApplyAmbientLightAsync(HaloAmbientLightSnapshot expected,
+        HaloAmbientLightMode mode, uint rgb24, int brightness, CancellationToken cancellationToken = default) =>
+        RunAmbientLightOperationAsync(controller => controller.Apply(expected, mode, rgb24, brightness), cancellationToken);
+
+    /// <summary>显式开关氛围灯。</summary>
+    /// <param name="expected">当前设备连接上最近一次查询返回的完整状态快照。</param>
+    /// <param name="isOn">true 显式开灯，false 显式关灯。</param>
+    /// <returns>仅回读确认目标状态时返回 Confirmed；状态过期、离线、让控和写入不确定返回对应状态。</returns>
+    /// <exception cref="OperationCanceledException">设备尚未写入，操作已取消。</exception>
+    public Task<HaloAmbientLightResult> SetAmbientLightPowerAsync(HaloAmbientLightSnapshot expected,
+        bool isOn, CancellationToken cancellationToken = default) =>
+        RunAmbientLightOperationAsync(controller => controller.SetPower(expected, isOn), cancellationToken);
+
+    private Task<HaloAmbientLightResult> RunAmbientLightOperationAsync(
+        Func<HaloAmbientLightController, HaloAmbientLightResult> operation, CancellationToken cancellationToken)
+    {
+        HaloPixelBarDevice? device;
+        long generation;
+        lock (_sync)
+        {
+            if (!_started || !Settings.Enable || _device is null)
+                return Task.FromResult(new HaloAmbientLightResult(HaloAmbientLightStatus.Offline, null));
+            device = _device;
+            generation = _deviceGeneration;
+        }
+
+        // 先固定设备代次，异步排队期间若重连或切换则丢弃请求。
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lock (_sync)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!_started || !Settings.Enable || !ReferenceEquals(_device, device))
+                    return new HaloAmbientLightResult(HaloAmbientLightStatus.Offline, null);
+                if (_deviceGeneration != generation)
+                    return new HaloAmbientLightResult(HaloAmbientLightStatus.NeedsReread, null);
+                if (!device.IsConnected)
+                    return new HaloAmbientLightResult(HaloAmbientLightStatus.Offline, null);
+                if (_engine?.IsPreviewing == true)
+                    return new HaloAmbientLightResult(HaloAmbientLightStatus.PreviewActive, null);
+                if (_engine?.HasYielded == true)
+                    return new HaloAmbientLightResult(HaloAmbientLightStatus.ControlYielded, null);
+
+                try { return operation(new HaloAmbientLightController(device, Settings, cancellationToken)); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    _logger.LogError(exception, "Halo PixelBar ambient light operation failed.");
+                    return new HaloAmbientLightResult(HaloAmbientLightStatus.WriteFailedOrUnknown, null);
+                }
+            }
+        });
     }
 
     public bool PreviewSpectrum(int style)
@@ -130,6 +205,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     private void StartDevice()
     {
+        _deviceGeneration++;
         _device = new HaloPixelBarDevice();
         _engine = new DisplayEngine(_device, Settings);
         _display = new HaloPlaybackDisplay(_engine, Settings);
@@ -154,6 +230,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         _reconnectTimer = new Timer(_ => Execute(() =>
         {
             if (_device is not { IsConnected: false } || !_device.Open()) return;
+            _deviceGeneration++;
             _display?.Reset();
             _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
             _lastReportedPositionMs = _localPositionMs;
@@ -231,6 +308,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     private void StopDevice()
     {
+        _deviceGeneration++;
         _syncTimer?.Dispose();
         _syncTimer = null;
         _reconnectTimer?.Dispose();

@@ -86,12 +86,9 @@ internal sealed class HaloLightPreview : IDisposable
 
     private bool Change(byte[] target)
     {
-        var packet = new byte[Protocol.PacketLen];
-        // 0x6B 每次只写一个预设，禁止写总开关或将整份回读原样发回。
-        ReadOnlySpan<byte> header = [0x2e, 0xaa, 0xed, 0x6b, 0, 7, 0x13, target[1]];
-        header.CopyTo(packet);
-        Array.Copy(target, target[1] == 3 ? SteadyRgb : 3, packet, 8, 5);
-        for (var i = 1; i < 13; i++) packet[13] = unchecked((byte)(packet[13] + packet[i]));
+        var mode = target[1];
+        var presetOffset = 3 + (mode - 1) * 6;
+        var packet = HaloLightReportEncoder.EncodePreset(mode, target.AsSpan(presetOffset, 5));
 
         _pending = target;
         _write(packet);

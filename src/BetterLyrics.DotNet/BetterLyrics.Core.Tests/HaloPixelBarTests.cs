@@ -635,6 +635,12 @@ public class HaloPixelBarTests
         public bool IsConnected => true;
         public Protocol.ScreenState? Screen { get; set; } = new(1, 0, 0);
         public Protocol.ScreenState? ReadScreen() => Screen;
+        public byte[]? ReadAmbientLight(out object? connectionId)
+        {
+            connectionId = null;
+            return null;
+        }
+        public bool? Write(byte[] packet, object connectionId, Func<bool> canWrite) => null;
         public bool Open() => true;
 
         public bool Write(byte[] packet)
