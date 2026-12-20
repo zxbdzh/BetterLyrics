@@ -90,8 +90,16 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         engine.Reset();
     }
 
+    public bool PreviewSpectrum(int style, long now)
+    {
+        if (!engine.PreviewSpectrum(style, now)) return false;
+        // 到时按当时的歌曲和进度重新选行，不能恢复预览前的文字或动画。
+        Reset();
+        return true;
+    }
     public void Update(double positionMs, long now, bool playing, bool force = false, bool rewind = false)
     {
+        if (!engine.EndPreview(now)) return;
         if (!playing)
         {
             if (_showingLyric && _holdUntil == null)

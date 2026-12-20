@@ -16,6 +16,11 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     public AppSettings AppSettings { get; }
     [ObservableProperty] public partial string DeviceStatusText { get; set; } = "未连接";
+    [ObservableProperty] public partial int SpectrumIndex { get; set; }
+    [ObservableProperty] public partial bool CanPreview { get; set; }
+    [ObservableProperty] public partial string PreviewButtonText { get; set; } = "预览 5 秒";
+    private bool _previewing;
+    private bool _previewFailed;
     private HaloPixelBarSettings Settings => AppSettings.HaloPixelBarSettings;
 
     public HaloPixelBarSettingsControlViewModel(ISettingsService settingsService,
@@ -29,7 +34,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         if (_statusTimer != null) return;
         _statusTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        _statusTimer.Interval = TimeSpan.FromSeconds(2);
+        _statusTimer.Interval = TimeSpan.FromMilliseconds(500);
         _statusTimer.Tick += OnStatusTick;
         _statusTimer.Start();
         RefreshStatus();
@@ -37,12 +42,31 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     private void OnStatusTick(DispatcherQueueTimer sender, object args) => RefreshStatus();
 
-    private void RefreshStatus() =>
-        DeviceStatusText = _haloPixelBarService.IsDeviceConnected ? "已连接" : "未连接";
+    private void RefreshStatus()
+    {
+        var connected = _haloPixelBarService.IsDeviceConnected;
+        var yielded = _haloPixelBarService.HasYielded;
+        _previewing = _haloPixelBarService.IsPreviewing;
+        if (!connected) _previewFailed = false;
+        CanPreview = connected && !yielded;
+        PreviewButtonText = _previewing ? "结束预览" : "预览 5 秒";
+        DeviceStatusText = yielded ? "画面已变更或无法确认，请重新启用歌词"
+            : !connected ? "未连接"
+            : _previewFailed ? "无法确认当前画面，未开始预览" : "已连接";
+    }
+
+    [RelayCommand]
+    private void TogglePreview()
+    {
+        if (_previewing) _haloPixelBarService.StopPreview();
+        else _previewFailed = !_haloPixelBarService.PreviewSpectrum(SpectrumIndex + 1);
+        RefreshStatus();
+    }
 
     public void StopStatusPolling()
     {
         if (_statusTimer == null) return;
+        _haloPixelBarService.StopPreview();
         _statusTimer.Stop();
         _statusTimer.Tick -= OnStatusTick;
         _statusTimer = null;

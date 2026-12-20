@@ -37,6 +37,20 @@
                     <controls:SettingsCard Header="开唱倒计时" Description="前奏和至少 6 秒的间奏结束前显示 3、2、1">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.ShowCountdown, Mode=TwoWay}" />
                     </controls:SettingsCard>
+                    <controls:SettingsCard Header="内置频谱" Description="仅手动预览，可能响应其他应用的声音">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ComboBox AutomationProperties.Name="频谱样式"
+                                      SelectedIndex="{x:Bind ViewModel.SpectrumIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="柱状" />
+                                <ComboBoxItem Content="波浪" />
+                                <ComboBoxItem Content="对称" />
+                                <ComboBoxItem Content="密集" />
+                            </ComboBox>
+                            <Button Content="{x:Bind ViewModel.PreviewButtonText, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanPreview, Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.TogglePreviewCommand}" />
+                        </StackPanel>
+                    </controls:SettingsCard>
                     <TextBlock Text="显示效果" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
                     <controls:SettingsExpander Header="自动滚动" Description="长文本超过阈值时自动滚动显示"
                         IsExpanded="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.AutoScroll, Mode=OneWay}">

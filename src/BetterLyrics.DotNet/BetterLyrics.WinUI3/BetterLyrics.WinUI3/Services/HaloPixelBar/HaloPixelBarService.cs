@@ -49,6 +49,29 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         get { lock (_sync) return _device?.IsConnected ?? false; }
     }
 
+    public bool IsPreviewing
+    {
+        get { lock (_sync) return _engine?.IsPreviewing == true; }
+    }
+
+    public bool HasYielded
+    {
+        get { lock (_sync) return _engine?.HasYielded == true; }
+    }
+
+    public bool PreviewSpectrum(int style)
+    {
+        lock (_sync)
+        {
+            if (!_started || !Settings.Enable || _display == null) return false;
+            return _display.PreviewSpectrum(style, Environment.TickCount64);
+        }
+    }
+
+    public void StopPreview() => Execute(() =>
+    {
+        if (_engine?.IsPreviewing == true && _engine.EndPreview()) SendCurrentLine(true);
+    });
     public void Start()
     {
         lock (_sync)
@@ -146,6 +169,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     public void Receive(CurrentSongInfoChangedMessage message) => Execute(() =>
     {
+        _engine?.EndPreview();
         _display?.SetSong(message.Value);
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
         _lastReportedPositionMs = _localPositionMs;
@@ -155,6 +179,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     public void Receive(CurrentIsPlayingChangedMessage message) => Execute(() =>
     {
+        if (_isPlaying != message.Value) _engine?.EndPreview();
         _isPlaying = message.Value;
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
         _lastTickCount = Environment.TickCount64;

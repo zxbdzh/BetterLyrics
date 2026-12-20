@@ -71,6 +71,29 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
         }
     }
 
+    public Protocol.ScreenState? ReadScreen()
+    {
+        lock (_sync)
+        {
+            // 原连接可能积压之前的回复，临时打开同一个接口读本次查询，不能换到另一台设备。
+            try
+            {
+                if (_stream == null || !_stream.Device.TryOpen(out var query)) return null;
+                using (query)
+                {
+                    query.ReadTimeout = 120;
+                    query.WriteTimeout = 120;
+                    query.Write(Protocol.BuildScreenQuery());
+                    return Protocol.ParseScreen(query.Read());
+                }
+            }
+            catch (Exception error) when (error is System.IO.IOException or TimeoutException
+                                          or InvalidOperationException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
     public void Close()
     {
         lock (_sync)

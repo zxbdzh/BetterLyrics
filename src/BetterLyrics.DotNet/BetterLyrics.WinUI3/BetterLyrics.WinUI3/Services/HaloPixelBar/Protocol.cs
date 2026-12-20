@@ -96,6 +96,20 @@ public static class Protocol
         return packet;
     }
 
+    public readonly record struct ScreenState(byte Mode, byte Category, byte Style);
+
+    // A106 的 0xEE 查询只取画面类型和样式，不读取歌名或文字内容。
+    public static byte[] BuildScreenQuery() => Pad([0x2E, 0xAA, 0xED, 0xEE, 0, 0, 0x85]);
+
+    public static ScreenState? ParseScreen(ReadOnlySpan<byte> report)
+    {
+        if (report.Length != PacketLen || !report.StartsWith((ReadOnlySpan<byte>)[0x2F, 0xBB, 0xEC, 0xEE, 0, 12]))
+            return null;
+        var sum = 0;
+        foreach (var value in report[1..18]) sum += value;
+        if (report[18] != (byte)sum || report[6] != 0 || report[10] != 0) return null;
+        return new ScreenState(report[11], report[12], report[13]);
+    }
     public static byte[] BuildLayoutPacket(Layout layout) => Pad(Layouts[layout]);
     public static byte[] BuildUIModelPacket(UIModel model) => Pad(UIModels[model]);
 

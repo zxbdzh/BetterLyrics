@@ -1,4 +1,5 @@
 using BetterLyrics.Core.Models.Settings;
+using PixelBar.Sdk.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,6 +24,10 @@ public sealed class DisplayEngine : IDisposable
     private long _anchorWallTicks;
     private double _playbackRate = 1;
     private bool _showingClock;
+    private Protocol.ScreenState? _preview;
+    private long _previewUntil;
+    public bool IsPreviewing => _preview.HasValue;
+    public bool HasYielded { get; private set; }
     private bool _disposed;
 
     public DisplayEngine(IHaloPixelBarDevice device, HaloPixelBarSettings settings)
@@ -84,6 +89,38 @@ public sealed class DisplayEngine : IDisposable
         }
     }
 
+    internal bool PreviewSpectrum(int style, long now)
+    {
+        lock (_sync)
+        {
+            if (_disposed || IsPreviewing || HasYielded || !_device.IsConnected ||
+                style is < SceneReportEncoder.MinSpectrumStyle or > SceneReportEncoder.MaxSpectrumStyle)
+                return false;
+            if (_device.ReadScreen() is not { Mode: 1 or 2, Category: 0 }) return false;
+
+            var packet = SceneReportEncoder.EncodeSpectrum(style);
+            if (!_device.Write(packet)) return false;
+            Reset();
+            _preview = new Protocol.ScreenState(packet[11], packet[12], packet[13]);
+            _previewUntil = now + 5000;
+            return true;
+        }
+    }
+
+    internal bool EndPreview(long? now = null)
+    {
+        lock (_sync)
+        {
+            if (_preview is { } expected)
+            {
+                if (now.HasValue && now.Value < _previewUntil) return false;
+                // 接管或读回失败后禁止重发，直至用户主动重新启用。
+                HasYielded = _device.ReadScreen() != expected;
+                _preview = null;
+            }
+            return !_disposed && !HasYielded;
+        }
+    }
     public void HoldLyric()
     {
         lock (_sync)
@@ -443,7 +480,7 @@ public sealed class DisplayEngine : IDisposable
         lock (_sync)
         {
             if (_disposed) return;
-            ShowClock();
+            if (EndPreview()) ShowClock();
             _disposed = true;
             CancelPending();
             StopEffect();

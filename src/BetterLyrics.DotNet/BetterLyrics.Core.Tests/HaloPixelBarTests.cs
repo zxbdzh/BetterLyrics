@@ -438,6 +438,78 @@ public class HaloPixelBarTests
         display.Update(1600, 14000, true);
         Assert.Equal("新歌", DecodeText(device.Packets.Last()));
     }
+    [Fact]
+    public void ScreenReadbackRequiresTheWholeValidatedReport()
+    {
+        var report = new byte[64];
+        Convert.FromHexString("2FBBECEE000C0066CCFF00010803FF00FFFFDB").CopyTo(report, 0);
+        Assert.Equal(new Protocol.ScreenState(1, 8, 3), Protocol.ParseScreen(report));
+        Assert.Null(Protocol.ParseScreen(report.AsSpan(0, 18)));
+        report[13] = 2;
+        Assert.Null(Protocol.ParseScreen(report));
+    }
+
+    [Fact]
+    public async Task ManualSpectrumExpiresIntoCurrentLineWithoutReplayingMissedLyrics()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([
+            new() { PrimaryText = "开场" },
+            new() { PrimaryText = "跳过", StartMs = 2000 },
+            new() { PrimaryText = "当前", StartMs = 4000 }
+        ]));
+        display.Update(0, 100, true);
+        await device.WaitForTextAsync("开场");
+        Assert.True(display.PreviewSpectrum(4, 200));
+        var spectrum = device.Packets.Last();
+        Assert.Equal(64, spectrum.Length);
+        Assert.Equal(new byte[] { 1, 8, 3 }, spectrum[11..14]);
+        device.Screen = new(1, 8, 3);
+        display.Update(2000, 2200, true);
+        display.Update(4999, 5199, true);
+        Assert.Same(spectrum, device.Packets.Last());
+        display.Update(5000, 5200, true);
+        await device.WaitForTextAsync("当前");
+        Assert.Equal(["开场", "当前"], device.Packets.Where(IsTextPacket).Select(DecodeText));
+        Assert.False(engine.IsPreviewing);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreviewYieldsOnManualChangeOrNoReplyEvenDuringExit(bool manual)
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        Assert.True(display.PreviewSpectrum(1, 0));
+        device.Screen = manual ? new Protocol.ScreenState(1, 8, 2) : null;
+        display.Update(5000, 5000, true);
+        Assert.True(engine.HasYielded);
+        display.SetSong(new() { Title = "另一首歌" });
+        display.Update(0, 5100, true);
+        engine.Dispose();
+        Assert.Single(device.Packets);
+    }
+
+    [Fact]
+    public void PreviewRejectsUnknownStateAndRestoresClockOnEarlyExit()
+    {
+        using var device = new RecordingDevice { Screen = null };
+        using var engine = new DisplayEngine(device, new());
+        Assert.False(engine.PreviewSpectrum(1, 0));
+        device.Screen = new(2, 0, 1);
+        Assert.False(engine.PreviewSpectrum(0, 0));
+        Assert.Empty(device.Packets);
+        Assert.True(engine.PreviewSpectrum(1, 0));
+        device.Screen = new(1, 8, 0);
+        engine.Dispose();
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+    }
     private static bool IsTextPacket(byte[] packet) => packet[3] == 0xE8;
 
     private static string DecodeText(byte[] packet) =>
@@ -448,6 +520,8 @@ public class HaloPixelBarTests
         private readonly SemaphoreSlim _packetSignal = new(0);
         public ConcurrentQueue<byte[]> Packets { get; } = new();
         public bool IsConnected => true;
+        public Protocol.ScreenState? Screen { get; set; } = new(1, 0, 0);
+        public Protocol.ScreenState? ReadScreen() => Screen;
         public bool Open() => true;
 
         public bool Write(byte[] packet)
