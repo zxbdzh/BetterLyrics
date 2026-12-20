@@ -15,10 +15,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\BetterLyrics.Core\BetterLyrics.Core.csproj" />
-    <!-- 直接编译生产显示引擎，只替换 HID 传输，测试不访问真实设备。 -->
+    <!-- 直接测试显示和灯光逻辑，只替换 HID 传输，不访问真实设备。 -->
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\Protocol.cs" Link="HaloPixelBar\Protocol.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\IHaloPixelBarDevice.cs" Link="HaloPixelBar\IHaloPixelBarDevice.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\DisplayEngine.cs" Link="HaloPixelBar\DisplayEngine.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloSyncPolicy.cs" Link="HaloPixelBar\HaloSyncPolicy.cs" />
+    <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloLightPreview.cs" Link="HaloPixelBar\HaloLightPreview.cs" />
   </ItemGroup>
 </Project>
