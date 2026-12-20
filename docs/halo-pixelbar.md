@@ -278,14 +278,21 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 - [PixelBar SDK 源码版本 `862b726e`](https://github.com/traceless929/PixelBar/tree/862b726ef04412ca80b0d6b54d88436dc62694b8/src/PixelBar.Sdk/Protocol)提供 `SceneReportEncoder.cs`、`PatternReportEncoder.cs` 和 `HidReportLayout.cs`。本地仅补充 `using System;`，由原有设备连接发送时钟和频谱指令。[上游 MIT 许可](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/PixelBar.Sdk/LICENSE)随程序输出到 `Licenses/PixelBar.Sdk.txt`。
 - [模拟设备测试](../src/BetterLyrics.DotNet/BetterLyrics.Core.Tests/HaloPixelBarTests.cs)覆盖切歌、回拖、暂停、倒数、预览结束按进度恢复和手动换屏让出。`1.3.549.8` 实机已确认频谱自动或手动返回歌词、暂停约 10 秒回时钟和前奏倒数；不包括下列新面板。
 
-### 时钟和氛围灯控制面板（待真机验收）
+### 时钟和氛围灯控制面板（1.3.549.9 部分通过）
 
 在「设置 → 花再 Halo PixelBar」启用音响歌词后使用。同一条 USB 连接负责屏幕和灯光；手动设置不启动音乐律动，也不调整音量或音效。
 
 - **时钟样式**默认沿用音响设置，也可指定样式 1–11。显示时钟时切换立即发送；歌词、暂停保留、倒计时和频谱预览期间只保存选择，等下次显示时钟再用。
-- **氛围灯**首次展开时读取设备。开灯、关灯是独立操作。开灯时可选六种灯效，切换灯效会载入该预设原有的颜色和亮度。选好 RGB 颜色和低、中、高亮度后点「应用到音响」，只改所选预设，保留其速度和其余五套配置。点「读取设备」会丢弃未应用的修改。
+- **氛围灯**首次展开时读取设备。面板开关独立于预设应用；本版在目标 A106 上未能关灯。开灯时可选六种灯效，切换灯效会载入该预设原有的颜色和亮度。选好 RGB 颜色和低、中、高亮度后点「应用到音响」，只改所选预设，保留其速度和其余五套配置。点「读取设备」会丢弃未应用的修改。
 - **写入保护**：先重读并比较连接和 44 字节配置，检测到关灯或其他变化时不覆盖。实际发送前再次检查连接、启用状态和取消请求；发出后回读确认，结果不明不自动重试。重连后必须重新读取。频谱预览、离线或已让出控制时暂停灯光操作。
-- **验证边界**：[灯光回归测试](../src/BetterLyrics.DotNet/BetterLyrics.Core.Tests/HaloAmbientLightTests.cs)使用 A106 回包样本和模拟设备。预设写入复用已有短测编码，开关参考[同型号协议记录](https://github.com/Seraph310/halo-pixelbar-mcp/blob/ffe0afda5113943681acdb5880367841f9996c99/PROTOCOL_NOTES.md)。新面板仍需现场核对样式外观、各灯效对选色的响应、开关回读和断线提示。
+- **验证边界**：[灯光回归测试](../src/BetterLyrics.DotNet/BetterLyrics.Core.Tests/HaloAmbientLightTests.cs)使用 A106 回包样本。模拟设备收到开关指令即改变状态，不能证明真机会接受该指令。
+
+#### A106 真机验收（2026-12-20）
+
+- **通过**：签名包 `1.3.549.9 x64` 从 `1.3.549.8` 原地升级，[云端回归 196/196](https://github.com/zxbdzh/BetterLyrics/actions/runs/50628753442)。现场抽查样式 2 和 11，播放中换样式不抢歌词，暂停后显示新时钟。灯光读取、切换草稿不写灯、修改亮度、重读及恢复原亮度通过。
+- **未通过**：点面板「关灯」后灯仍亮，提示「无法确认灯光状态，请重新读取」。两次独立读取均为开启、呼吸，44 字节与原始配置一致。这不是实体按键关灯后的读取失败。
+- **独立对照**：固定 `0x6B` 关灯载荷 `00 00 00 00 00 FF FF`。[MCP 的 `ED` 帧](https://github.com/Seraph310/halo-pixelbar-mcp/blob/ffe0afda5113943681acdb5880367841f9996c99/halo_core.py#L216-L217)单发及间隔约 30 ms 三连发均未读到关灯。再用 [OpenRGB 的 `EC` 帧](https://github.com/CalcProgrammer1/OpenRGB/blob/b387c49fbfc329152f8b4977105b5cdb3ac41cb9/Controllers/EdifierHaloController/EdifierHaloController.cpp#L83-L97)按 [PixelBar Studio 的三连发方式](https://github.com/lankongtongmeng/dsh-pixelbar-studio/blob/8183594708cfeb6addaeaded491141e9126390a0/pixelbar/protocol.py#L302-L303)测试两轮，配置也未变。仅最后一轮现场确认灯一直亮着。未发开灯指令，不能据此判断软件开灯是否可用。
+- **待核实**：先确认官方 TempoHub 在这台设备上能否独立关灯，再对照成功操作。不要把增加写入次数或换帧头当作修复。实体关灯后的播放保护、其余样式外观、六套灯效的颜色表现及重连提示未在本版完整验收。
 
 ### A106 像素屏玩法调研
 
