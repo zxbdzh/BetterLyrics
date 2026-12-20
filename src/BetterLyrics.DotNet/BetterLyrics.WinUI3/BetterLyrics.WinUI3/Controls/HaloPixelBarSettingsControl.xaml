@@ -89,6 +89,11 @@
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
+                    <controls:SettingsCard Header="音乐律动" Description="{x:Bind ViewModel.MusicLightDescription, Mode=OneWay}">
+                        <Button Content="{x:Bind ViewModel.MusicLightButtonText, Mode=OneWay}"
+                                IsEnabled="{x:Bind ViewModel.CanToggleMusicLight, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.ToggleMusicLightCommand}" />
+                    </controls:SettingsCard>
                     <controls:SettingsCard Header="歌词显示模式">
                         <ComboBox SelectedIndex="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.LyricMode, Mode=TwoWay}">
                             <ComboBoxItem Content="原文" />

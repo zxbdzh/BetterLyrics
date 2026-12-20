@@ -25,6 +25,12 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     [ObservableProperty] public partial string PreviewButtonText { get; set; } = "预览 5 秒";
     private bool _previewing;
     private bool _previewFailed;
+    private const string LifeHint = "频繁写灯对设备寿命的影响尚未验证。";
+    private const string MusicLightHint = "仅跟随 Oh MyGo Music 当前这首歌。请先打开呼吸灯。" + LifeHint;
+    [ObservableProperty] public partial string MusicLightDescription { get; set; } = MusicLightHint;
+    [ObservableProperty] public partial string MusicLightButtonText { get; set; } = "开始跟随";
+    [ObservableProperty] public partial bool CanToggleMusicLight { get; set; }
+    private bool _showingStop;
     private HaloAmbientLightSnapshot? _light;
     private CancellationTokenSource? _lightRequest;
 
@@ -73,17 +79,44 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         var yielded = _haloPixelBarService.HasYielded;
         _previewing = _haloPixelBarService.IsPreviewing;
         if (!connected) _previewFailed = false;
+        var music = _haloPixelBarService.MusicLightStatus;
+        var stopping = music.State == HaloMusicLightState.Stopping;
+        var musicRunning = stopping || music.State is HaloMusicLightState.Starting or HaloMusicLightState.Active or HaloMusicLightState.Paused;
+        if (_showingStop && !musicRunning && music.Reason is not (HaloMusicLightStopReason.UnsupportedLightState or HaloMusicLightStopReason.UnsupportedAudioFormat))
+            ClearLight();
+        _showingStop = musicRunning;
+
+        // 只用界面现在能确认的条件禁用按钮；服务独有的原因保留重试入口，避免锁死。
+        var blocker = !Settings.Enable ? HaloMusicLightStopReason.SettingsDisabled
+            : !connected ? HaloMusicLightStopReason.DeviceUnavailable
+            : yielded ? HaloMusicLightStopReason.ControlYielded
+            : _previewing ? HaloMusicLightStopReason.PreviewActive
+            : HaloMusicLightStopReason.None;
+        CanToggleMusicLight = !stopping && (musicRunning || (blocker == HaloMusicLightStopReason.None && _lightRequest == null));
+        MusicLightButtonText = stopping ? "正在结束…" : musicRunning ? "结束跟随" : "开始跟随";
+        MusicLightDescription = music.State switch
+        {
+            HaloMusicLightState.Stopping => "正在结束跟随，请稍候。",
+            HaloMusicLightState.Starting => "正在检查呼吸灯和播放器音频…",
+            HaloMusicLightState.Paused => "已暂停变色，继续播放这首歌时恢复跟随。",
+            HaloMusicLightState.Active => $"正在跟随当前歌曲，切歌后停止。{LifeHint}",
+            _ when blocker != HaloMusicLightStopReason.None => DescribeMusicLightReason(blocker),
+            HaloMusicLightState.Unavailable => $"无法开始：{DescribeMusicLightReason(music.Reason)}。{LifeHint}",
+            _ when music.Reason != HaloMusicLightStopReason.None => $"跟随已结束：{DescribeMusicLightReason(music.Reason)}。{LifeHint}",
+            _ => MusicLightHint
+        };
         // 预览中样式已下发到设备，再改选会让界面与设备画面不一致；只跟随服务真实状态，请求失败不会锁死选择器。
         CanSelectStyle = !_previewing;
         // 预览中必须保留「结束预览」出口，掉线或被接管时也要能收尾；开始预览仍要求在线且未被接管。
-        CanPreview = _previewing || (connected && !yielded && _lightRequest == null);
+        CanPreview = _previewing || (connected && !yielded && !musicRunning && _lightRequest == null);
         // 断开与重连可能都发生在两次轮询之间；旧草稿不能留给新连接。
         if (_light != null && (!connected || yielded || !Settings.Enable || !_haloPixelBarService.IsCurrentLight(_light)))
         {
             ClearLight();
             LightStatus = "连接状态已变，请重新读取";
         }
-        CanReadLight = Settings.Enable && connected && !yielded && !_previewing && _lightRequest == null;
+        // 跟随期间设备正被会话写入，手动读灯和改灯都等结束跟随后再做。
+        CanReadLight = Settings.Enable && connected && !yielded && !_previewing && !musicRunning && _lightRequest == null;
         CanSwitchLight = CanReadLight && _light != null;
         CanEditLight = CanReadLight && _light?.IsOn == true;
         PreviewButtonText = _previewing ? "结束预览" : "预览 5 秒";
@@ -99,6 +132,42 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         else _previewFailed = !_haloPixelBarService.PreviewSpectrum(SpectrumIndex + 1);
         RefreshStatus();
     }
+
+    [RelayCommand]
+    private void ToggleMusicLight()
+    {
+        if (!CanToggleMusicLight) return;
+        // 轮询间隙可能刚切歌。点「结束」只能停，不能据后台新状态反向启动下一首。
+        if (_showingStop) _haloPixelBarService.StopCurrentSongMusicLight();
+        else _showingStop = _haloPixelBarService.StartCurrentSongMusicLight();
+        RefreshStatus();
+    }
+
+    private static string DescribeMusicLightReason(HaloMusicLightStopReason reason) => reason switch
+    {
+        HaloMusicLightStopReason.UnsupportedPlayer => "当前播放的不是 Oh MyGo Music，不会改用系统混音",
+        HaloMusicLightStopReason.PlaybackNotPlaying => "当前没有正在播放的歌曲",
+        HaloMusicLightStopReason.SongPending => "歌曲信息正在更新，请稍后重试",
+        HaloMusicLightStopReason.RestoreFailed => "未能确认灯效恢复，请重新读取设备",
+        HaloMusicLightStopReason.PlayerProcessNotFound => "找不到可确认的 Oh MyGo Music 播放进程，不会改用系统混音",
+        HaloMusicLightStopReason.MultiplePlayerProcesses => "检测到多个 Oh MyGo Music 进程，无法确定音源",
+        HaloMusicLightStopReason.DeviceUnavailable => "音响未连接或连接已更换",
+        HaloMusicLightStopReason.UnsupportedAudioFormat => "播放器音频格式不支持，不会改用系统混音",
+        HaloMusicLightStopReason.UnsupportedLightState => "灯光不是已开灯的呼吸模式，需先在氛围灯里读取并设为呼吸",
+        HaloMusicLightStopReason.PreviewActive => "频谱预览中，请先结束预览",
+        HaloMusicLightStopReason.ControlYielded => "灯光控制权已让出，请重新启用歌词",
+        HaloMusicLightStopReason.SettingsDisabled => "花再音响歌词未启用",
+        HaloMusicLightStopReason.SongChanged => "已切歌",
+        HaloMusicLightStopReason.SourceChanged => "播放来源已更换",
+        HaloMusicLightStopReason.PlaybackEnded => "播放已结束",
+        HaloMusicLightStopReason.PlayerExited => "播放器进程已退出",
+        HaloMusicLightStopReason.ManualLightChanged => "检测到手动改灯",
+        HaloMusicLightStopReason.CaptureFailed => "取音中断",
+        HaloMusicLightStopReason.LightNotConfirmed => "无法确认灯光设置，请重新读取设备",
+        HaloMusicLightStopReason.UserStopped => "已手动结束",
+        HaloMusicLightStopReason.ServiceStopped => "花再功能已退出",
+        _ => "原因未知"
+    };
 
     partial void OnLightExpandedChanged(bool value)
     {
