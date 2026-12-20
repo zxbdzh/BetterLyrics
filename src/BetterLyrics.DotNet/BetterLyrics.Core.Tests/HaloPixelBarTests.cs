@@ -529,6 +529,100 @@ public class HaloPixelBarTests
         Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
     }
 
+    [Fact]
+    public void PreviewRejectsRepeatedStartAndKeepsTheFirstExpiry()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+
+        Assert.True(display.PreviewSpectrum(1, 0));
+        device.Screen = ScreenStateOfSpectrumPacket(device.Packets.Last());
+
+        // 预览中再次开始必须被拒绝：不重发频谱包，也不把到期时间顺延到第二次请求之后。
+        Assert.False(display.PreviewSpectrum(2, 1000));
+        Assert.True(engine.IsPreviewing);
+        Assert.Single(device.Packets);
+
+        display.Update(0, 4999, true);
+        Assert.True(engine.IsPreviewing);
+        Assert.Single(device.Packets);
+
+        // 仍是第一次开始起的 5 秒到期；设备仍显示这次下发的频谱，不算被接管。
+        display.Update(0, 5000, true);
+        Assert.False(engine.IsPreviewing);
+        Assert.False(engine.HasYielded);
+    }
+
+    [Fact]
+    public async Task EarlyEndResumesTheCurrentLineAndStillAllowsAnotherPreview()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([
+            new() { PrimaryText = "开场" },
+            new() { PrimaryText = "跳过", StartMs = 2000 },
+            new() { PrimaryText = "当前", StartMs = 4000 }
+        ]));
+        display.Update(0, 100, true);
+        await device.WaitForTextAsync("开场");
+
+        Assert.True(display.PreviewSpectrum(1, 200));
+        device.Screen = ScreenStateOfSpectrumPacket(device.Packets.Last());
+
+        // 用户提前结束：未到 5 秒也立即结束，读回仍是这次下发的频谱就不算被接管。
+        Assert.True(engine.EndPreview());
+        Assert.False(engine.IsPreviewing);
+        Assert.False(engine.HasYielded);
+
+        // 结束后按当前进度重选行：不恢复预览前的文字，也不补放预览期间错过的行。
+        display.Update(5000, 1000, true, force: true);
+        await device.WaitForTextAsync("当前");
+        Assert.Equal(["开场", "当前"], device.Packets.Where(IsTextPacket).Select(DecodeText));
+
+        // 提前结束不同于被接管：设备回到歌词画面后可以再次预览。
+        device.Screen = new(1, 0, 0);
+        Assert.True(display.PreviewSpectrum(2, 1100));
+    }
+
+    [Fact]
+    public async Task PauseAndSongChangeEndPreviewBeforeItsExpiry()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([new() { PrimaryText = "旧歌" }, new() { PrimaryText = "续唱", StartMs = 1000 }]));
+        display.Update(100, 100, true);
+        await device.WaitForTextAsync("旧歌");
+
+        // 暂停：服务先强制结束预览，暂停期间回到时钟，不把频谱留在屏幕上。
+        Assert.True(display.PreviewSpectrum(1, 200));
+        device.Screen = ScreenStateOfSpectrumPacket(device.Packets.Last());
+        Assert.True(engine.EndPreview());
+        display.Update(100, 300, false, force: true);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        Assert.False(engine.IsPreviewing);
+
+        // 换歌：同样先结束预览，新歌立刻显示，不等 5 秒到期。
+        device.Screen = new(1, 0, 0);
+        Assert.True(display.PreviewSpectrum(1, 500));
+        device.Screen = ScreenStateOfSpectrumPacket(device.Packets.Last());
+        Assert.True(engine.EndPreview());
+        display.SetSong(new() { Title = "新歌" });
+        display.Update(0, 600, true, force: true);
+        await device.WaitForTextAsync("新歌");
+
+        Assert.Equal(["旧歌", "新歌"], device.Packets.Where(IsTextPacket).Select(DecodeText));
+    }
+
+    // 设备读回的画面状态取自实际下发的频谱包，不写死样式字节。
+    private static Protocol.ScreenState ScreenStateOfSpectrumPacket(byte[] spectrumPacket) =>
+        new(spectrumPacket[11], spectrumPacket[12], spectrumPacket[13]);
+
     private static bool IsTextPacket(byte[] packet) => packet[3] == 0xE8;
 
     private static string DecodeText(byte[] packet) =>

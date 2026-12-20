@@ -18,6 +18,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     [ObservableProperty] public partial string DeviceStatusText { get; set; } = "未连接";
     [ObservableProperty] public partial int SpectrumIndex { get; set; }
     [ObservableProperty] public partial bool CanPreview { get; set; }
+    [ObservableProperty] public partial bool CanSelectStyle { get; set; } = true;
     [ObservableProperty] public partial string PreviewButtonText { get; set; } = "预览 5 秒";
     private bool _previewing;
     private bool _previewFailed;
@@ -48,7 +49,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         var yielded = _haloPixelBarService.HasYielded;
         _previewing = _haloPixelBarService.IsPreviewing;
         if (!connected) _previewFailed = false;
-        CanPreview = connected && !yielded;
+        // 预览中样式已下发到设备，再改选会让界面与设备画面不一致；只跟随服务真实状态，请求失败不会锁死选择器。
+        CanSelectStyle = !_previewing;
+        // 预览中必须保留「结束预览」出口，掉线或被接管时也要能收尾；开始预览仍要求在线且未被接管。
+        CanPreview = _previewing || (connected && !yielded);
         PreviewButtonText = _previewing ? "结束预览" : "预览 5 秒";
         DeviceStatusText = yielded ? "画面已变更或无法确认，请重新启用歌词"
             : !connected ? "未连接"
