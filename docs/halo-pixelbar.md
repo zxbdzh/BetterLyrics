@@ -46,7 +46,7 @@ BetterLyrics 已有歌词时间轴、封面取色和设备连接，因此由它�
 | 唱词，包括副歌 | 保持现有原文、译文、罗马音和滚动等选择，不用变色牺牲可读性 | 三频混合控制整灯，随音乐强弱起伏，重拍短促提亮 |
 | 前奏、纯音乐、暂无歌词 | 启用自定义首页后，开场歌名之后显示 `21:08  02:15/04:30`，无总长只看已播时间。约 5 秒刷新，拖动立即重算。歌词到达后按当前进度切回，不重播开场 | 只要能可靠取得当前播放器的声音，就继续律动 |
 | 歌中间奏 | 可信间奏至少 6 秒才切到时间和进度；启用倒数时，长前奏和间奏最后 3 秒显示 `3 → 2 → 1`，开唱立即让给歌词 | 继续律动，提醒不改变灯光 |
-| 暂停 | 先停留当前歌词约 10 秒，再进入以时钟为主的桌面信息屏；恢复时按当前进度显示 | 停止变色，未被接管时恢复原灯效；同曲续播先核对设置 |
+| 暂停 | 保留已显示的歌词后返回时钟，默认 10 秒，设为 0 立即返回；续播直接显示当前句 | 停止变色，未被接管时恢复原灯效；同曲续播先核对设置 |
 
 2、6、3、10 秒是首轮试听值。不能把两句开始时间之差、补全的字时长或纯粹的静音当作可信间奏。须有明确的间奏标记或可靠的唱词结束时间；不确定就保持唱词。普通进度校正不重播逐字或滚动，主动回拖才重新定位。切歌、回拖或重新连接都应重新判断当前画面，取消过期动作。
 
@@ -310,7 +310,7 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 ### BetterLyrics 像素屏接入
 
 - [播放显示逻辑](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloPlaybackDisplay.cs)按当前进度选句。间奏判断使用歌词来源给出的整句或末音节结束时间，或带时间的空行标记。多个声部重叠时等到最晚的已知结束时间。普通 LRC 只有起唱时间时继续留词，不用推算的时长插入倒数。
-- 暂停后停止滚动和逐字更新，已经发出的歌词保留约 10 秒再回时钟。暂停时仍在倒数且首字尚未发出，直接回时钟。恢复播放或拖动进度时按当前位置重新选句。
+- 在「设置 → 花再 Halo PixelBar → 暂停后返回时钟」输入 0–60 的整数秒数，内置时钟和自定义时钟都生效。暂停时停止滚动和逐字更新，默认留词 10 秒。等待中改秒数从原暂停时刻算；已回时钟不再翻回旧词。未显示歌词或设为 0 时直接回时钟，锁屏始终优先。
 - 频谱可预览约 5 秒，也可以点「结束预览」。结束时程序重新打开同一 USB 接口查询画面。若仍是刚才的频谱，按当前播放状态显示歌词、提示或时钟。若画面已变更或查询失败，程序会停止更新屏幕。时钟页版本可在花再设置的「设备状态」或托盘的「花再时钟页」中点「恢复控制」；旧版需要关闭再打开「启用花再音响歌词」。
 - [PixelBar SDK 源码版本 `862b726e`](https://github.com/traceless929/PixelBar/tree/862b726ef04412ca80b0d6b54d88436dc62694b8/src/PixelBar.Sdk/Protocol)提供 `SceneReportEncoder.cs`、`PatternReportEncoder.cs` 和 `HidReportLayout.cs`。本地仅补充 `using System;`，由原有设备连接发送时钟和频谱指令。[上游 MIT 许可](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/PixelBar.Sdk/LICENSE)随程序输出到 `Licenses/PixelBar.Sdk.txt`。
 - [模拟设备测试](../src/BetterLyrics.DotNet/BetterLyrics.Integration.Tests/HaloPixelBarTests.cs)覆盖切歌、回拖、暂停、倒数、预览结束按进度恢复和手动换屏让出。`1.3.549.8` 实机已确认频谱自动或手动返回歌词、暂停约 10 秒回时钟和前奏倒数；不包括下列新面板。
@@ -340,7 +340,7 @@ TempoHub 未运行。经授权，仅把呼吸灯从天蓝 `#66CCFF` 改为橙色
 | 双人对唱 | 靠左的「你到哪了」→ 靠右的「快到站了」→ 居中的「下一站见」 | [TTML 解析](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/Lyrics/ContentParser/LyricsContentParser.Ttml.cs)保留演唱者标记，桌面端已有[分唱对齐规则](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Helpers/Lyrics/LyricsLayoutStrategy/LyricsLayoutStrategyBase.cs)。音响按演唱者首次出现顺序给短句分配左右位置，合唱居中。无标记沿用原对齐，长句沿用滚动或交替显示 |
 | 跟唱提示 | 歌名 → `前奏` → `3` → `2` → `1` → 第一行词 | 首句在第 3 秒或之后开始才倒数。间奏至少 6 秒才切换，唱词开始立即接管。快进直接跳到当前位置 |
 | 纯音乐 | `L### M#-- H##-`，低、中、高三格表随乐器强弱变化 | [三频分析](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/HaloMusicLight.cs)已有 `Bands`。用播放器独立取音、固定宽度字符分档，先试几帧静态样本。字形、闪烁、刷新开销和连续写入安全性待测。无可靠取音时显示歌名或进度 |
-| 暂停和待办 | 暂停保留歌词约 10 秒后回时钟。`21:08  待处理 2` 仅供电脑预览 | 尚未接入可信的 Herdr 数量来源，音响上不显示示例。锁屏只显示内置钟。原生提醒能否在恢复播放时立即让位须另测 |
+| 暂停和待办 | 暂停留词默认 10 秒，可调为 0–60 秒。`21:08  待处理 2` 仅供电脑预览 | 尚未接入可信的 Herdr 数量来源，音响上不显示示例。锁屏只显示内置钟。原生提醒能否在恢复播放时立即让位须另测 |
 | 像素小剧场 | 预存列车穿过夜景、唱片转动、猫抬头三个循环。长间奏、纯音乐、桌面等待各选一段 | 同型号有设备自播记录。需要占用现有场景，先查清原画面能否恢复。短循环不保证与真实节拍同步 |
 
 **文字与内置画面。** [当前协议](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/Protocol.cs)为单包文字预留 55 字节。[同型号实测](https://github.com/Seraph310/halo-pixelbar-mcp/blob/main/PROTOCOL_NOTES.md)按 16 字符、48 个 UTF-8 字节限制普通文字，并验证了中文居中、滚动、独立屏色和时钟第一款。[另一款歌词插件](https://github.com/ncbldl0/moekoe-pixelbar-lyrics#为什么只有一行)因实际换行失败撤掉双行，实时原文和译文先按单行切换考虑。静态位图可以自行排两行。

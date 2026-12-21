@@ -472,6 +472,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs args)
     {
+        // 显示定时器直接读取新秒数；重置播放状态会丢失暂停起点，或让当前歌词重新打字。
+        if (args.PropertyName == nameof(HaloPixelBarSettings.PauseReturnSeconds)) return;
         lock (_sync)
         {
             if (!_started || _updatingSettings) return;

@@ -38,6 +38,15 @@
                             <ComboBoxItem Content="样式 11" />
                         </ComboBox>
                     </controls:SettingsCard>
+                    <controls:SettingsCard Header="暂停后返回时钟" Description="保留当前歌词 0–60 秒，设为 0 立即返回">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <local:SafeNumberBox AutomationProperties.Name="暂停后返回时钟（秒）" Width="124"
+                                                 Minimum="0" Maximum="60" IsIntegerOnly="True" DefaultValue="10"
+                                                 SpinButtonPlacementMode="Inline" Value="0"
+                                                 IntValue="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.PauseReturnSeconds, Mode=TwoWay}" />
+                            <TextBlock Text="秒" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </controls:SettingsCard>
                     <controls:SettingsExpander Header="自定义时钟页" Description="{x:Bind ViewModel.ClockStatus, Mode=OneWay}"
                                                IsExpanded="{x:Bind ViewModel.ClockExpanded, Mode=TwoWay}">
                         <controls:SettingsExpander.Items>

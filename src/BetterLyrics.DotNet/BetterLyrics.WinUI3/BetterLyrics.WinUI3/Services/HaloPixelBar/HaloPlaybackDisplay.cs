@@ -22,7 +22,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private double _furthestMs = double.NegativeInfinity;
     private string? _caption;
     private bool _showingLyric;
-    private long? _holdUntil;
+    private long? _pausedAt;
     private double _progressAt = double.NaN;
     private bool _fixedLine;
     public HaloClockHome Home { get; } = new();
@@ -113,7 +113,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         _furthestMs = double.NegativeInfinity;
         _caption = null;
         _showingLyric = false;
-        _holdUntil = null;
+        _pausedAt = null;
         _progressAt = double.NaN;
         ShowingHome = false;
         engine.Reset();
@@ -145,9 +145,12 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         ShowingHome = false;
         if (!playing)
         {
-            if (_showingLyric && _holdUntil == null && engine.HoldLyric())
-                _holdUntil = now + 10_000;
-            if (_holdUntil > now) return;
+            // 从第一次暂停算起，调整秒数不重新计时；回到时钟后再调大也不回放旧词。
+            if (_showingLyric)
+            {
+                if (_pausedAt == null && engine.HoldLyric()) _pausedAt = now;
+                if (_pausedAt is long since && now - since < settings.PauseReturnSeconds * 1000L) return;
+            }
             if (Custom)
             {
                 var theme = settings.ClockHome.At(local.TimeOfDay);
@@ -158,7 +161,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             else ShowCaption("");
             return;
         }
-        if (_holdUntil.HasValue || rewind) Reset();
+        if (_pausedAt.HasValue || rewind) Reset();
 
         // 进度小幅回校时，已唱过的行和倒数都不能倒放。逐字校时仍用实际位置。
         _furthestMs = Math.Max(_furthestMs, positionMs);

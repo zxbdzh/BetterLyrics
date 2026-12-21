@@ -426,12 +426,89 @@ public class HaloPixelBarTests
         var json = BetterLyrics.Core.Serialization.SourceGenerationContext.Default.HaloPixelBarSettings;
         var settings = System.Text.Json.JsonSerializer.Deserialize("{\"Enable\":true,\"ClockStyle\":11}", json)!;
         Assert.False(settings.ClockHome.Enabled);
+        Assert.Equal(10, settings.PauseReturnSeconds);
+        settings.PauseReturnSeconds = 0;
         settings.ClockHome = new() { Enabled = true, NightStart = TimeSpan.FromHours(21), Night = new(Date: true) };
         var saved = System.Text.Json.JsonSerializer.Serialize(settings, json);
         var restored = System.Text.Json.JsonSerializer.Deserialize(saved, json)!;
         Assert.Equal(11, restored.ClockStyle);
+        Assert.Equal(0, restored.PauseReturnSeconds);
         Assert.Equal(settings.ClockHome, restored.ClockHome);
         Assert.DoesNotContain("IsValid", saved);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 3)]
+    [InlineData(true, 3)]
+    public async Task PauseReturnsToTheSelectedClockAndResumeUsesTheCurrentLine(bool custom, int seconds)
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings
+        {
+            ClockStyle = 2, ClockHome = new() { Enabled = custom }, PauseReturnSeconds = seconds
+        };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([new() { PrimaryText = "停在这里" }, new() { StartMs = 1000, PrimaryText = "从这里唱" }]));
+        display.Update(100, 100, true);
+        await device.WaitForTextAsync("停在这里");
+        void Pause(long elapsed) => display.Update(200, 200 + elapsed, false, localTime: Daytime);
+        Pause(0);
+        if (seconds > 0)
+        {
+            Pause(seconds * 1000 - 1);
+            Assert.Equal("停在这里", DecodeText(device.Packets.Last()));
+            Pause(seconds * 1000);
+        }
+        if (custom) Assert.Equal("21:08  周五 12/20", DecodeText(device.Packets.Last()));
+        else Assert.Equal(PatternReportEncoder.Encode(2), device.Packets.Last());
+        display.Update(1500, 4000, true);
+        await device.WaitForTextAsync("从这里唱");
+    }
+
+    [Fact]
+    public async Task EditingTheDelayKeepsTheOriginalPauseTimeAndDoesNotFreezeTheReturnedClock()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true }, PauseReturnSeconds = 2 };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([new() { PrimaryText = "暂停中" }]));
+        display.Update(100, 100, true);
+        await device.WaitForTextAsync("暂停中");
+        display.Update(200, 200, false, localTime: Daytime);
+        settings.PauseReturnSeconds = 5;
+        display.Update(200, 3200, false, localTime: Daytime);
+        Assert.Equal("暂停中", DecodeText(device.Packets.Last()));
+        settings.PauseReturnSeconds = 3;
+        display.Update(200, 3300, false, localTime: Daytime);
+        Assert.Equal("21:08  周五 12/20", DecodeText(device.Packets.Last()));
+        settings.PauseReturnSeconds = int.MaxValue;
+        Assert.Equal(60, settings.PauseReturnSeconds);
+        display.Update(200, 3400, false, localTime: Daytime.AddMinutes(1));
+        Assert.Equal("21:09  周五 12/20", DecodeText(device.Packets.Last()));
+        settings.PauseReturnSeconds = -1;
+        Assert.Equal(0, settings.PauseReturnSeconds);
+    }
+
+    [Fact]
+    public async Task LockOverridesThePauseDelayAndUnlockDoesNotRestoreTheHeldLyric()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true }, PauseReturnSeconds = 60 };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([new() { PrimaryText = "留词" }]));
+        display.Update(100, 100, true);
+        await device.WaitForTextAsync("留词");
+        display.Update(100, 200, false, localTime: Daytime);
+        Assert.Equal("留词", DecodeText(device.Packets.Last()));
+        display.Update(100, 300, false, locked: true);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        display.Update(100, 400, false, localTime: Daytime);
+        Assert.Equal("21:08  周五 12/20", DecodeText(device.Packets.Last()));
     }
 
     [Fact]

@@ -6,6 +6,13 @@ public partial class HaloPixelBarSettings : ObservableObject
 {
     [ObservableProperty] public partial bool Enable { get; set; }
     [ObservableProperty] public partial int ClockStyle { get; set; }
+
+    public int PauseReturnSeconds
+    {
+        get;
+        set => SetProperty(ref field, Math.Clamp(value, 0, 60));
+    } = 10;
+
     // 新首页只在明确启用后替代内置钟。固定页和短句不随设置导出。
     [ObservableProperty] public partial HaloClockSettings ClockHome { get; set; } = new();
     [ObservableProperty] public partial int LyricMode { get; set; }
