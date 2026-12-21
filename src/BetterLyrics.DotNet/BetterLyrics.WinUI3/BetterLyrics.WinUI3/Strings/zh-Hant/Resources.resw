@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>未在應用程式目錄中找到授權檔案。</value></data>
   <data name="Close" xml:space="preserve"><value>關閉</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>操作已完成</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>歌詞同步到 Oh MyGo Music 失敗</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>歌詞已儲存在 BetterLyrics。請檢查 MyGo 連線後再次儲存重試。</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>歌詞已儲存在 BetterLyrics。請在 MyGo 開啟「允許 BetterLyrics 修改歌詞」後再次儲存。</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>歌曲已切換，請重新搜尋目前歌曲的歌詞後再同步。</value></data>
   <data name="Add" xml:space="preserve"><value>新增</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>歌曲資訊過長時自動捲動顯示，不受滑鼠游標停留影響</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>自動捲動歌曲資訊</value></data>
@@ -1273,5 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>佇列中的所有歌曲將被移除，目前播放將停止。</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>還原預設規則？</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>現有自訂規則將被替換為內建預設規則。</value></data>
-  <data name="LastFMUnavailable" xml:space="preserve"><value>此版本未啟用 Last.fm</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm 需先設定金鑰，可在設定中填寫個人金鑰。</value></data>
 </root>

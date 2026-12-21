@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>Không tìm thấy tệp giấy phép trong thư mục ứng dụng.</value></data>
   <data name="Close" xml:space="preserve"><value>Đóng</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>Đã hoàn tất thao tác</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>Không thể đồng bộ lời bài hát với Oh MyGo Music</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>Lời bài hát của bạn đã được lưu trong BetterLyrics. Kiểm tra kết nối MyGo và lưu lại để thử lại.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>Lời bài hát của bạn đã được lưu trong BetterLyrics. Bật “Cho phép BetterLyrics thay đổi lời bài hát” trong MyGo rồi lưu lại.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>Bài hát đã thay đổi. Hãy tìm lại lời của bài hát hiện tại trước khi đồng bộ.</value></data>
   <data name="Add" xml:space="preserve"><value>Thêm</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>Tự động cuộn thông tin bài hát khi quá dài, không phụ thuộc vào việc rê chuột</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>Tự động cuộn thông tin bài hát</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>Ngưỡng âm tiết dài</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>Máy chủ LX Music</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Máy chủ Oh MyGo Music</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>ví dụ: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>Căn chỉnh</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>Dòng không hiện tại</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>Đen</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>Tất cả bài trong hàng đợi sẽ bị xóa và phát nhạc sẽ dừng.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>Khôi phục quy tắc mặc định?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>Quy tắc tùy chỉnh của bạn sẽ được thay thế bằng mặc định tích hợp.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm cần khóa API cá nhân. Hãy thêm trong Cài đặt trước.</value></data>
 </root>

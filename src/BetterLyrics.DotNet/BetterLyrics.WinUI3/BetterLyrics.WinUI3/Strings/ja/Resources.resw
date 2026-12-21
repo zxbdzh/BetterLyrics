@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>アプリのフォルダーにライセンスファイルが見つかりません。</value></data>
   <data name="Close" xml:space="preserve"><value>閉じる</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>操作が完了しました</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>歌詞を Oh MyGo Music に同期できませんでした</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>歌詞は BetterLyrics に保存されています。MyGo の接続を確認して、もう一度保存してください。</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>歌詞は BetterLyrics に保存されています。MyGo で「BetterLyrics に歌詞の変更を許可する」を有効にして、もう一度保存してください。</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>曲が切り替わりました。同期する前に、現在の曲の歌詞をもう一度検索してください。</value></data>
   <data name="Add" xml:space="preserve"><value>追加</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>曲情報が長い場合、マウスを重ねているかどうかに関係なく自動的にスクロールします</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>曲情報の自動スクロール</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>長い音節のしきい値</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>LX Music サーバー</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Oh MyGo Music サーバー</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>例: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>配置</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>現在の行以外</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>黒</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>キューのすべてのトラックが削除され、再生が停止します。</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>既定のルールに戻しますか？</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>カスタム ルールは組み込みの既定ルールに置き換えられます。</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm には個人の API キーが必要です。先に設定で追加してください。</value></data>
 </root>

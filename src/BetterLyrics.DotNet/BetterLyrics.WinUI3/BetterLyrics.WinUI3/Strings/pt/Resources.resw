@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>Os arquivos de licença não foram encontrados na pasta do aplicativo.</value></data>
   <data name="Close" xml:space="preserve"><value>Fechar</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>Ação concluída</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>Não foi possível sincronizar as letras com o Oh MyGo Music</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>Suas letras estão salvas em BetterLyrics. Verifique a conexão com o MyGo e salve novamente para tentar de novo.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>Suas letras estão salvas em BetterLyrics. Ative “Permitir que o BetterLyrics altere as letras” no MyGo e salve novamente.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>A música mudou. Pesquise novamente as letras da música atual antes de sincronizar.</value></data>
   <data name="Add" xml:space="preserve"><value>Adicionar</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>Rola automaticamente as informações da música quando elas são muito longas, independentemente de o ponteiro estar sobre elas</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>Rolagem automática das informações</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>Limite de sílaba longa</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>Servidor do LX Music</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Servidor do Oh MyGo Music</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>ex.: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>Alinhamento</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>Linha não atual</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>Preto</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>Todas as faixas da fila serão removidas e a reprodução será interrompida.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>Restaurar as regras padrão?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>Suas regras personalizadas serão substituídas pelas padrão internas.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>O Last.fm exige uma chave de API pessoal. Adicione-a primeiro em Configurações.</value></data>
 </root>

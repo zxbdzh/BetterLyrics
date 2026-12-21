@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>لم يتم العثور على ملفات الترخيص في مجلد التطبيق.</value></data>
   <data name="Close" xml:space="preserve"><value>إغلاق</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>تم تنفيذ الإجراء</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>تعذّرت مزامنة الكلمات مع Oh MyGo Music</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>كلماتك محفوظة في BetterLyrics. تحقّق من اتصال MyGo ثم احفظ مجددًا للمحاولة.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>كلماتك محفوظة في BetterLyrics. فعّل «السماح لـ BetterLyrics بتغيير الكلمات» في MyGo ثم احفظ مجددًا.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>تغيّرت الأغنية. ابحث عن كلمات الأغنية الحالية مجددًا قبل المزامنة.</value></data>
   <data name="Add" xml:space="preserve"><value>إضافة</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>يمرّر معلومات الأغنية تلقائيًا عند طولها، بغضّ النظر عن مرور مؤشر الفأرة فوقها</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>التمرير التلقائي لمعلومات الأغنية</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>حدّ المقطع الطويل</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>خادم LX Music</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>خادم Oh MyGo Music</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>مثال: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>المحاذاة</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>السطر غير الحالي</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>أسود</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>ستتم إزالة جميع المقطوعات من قائمة الانتظار وسيتوقف التشغيل.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>استعادة القواعد الافتراضية؟</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>سيتم استبدال قواعدك المخصصة بالقواعد الافتراضية المضمنة.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>يتطلب Last.fm مفتاح API شخصيًا. أضفه أولًا في الإعدادات.</value></data>
 </root>

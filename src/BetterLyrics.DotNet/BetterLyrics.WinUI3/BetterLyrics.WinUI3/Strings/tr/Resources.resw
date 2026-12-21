@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>Lisans dosyaları uygulama klasöründe bulunamadı.</value></data>
   <data name="Close" xml:space="preserve"><value>Kapat</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>İşlem tamamlandı</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>Şarkı sözleri Oh MyGo Music ile eşitlenemedi</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>Şarkı sözleriniz BetterLyrics içinde kaydedildi. MyGo bağlantısını denetleyip yeniden kaydederek tekrar deneyin.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>Şarkı sözleriniz BetterLyrics içinde kaydedildi. MyGo'da “BetterLyrics öğesinin şarkı sözlerini değiştirmesine izin ver” seçeneğini açıp yeniden kaydedin.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>Şarkı değişti. Eşitlemeden önce geçerli şarkının sözlerini yeniden arayın.</value></data>
   <data name="Add" xml:space="preserve"><value>Ekle</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>Fare üzerine gelmese bile şarkı bilgileri çok uzun olduğunda otomatik olarak kaydırır</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>Şarkı bilgilerini otomatik kaydır</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>Uzun hece eşiği</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>LX Music sunucusu</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Oh MyGo Music sunucusu</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>örn. http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>Hizalama</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>Geçerli olmayan satır</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>Siyah</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>Kuyruktaki tüm parçalar kaldırılacak ve oynatma duracak.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>Varsayılan kurallar geri yüklensin mi?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>Özel kurallarınız yerleşik varsayılanlarla değiştirilecek.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm kişisel bir API anahtarı gerektirir. Önce Ayarlar'dan ekleyin.</value></data>
 </root>

@@ -3374,6 +3374,6 @@
     <value>Your custom rules will be replaced with the built-in defaults.</value>
   </data>
   <data name="LastFMUnavailable" xml:space="preserve">
-    <value>Last.fm is not enabled in this build</value>
+    <value>Last.fm needs a personal API key. Add one in Settings first.</value>
   </data>
 </root>

@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>File lisensi tidak ditemukan di folder aplikasi.</value></data>
   <data name="Close" xml:space="preserve"><value>Tutup</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>Tindakan selesai</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>Lirik tidak dapat disinkronkan ke Oh MyGo Music</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>Lirik Anda tersimpan di BetterLyrics. Periksa koneksi MyGo dan simpan lagi untuk mencoba ulang.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>Lirik Anda tersimpan di BetterLyrics. Aktifkan “Izinkan BetterLyrics Mengubah Lirik” di MyGo lalu simpan lagi.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>Lagu telah berganti. Cari lagi lirik lagu saat ini sebelum menyinkronkan.</value></data>
   <data name="Add" xml:space="preserve"><value>Tambah</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>Menggulir informasi lagu secara otomatis bila terlalu panjang, terlepas dari posisi kursor</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>Gulir otomatis informasi lagu</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>Ambang suku kata panjang</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>Server LX Music</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Server Oh MyGo Music</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>mis.: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>Perataan</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>Baris bukan saat ini</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>Hitam</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>Semua trek dalam antrean akan dihapus dan pemutaran akan berhenti.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>Pulihkan aturan default?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>Aturan kustom Anda akan diganti dengan default bawaan.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm memerlukan kunci API pribadi. Tambahkan dulu di Pengaturan.</value></data>
 </root>

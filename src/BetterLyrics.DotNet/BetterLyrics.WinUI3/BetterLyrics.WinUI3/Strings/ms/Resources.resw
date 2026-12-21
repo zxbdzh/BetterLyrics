@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>Fail lesen tidak ditemui dalam folder aplikasi.</value></data>
   <data name="Close" xml:space="preserve"><value>Tutup</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>Tindakan selesai</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>Lirik tidak dapat disegerakkan ke Oh MyGo Music</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>Lirik anda disimpan dalam BetterLyrics. Semak sambungan MyGo dan simpan semula untuk mencuba lagi.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>Lirik anda disimpan dalam BetterLyrics. Dayakan “Benarkan BetterLyrics Mengubah Lirik” dalam MyGo dan simpan semula.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>Lagu telah bertukar. Cari semula lirik lagu semasa sebelum menyegerakkan.</value></data>
   <data name="Add" xml:space="preserve"><value>Tambah</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>Menatal maklumat lagu secara automatik apabila terlalu panjang, tanpa mengira kedudukan penuding</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>Tatal automatik maklumat lagu</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>Ambang suku kata panjang</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>Pelayan LX Music</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Pelayan Oh MyGo Music</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>cth.: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>Jajaran</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>Baris bukan semasa</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>Hitam</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>Semua trek dalam baris gilir akan dialih keluar dan mainan akan berhenti.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>Pulihkan peraturan lalai?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>Peraturan tersuai anda akan diganti dengan lalai terbina dalam.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm memerlukan kunci API peribadi. Tambah dahulu dalam Tetapan.</value></data>
 </root>

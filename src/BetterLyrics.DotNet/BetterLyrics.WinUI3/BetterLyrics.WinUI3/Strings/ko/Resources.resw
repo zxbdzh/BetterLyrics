@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>앱 폴더에서 라이선스 파일을 찾을 수 없습니다.</value></data>
   <data name="Close" xml:space="preserve"><value>닫기</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>작업이 완료되었습니다</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>가사를 Oh MyGo Music에 동기화하지 못했습니다</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>가사가 BetterLyrics에 저장되었습니다. MyGo 연결을 확인한 후 다시 저장하세요.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>가사가 BetterLyrics에 저장되었습니다. MyGo에서 “BetterLyrics의 가사 변경 허용”을 켠 후 다시 저장하세요.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>곡이 바뀌었습니다. 동기화하기 전에 현재 곡의 가사를 다시 검색하세요.</value></data>
   <data name="Add" xml:space="preserve"><value>추가</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>곡 정보가 길면 마우스를 올려 둔 상태와 관계없이 자동으로 스크롤합니다</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>곡 정보 자동 스크롤</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>긴 음절 임계값</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>LX Music 서버</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Oh MyGo Music 서버</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>예: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>맞춤</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>현재 줄 이외</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>검정</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>대기열의 모든 트랙이 제거되고 재생이 중지됩니다.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>기본 규칙을 복원하시겠습니까?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>사용자 지정 규칙이 기본 제공 기본값으로 대체됩니다.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm에는 개인 API 키가 필요합니다. 먼저 설정에서 추가하세요.</value></data>
 </root>

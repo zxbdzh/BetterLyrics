@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>ऐप फ़ोल्डर में लाइसेंस फ़ाइलें नहीं मिलीं।</value></data>
   <data name="Close" xml:space="preserve"><value>बंद करें</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>कार्रवाई पूरी हुई</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>Oh MyGo Music के साथ गीत सिंक नहीं हो सके</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>आपके गीत BetterLyrics में सहेजे गए हैं। MyGo कनेक्शन जाँचें और फिर से सहेजकर पुनः प्रयास करें।</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>आपके गीत BetterLyrics में सहेजे गए हैं। MyGo में “BetterLyrics को गीत बदलने दें” सक्षम करें और फिर से सहेजें।</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>गाना बदल गया है। सिंक करने से पहले मौजूदा गाने के गीत फिर से खोजें।</value></data>
   <data name="Add" xml:space="preserve"><value>जोड़ें</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>गाने की जानकारी अधिक लंबी होने पर, माउस होवर की स्थिति से स्वतंत्र रूप से उसे स्वतः स्क्रॉल करता है</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>गाने की जानकारी स्वतः स्क्रॉल करें</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>दीर्घ अक्षर की सीमा</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>LX Music सर्वर</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Oh MyGo Music सर्वर</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>उदा.: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>संरेखण</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>वर्तमान के अतिरिक्त पंक्ति</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>काला</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>क्यू की सभी ट्रैक हटा दी जाएँगी और प्लेबैक रुक जाएगा।</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>डिफ़ॉल्ट नियम पुनर्स्थापित करें?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>आपके कस्टम नियम अंतर्निहित डिफ़ॉल्ट से बदल दिए जाएँगे।</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm के लिए व्यक्तिगत API कुंजी आवश्यक है। पहले इसे सेटिंग्स में जोड़ें।</value></data>
 </root>

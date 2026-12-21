@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>ไม่พบไฟล์สัญญาอนุญาตในโฟลเดอร์แอป</value></data>
   <data name="Close" xml:space="preserve"><value>ปิด</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>ดำเนินการเสร็จสิ้น</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>ไม่สามารถซิงค์เนื้อเพลงกับ Oh MyGo Music ได้</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>เนื้อเพลงของคุณถูกบันทึกไว้ใน BetterLyrics แล้ว ตรวจสอบการเชื่อมต่อ MyGo แล้วบันทึกอีกครั้งเพื่อลองใหม่</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>เนื้อเพลงของคุณถูกบันทึกไว้ใน BetterLyrics แล้ว เปิด “อนุญาตให้ BetterLyrics แก้ไขเนื้อเพลง” ใน MyGo แล้วบันทึกอีกครั้ง</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>เพลงเปลี่ยนแล้ว ค้นหาเนื้อเพลงของเพลงปัจจุบันอีกครั้งก่อนซิงค์</value></data>
   <data name="Add" xml:space="preserve"><value>เพิ่ม</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>เลื่อนข้อมูลเพลงโดยอัตโนมัติเมื่อข้อความยาวเกินไป โดยไม่ขึ้นอยู่กับการวางเมาส์</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>เลื่อนข้อมูลเพลงอัตโนมัติ</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>เกณฑ์พยางค์ยาว</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>เซิร์ฟเวอร์ LX Music</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>เซิร์ฟเวอร์ Oh MyGo Music</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>เช่น http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>การจัดตำแหน่ง</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>บรรทัดที่ไม่ใช่ปัจจุบัน</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>ดำ</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>แทร็กทั้งหมดในคิวจะถูกลบและการเล่นจะหยุดลง</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>คืนค่ากฎเริ่มต้นหรือไม่</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>กฎที่คุณกำหนดเองจะถูกแทนที่ด้วยค่าเริ่มต้นที่มีมาในตัว</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm ต้องใช้คีย์ API ส่วนตัว เพิ่มในการตั้งค่าก่อน</value></data>
 </root>

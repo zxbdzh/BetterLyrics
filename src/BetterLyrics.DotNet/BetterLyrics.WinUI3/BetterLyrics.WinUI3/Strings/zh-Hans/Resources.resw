@@ -1277,5 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>队列中的所有歌曲将被移除，当前播放将停止。</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>恢复默认规则？</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>现有自定义规则将被替换为内置默认规则。</value></data>
-  <data name="LastFMUnavailable" xml:space="preserve"><value>此版本未启用 Last.fm</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Last.fm 需先配置密钥，可在设置中填写个人密钥。</value></data>
 </root>

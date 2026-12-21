@@ -130,6 +130,10 @@
   <data name="AboutControlOpenSourceMissing" xml:space="preserve"><value>Файлы лицензий не найдены в папке приложения.</value></data>
   <data name="Close" xml:space="preserve"><value>Закрыть</value></data>
   <data name="ActionCompleted" xml:space="preserve"><value>Действие выполнено</value></data>
+  <data name="OhMyGoMusicLyricsSyncFailed" xml:space="preserve"><value>Не удалось синхронизировать текст с Oh MyGo Music</value></data>
+  <data name="OhMyGoMusicLyricsSavedLocally" xml:space="preserve"><value>Ваш текст сохранён в BetterLyrics. Проверьте подключение к MyGo и сохраните ещё раз, чтобы повторить попытку.</value></data>
+  <data name="OhMyGoMusicLyricsWriteDisabled" xml:space="preserve"><value>Ваш текст сохранён в BetterLyrics. Включите в MyGo «Разрешить BetterLyrics изменять текст» и сохраните ещё раз.</value></data>
+  <data name="OhMyGoMusicLyricsTrackChanged" xml:space="preserve"><value>Композиция сменилась. Перед синхронизацией найдите текст текущей композиции заново.</value></data>
   <data name="Add" xml:space="preserve"><value>Добавить</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Description" xml:space="preserve"><value>Автоматически прокручивает сведения о песне, если они слишком длинные, независимо от наведения указателя мыши</value></data>
   <data name="AlbumArtAreaEffectSettingsControlSongInfoAutoScroll.Header" xml:space="preserve"><value>Автопрокрутка сведений о песне</value></data>
@@ -681,6 +685,8 @@
   <data name="SettingsPageLongSyllableDuration.Header" xml:space="preserve"><value>Порог длительного слога</value></data>
   <data name="SettingsPageLXMusicServer.Header" xml:space="preserve"><value>Сервер LX Music</value></data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve"><value>http://127.0.0.1:23330</value></data>
+  <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve"><value>Сервер Oh MyGo Music</value></data>
+  <data name="SettingsPageOhMyGoMusicServerInput.PlaceholderText" xml:space="preserve"><value>напр.: http://127.0.0.1:23332</value></data>
   <data name="SettingsPageLyricsAlignment.Header" xml:space="preserve"><value>Выравнивание</value></data>
   <data name="SettingsPageLyricsBgFontColor.Header" xml:space="preserve"><value>Неактивная строка</value></data>
   <data name="SettingsPageLyricsBlack.Content" xml:space="preserve"><value>Чёрный</value></data>
@@ -1271,4 +1277,5 @@
   <data name="EmptyQueueConfirmDescription" xml:space="preserve"><value>Все треки в очереди будут удалены, воспроизведение остановится.</value></data>
   <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve"><value>Восстановить правила по умолчанию?</value></data>
   <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve"><value>Ваши настраиваемые правила будут заменены встроенными по умолчанию.</value></data>
+  <data name="LastFMUnavailable" xml:space="preserve"><value>Для Last.fm нужен личный ключ API. Сначала добавьте его в параметрах.</value></data>
 </root>
