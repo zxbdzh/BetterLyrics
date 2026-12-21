@@ -284,10 +284,41 @@ public class OhMyGoMusicLyricsSyncTests
         SongKey = new() { Source = "test", StableId = "song" }
     };
 
+    [Fact]
+    public void ReturningToPreviousSessionBeforeDebounceRestoresLyricsAndClearsPending()
+    {
+        var service = new TestGsmtcService(null!);
+        var original = service.CurrentLyricsData;
+        var snapshot = new MediaPropsSnapshot { SessionId = "test-player", Title = "Transient song" };
+        var session = ServiceStub.Create<IMediaSessionProvider>((method, _) => method.Name switch
+        {
+            "get_SessionId" => snapshot.SessionId,
+            "get_Snapshot" => snapshot,
+            "get_CurrentTime" or "get_EndTime" => TimeSpan.Zero,
+            "get_PlaybackStatus" => SessionPlaybackStatus.Paused,
+            "TryRefreshMediaPropsAsync" or "TryRefreshTimelinePropsAsync" or "TryRefreshPlaybackStateAsync" => Task.CompletedTask,
+            _ => throw new NotSupportedException(method.Name)
+        });
+
+        service.SelectSession(session);
+        Assert.True(service.IsCurrentSongPending);
+        Assert.NotSame(original, service.CurrentLyricsData);
+        service.SelectSession(null);
+        Assert.False(service.IsCurrentSongPending);
+        Assert.Same(original, service.CurrentLyricsData);
+    }
+
     public sealed class TestGsmtcService(ILyricsSearchService search) : GsmtcServiceBase(
         SettingsService, null!, search, Translation, Transliteration, UiThread, NullLogger.Instance, Toasts, null!)
     {
-        protected override IMediaSessionProvider? GetCurrentDesiredSession() => null;
+        private IMediaSessionProvider? _session;
+        protected override IMediaSessionProvider? GetCurrentDesiredSession() => _session;
+
+        public void SelectSession(IMediaSessionProvider? session)
+        {
+            _session = session;
+            OnDesiredSessionChanged();
+        }
 
         public void SetSong(SongInfo song) =>
             typeof(GsmtcServiceBase).GetProperty(nameof(CurrentSongInfo))!.SetValue(this, song);

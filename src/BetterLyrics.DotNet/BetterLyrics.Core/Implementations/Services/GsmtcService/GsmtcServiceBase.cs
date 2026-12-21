@@ -74,10 +74,10 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
     /// </summary>
     private MediaPropsSnapshot? _appliedMediaSnapshot;
     private AppliedMediaKey? _appliedMediaKey;
-    // 歌曲刷新会防抖一秒。原曲已失效，不能让依赖当前曲目的设备在等待期间继续写入。
-    private int _mediaRevision;
-    private int _appliedRevision;
-    public bool IsCurrentSongPending => Volatile.Read(ref _mediaRevision) != Volatile.Read(ref _appliedRevision);
+    // 同一首歌补封面不影响灯效。每次规划都是独立对象，旧回调只能结束自己的等待。
+    private MediaUpdatePlan? _pendingUpdate;
+    private (LyricsData? Original, LyricsData Placeholder)? _switchLyrics;
+    public bool IsCurrentSongPending => Volatile.Read(ref _pendingUpdate)?.ResetPlaybackState == true;
     public SessionPlaybackStatus CurrentPlaybackStatus => _currentDesiredSession?.PlaybackStatus ?? SessionPlaybackStatus.Stopped;
     private readonly PlaybackPositionTracker _playbackPositionTracker = new();
 
@@ -253,9 +253,8 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             {
                 // 息屏期间切歌但 SMTC 事件丢失：走一次完整的应用流程
                 _logger.LogDebug("Media properties changed while the display was off; refreshing the current song ({Kind}).", plan.Kind);
-                // 息屏恢复期间的切歌同样要先进入待确认，落地前不能让设备继续跟随旧曲目。
-                var revision = Interlocked.Increment(ref _mediaRevision);
-                await ApplyMediaStateAsync(mediaSession, MediaPropsUpdateTrigger.DisplayResumed, revision);
+                Volatile.Write(ref _pendingUpdate, plan);
+                await ApplyMediaStateAsync(mediaSession, MediaPropsUpdateTrigger.DisplayResumed, plan);
             }
             else
             {
@@ -677,15 +676,16 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
                 if (!IsCurrentDesiredSession(mediaSession)) return;
             }
 
+            var previous = Volatile.Read(ref _pendingUpdate);
             var plan = EvaluateMediaUpdate(mediaSession);
             if (plan.Kind == MediaUpdateKind.NoChange)
             {
+                if (previous != null) CancelMediaUpdate(previous);
                 _logger.LogDebug("Ignored {Trigger} for {SessionId}: no property changed.", trigger, mediaSession?.SessionId);
                 return;
             }
 
-            // 只有真实变化才进入待确认：重复通知在上面已按 NoChange 提前返回，不能让设备一直等。
-            var revision = Interlocked.Increment(ref _mediaRevision);
+            Volatile.Write(ref _pendingUpdate, plan);
 
             // 歌词刷新有 1s 去抖，期间播放位置归零会让旧歌词先滚回第一行再被替换。
             // 只有确认真正换歌/切源时才立即切到加载占位。
@@ -693,19 +693,22 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             {
                 _appUIThreadProvider.Execute(() =>
                 {
-                    if (!IsCurrentDesiredSession(mediaSession)) return;
-                    CurrentLyricsData = LyricsData.GetLoadingPlaceholder(showStatus: false);
+                    if (!IsCurrentDesiredSession(mediaSession) || !ReferenceEquals(plan, Volatile.Read(ref _pendingUpdate))) return;
+                    if (_switchLyrics is { } active && ReferenceEquals(CurrentLyricsData, active.Placeholder)) return;
+                    var loading = LyricsData.GetLoadingPlaceholder(showStatus: false);
+                    _switchLyrics = (CurrentLyricsData, loading);
+                    CurrentLyricsData = loading;
                 });
             }
 
             if (applyDelayMs <= 0)
             {
-                await ApplyMediaStateAsync(mediaSession, trigger, revision);
+                await ApplyMediaStateAsync(mediaSession, trigger, plan);
                 return;
             }
 
             await _onMediaPropsChangedDebouncer.RunAsync(
-                () => ApplyMediaStateAsync(mediaSession, trigger, revision), applyDelayMs);
+                () => ApplyMediaStateAsync(mediaSession, trigger, plan), applyDelayMs);
         }
         catch (Exception ex)
         {
@@ -773,18 +776,32 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             corrected.Title, corrected.Artist, corrected.Album, songId, linkedFileName);
     }
 
-    private async Task ApplyMediaStateAsync(IMediaSessionProvider? mediaSession, MediaPropsUpdateTrigger trigger, int revision)
+    private void CancelMediaUpdate(MediaUpdatePlan pending) =>
+        _appUIThreadProvider.Execute(() => FinishMediaUpdate(pending, restoreLyrics: true));
+
+    private void FinishMediaUpdate(MediaUpdatePlan pending, bool restoreLyrics)
+    {
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref _pendingUpdate, null, pending), pending)) return;
+
+        // 防抖期间切回原曲，只撤下本次占位，保留期间已更新的歌词。
+        var saved = _switchLyrics;
+        _switchLyrics = null;
+        if (restoreLyrics && saved is { } lyrics && ReferenceEquals(CurrentLyricsData, lyrics.Placeholder))
+            CurrentLyricsData = lyrics.Original;
+    }
+
+    private async Task ApplyMediaStateAsync(IMediaSessionProvider? mediaSession, MediaPropsUpdateTrigger trigger, MediaUpdatePlan pending)
     {
         try
         {
-            if (!IsCurrentDesiredSession(mediaSession)) return;
+            if (!IsCurrentDesiredSession(mediaSession) || !ReferenceEquals(pending, Volatile.Read(ref _pendingUpdate))) return;
 
             if (mediaSession != null)
             {
                 // 暂停状态下切歌通常不会产生时间轴变化事件，EndTime 会停留在上一首；
                 // 时长取自 EndTime，这里主动刷新一次，避免时长为上一首的数值。
                 await mediaSession.TryRefreshTimelinePropsAsync();
-                if (!IsCurrentDesiredSession(mediaSession)) return;
+                if (!IsCurrentDesiredSession(mediaSession) || !ReferenceEquals(pending, Volatile.Read(ref _pendingUpdate))) return;
             }
 
             var providerInfo = GetCurrentDesiredMediaSourceProviderInfo();
@@ -794,8 +811,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             if (plan.Kind == MediaUpdateKind.NoChange)
             {
                 _logger.LogDebug("Ignored {Trigger} for {SessionId}: no property changed when applying.", trigger, mediaSession?.SessionId);
-                // 界面已经与当前状态一致（例如切走又切回），这一代不需要再落地，直接结束待确认。
-                if (revision == Volatile.Read(ref _mediaRevision)) Volatile.Write(ref _appliedRevision, revision);
+                CancelMediaUpdate(pending);
                 return;
             }
 
@@ -837,8 +853,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             _appUIThreadProvider.Execute(() =>
             {
                 if (!IsCurrentDesiredSession(mediaSession)) return;
-                // 旧一代的异步落地不能覆盖新一代：既不能写入旧快照，也不能替新一代清除待确认。
-                if (revision != Volatile.Read(ref _mediaRevision)) return;
+                if (!ReferenceEquals(pending, Volatile.Read(ref _pendingUpdate))) return;
 
                 _appliedMediaSnapshot = mediaSession == null ? null : snapshot;
                 _appliedMediaKey = mediaSession == null
@@ -847,8 +862,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
                         sessionId ?? string.Empty,
                         resolved.FixedTitle, resolved.FixedArtist, resolved.FixedAlbum,
                         resolved.SongId, resolved.LinkedFileName);
-                // 已应用快照与待确认的代际必须一起推进，否则设备会一直停在待确认。
-                Volatile.Write(ref _appliedRevision, revision);
+                if (!isReset) FinishMediaUpdate(pending, restoreLyrics: true);
 
                 if (!isReset && !plan.HasVisibleChanges)
                 {
@@ -895,6 +909,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
                         };
                     }
 
+                    FinishMediaUpdate(pending, restoreLyrics: false);
                     UpdateTargetScrobbledDuration();
                     ResetScrobbleProgress();
                     _playbackPositionTracker.Reset();
@@ -993,6 +1008,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
         }
         catch (Exception ex)
         {
+            CancelMediaUpdate(pending);
             _logger.LogDebug(ex, "Failed to apply media state ({Trigger}).", trigger);
         }
     }
