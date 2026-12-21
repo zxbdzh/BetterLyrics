@@ -34,6 +34,54 @@ public sealed class HaloMusicLightSessionTests
     }
 
     [Fact]
+    public async Task SlowDeviceCannotAccumulatePlaybackChangesOrReplayThemLater()
+    {
+        var capture = new FakeCapture(44100);
+        var light = new FakeLight();
+        using var session = CreateSession(capture, light);
+        // 在首帧已写入、回读还没返回时连续改变播放状态，不依赖线程调度或真实延时。
+        light.AfterFirstWrite = () =>
+        {
+            for (var i = 0; i < 32; i++)
+            {
+                session.Pause();
+                session.Resume();
+            }
+        };
+        session.Start();
+        Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
+        capture.Publish(new float[4096]);
+        Assert.Equal(HaloMusicLightStopReason.LightNotConfirmed,
+            await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(3, light.Packets.Count); // 只发底色、还原恒亮、回呼吸。
+        Assert.Equal(Baseline, light.Snapshot());
+        Assert.True(capture.Disposed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task IntroWithoutDrumsUsesCoverOrFallbackOnTheVeryFirstWrite(bool hasCover)
+    {
+        var capture = new FakeCapture(44100);
+        var light = new FakeLight();
+        using var session = CreateSession(capture, light,
+            albumColors: hasCover ? [new AppColor(255, 200, 0, 0)] : null);
+        session.Start();
+        Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
+        capture.Publish(new float[4096]);
+        await light.FirstWrite.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var first = light.Snapshot();
+        session.Stop(HaloMusicLightStopReason.UserStopped);
+        Assert.Equal(HaloMusicLightStopReason.UserStopped, await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        if (hasCover) Assert.True(first[15] > 0 && first[16] == 0 && first[17] == 0);
+        else Assert.True(first[17] > first[16] && first[16] > first[15]);
+        Assert.Equal(20, first[18]);
+        Assert.Equal(3, light.Packets.Count);
+        Assert.Equal(Baseline, light.Snapshot());
+    }
+
+    [Fact]
     public async Task StopsWhenTheUserChangesTheLightDuringPlayback()
     {
         var capture = new FakeCapture(44100);
@@ -223,11 +271,12 @@ public sealed class HaloMusicLightSessionTests
         Func<HaloLightPreview?>? createPreview = null,
         Func<bool>? isSourceAlive = null,
         Func<bool>? isDeviceAlive = null,
-        Func<bool>? isTrackCurrent = null) => new(
+        Func<bool>? isTrackCurrent = null,
+        IReadOnlyList<AppColor>? albumColors = null) => new(
         1,
         createPreview ?? (() => light.Open()),
         new FakeCaptureFactory(capture),
-        _ => Task.FromResult<IReadOnlyList<AppColor>?>(Array.Empty<AppColor>()),
+        _ => Task.FromResult<IReadOnlyList<AppColor>?>(albumColors),
         isSourceAlive ?? (() => true),
         isDeviceAlive ?? (() => true),
         isTrackCurrent ?? (() => true));
@@ -259,6 +308,7 @@ public sealed class HaloMusicLightSessionTests
         internal List<byte[]> Packets { get; } = [];
         internal volatile bool FailWrites;
         internal int Attempts { get; private set; }
+        internal Action? AfterFirstWrite;
         internal TaskCompletionSource<bool> FirstWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<bool> Restored { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<bool> Pulsed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -286,6 +336,7 @@ public sealed class HaloMusicLightSessionTests
                 Packets.Add(packet.ToArray());
                 _state[1] = packet[7];
                 Array.Copy(packet, 8, _state, 3 + 6 * (_state[1] - 1), 5);
+                if (Packets.Count == 1) AfterFirstWrite?.Invoke();
                 FirstWrite.TrySetResult(true);
                 if (packet[7] == 3 && packet[11] == 40) Pulsed.TrySetResult(true);
                 if (_state.AsSpan().SequenceEqual(Baseline)) Restored.TrySetResult(true);

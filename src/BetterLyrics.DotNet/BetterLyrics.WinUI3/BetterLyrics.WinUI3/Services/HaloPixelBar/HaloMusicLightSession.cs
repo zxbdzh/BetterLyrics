@@ -85,9 +85,11 @@ internal sealed class HaloMusicLightSession : IDisposable
             SingleReader = true,
             SingleWriter = false
         });
+    // 容纳底色、一次提亮和回落、一次核对及暂停/恢复。满时宁可结束，也不能挤掉回落或暂停。
     private readonly Channel<HaloLightCommand> _commands =
-        Channel.CreateUnbounded<HaloLightCommand>(new UnboundedChannelOptions
+        Channel.CreateBounded<HaloLightCommand>(new BoundedChannelOptions(6)
         {
+            FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,
             SingleWriter = false
         });
@@ -103,6 +105,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     private int _stopReason;
     private int _paused;
     private int _previewReadyFlag;
+    private int _verifyPending;
     private long _epoch;
     private long _lastAudioAt;
     private int _disposed;
@@ -147,7 +150,7 @@ internal sealed class HaloMusicLightSession : IDisposable
             if (IsStopping || Interlocked.Exchange(ref _paused, 1) != 0) return;
             Volatile.Write(ref _previewReadyFlag, 0);
             Interlocked.Increment(ref _epoch);
-            _commands.Writer.TryWrite(new(HaloLightCommandKind.Pause));
+            QueueCommand(new(HaloLightCommandKind.Pause));
         }
     }
 
@@ -156,7 +159,7 @@ internal sealed class HaloMusicLightSession : IDisposable
         lock (_lifecycle)
         {
             if (IsStopping || Interlocked.Exchange(ref _paused, 0) == 0) return;
-            _commands.Writer.TryWrite(new(HaloLightCommandKind.Resume));
+            QueueCommand(new(HaloLightCommandKind.Resume));
         }
     }
 
@@ -265,7 +268,7 @@ internal sealed class HaloMusicLightSession : IDisposable
             {
                 processedFrames = 0;
                 light.TrySetAlbumColors(light.Reset(), albumColors);
-                QueueFrame(light.Ambient, chunk.CapturedAtMs, epoch);
+                QueueCommand(new(HaloLightCommandKind.Frame, light.AlbumBase, chunk.CapturedAtMs, epoch));
                 processedEpoch = epoch;
             }
 
@@ -275,7 +278,7 @@ internal sealed class HaloMusicLightSession : IDisposable
                 if (!AcceptsAudio) return;
                 // 分析器返回本段累计帧数，以块尾时间倒推，跨块时也不能生成未来事件。
                 var capturedAt = GetFrameCapturedAtMs(chunk.CapturedAtMs, processedFrames, at);
-                QueueFrame(frame, capturedAt, epoch);
+                QueueCommand(new(HaloLightCommandKind.Frame, frame, capturedAt, epoch));
             });
         }
     }
@@ -343,6 +346,7 @@ internal sealed class HaloMusicLightSession : IDisposable
                         RequestStop(HaloMusicLightStopReason.ManualLightChanged);
                         return;
                     }
+                    Volatile.Write(ref _verifyPending, 0);
                     continue;
                 }
                 if (paused || IsPaused || command.Epoch != Interlocked.Read(ref _epoch)) continue;
@@ -433,7 +437,9 @@ internal sealed class HaloMusicLightSession : IDisposable
                 RequestStop(HaloMusicLightStopReason.CaptureFailed);
                 return;
             }
-            _commands.Writer.TryWrite(new(HaloLightCommandKind.Verify));
+            // 慢回读期间只留一次核对，避免旧查询挡住暂停和回落。
+            if (Interlocked.Exchange(ref _verifyPending, 1) == 0)
+                QueueCommand(new(HaloLightCommandKind.Verify));
             await Task.Delay(500, _stop.Token).ConfigureAwait(false);
         }
     }
@@ -455,10 +461,10 @@ internal sealed class HaloMusicLightSession : IDisposable
     private void OnCaptureStopped(Exception? error) => RequestStop(error is HaloMusicLightCaptureException captureError
         ? captureError.Reason : HaloMusicLightStopReason.CaptureFailed);
 
-    private void QueueFrame(HaloLightFrame frame, long capturedAtMs, long epoch)
+    private void QueueCommand(HaloLightCommand command)
     {
-        if (!_commands.Writer.TryWrite(new(HaloLightCommandKind.Frame, frame, capturedAtMs, epoch)))
-            RequestStop(HaloMusicLightStopReason.CaptureFailed);
+        if (!_commands.Writer.TryWrite(command))
+            RequestStop(HaloMusicLightStopReason.LightNotConfirmed);
     }
 
     private void RequestStop(HaloMusicLightStopReason reason)

@@ -88,6 +88,26 @@ public class HaloLightPreviewTests
     }
 
     [Fact]
+    public void AlreadyExpiredBeatsSkipDeviceQueriesButLateReleaseStillRestores()
+    {
+        var device = new Speaker();
+        using var preview = device.Open();
+        preview.Apply(Dim, 0);
+        var reads = 0;
+        device.AfterRead = () => reads++;
+        device.Now = 600;
+        preview.Apply(Pulse, 500);
+        Assert.Equal(0, reads);
+        Assert.Single(device.Sent);
+
+        preview.Apply(Pulse, device.Now = 1000);
+        device.Now = 1300;
+        preview.Apply(Dim, 1145);
+        Assert.False(preview.CanControl);
+        Assert.Equal(Baseline, device.State);
+    }
+
+    [Fact]
     public void DropsLateAndCrowdedBeatsWithoutSendingTheirReturnsAndStopsOnTimeout()
     {
         var device = new Speaker();

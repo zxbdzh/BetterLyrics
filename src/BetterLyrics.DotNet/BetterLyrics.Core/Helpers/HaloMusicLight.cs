@@ -45,7 +45,10 @@ public sealed class HaloMusicLight
     /// <summary>最近 40 毫秒的三频能量占比。静音或坏窗为全零。</summary>
     public (double Low, double Mid, double High) Bands { get; private set; }
 
-    /// <summary>当前底色，供进入恒亮或取消短闪时取用；不是逐帧写灯命令。</summary>
+    /// <summary>进入恒亮时直接使用封面底色，不必等到第一拍回落。</summary>
+    public HaloLightFrame AlbumBase => new(ToColor(_accent * 0.5f), false);
+
+    /// <summary>跟随音乐平滑变化的底色，供短闪回落时取用。</summary>
     public HaloLightFrame Ambient => new(ToColor(_ambient), false);
 
     public HaloMusicLight(int sampleRate)

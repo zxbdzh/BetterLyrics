@@ -60,19 +60,18 @@ internal sealed class HaloLightPreview : IDisposable
     public void Apply(HaloLightFrame frame, long capturedMs)
     {
         if (_stopped || _pending != null) return;
-        if (_elapsedMs() >= _durationMs) { Dispose(); return; }
+        var now = _elapsedMs();
+        if (now >= _durationMs) { Dispose(); return; }
         // 首帧必须是底色，之后提亮与回落交替，跳过的提亮不会产生额外回落。
         if (_last[1] == 1 ? frame.IsPulse : frame.IsPulse == _bright) return;
+        // 已经迟到的重拍不再占用 USB；回落超时仍须核对控制权并恢复，不能留在高亮。
+        if (!CheckFrameTime(now, capturedMs)) return;
         if (!StillOwned()) return;
 
         // 查询也可能耗时。写入前再次看时钟，过期重拍连同它的回落一起丢弃。
-        var now = _elapsedMs();
+        now = _elapsedMs();
         if (now >= _durationMs) { Dispose(); return; }
-        if (capturedMs < 0 || capturedMs > now || now - capturedMs > 60)
-        {
-            if (_bright) Dispose();
-            return;
-        }
+        if (!CheckFrameTime(now, capturedMs)) return;
         if (frame.IsPulse && now - _lastPulseMs < 460) return;
 
         var target = (byte[])_original.Clone();
@@ -89,6 +88,13 @@ internal sealed class HaloLightPreview : IDisposable
             _pulses++;
         }
         else if (_pulses == _maxPulses) Dispose();
+    }
+
+    private bool CheckFrameTime(long now, long capturedMs)
+    {
+        if (capturedMs >= 0 && capturedMs <= now && now - capturedMs <= 60) return true;
+        if (_bright) Dispose();
+        return false;
     }
 
     private bool StillOwned()
