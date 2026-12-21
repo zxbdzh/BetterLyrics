@@ -5,6 +5,7 @@ using PixelBar.Sdk.Protocol;
 using System.Collections.Concurrent;
 using System.Text;
 using Xunit;
+using Assert = Xunit.Assert;
 
 namespace BetterLyrics.Core.Tests;
 

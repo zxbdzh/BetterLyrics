@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -126,14 +126,32 @@
   <data name="AboutControlLastCheckTime.Text" xml:space="preserve">
     <value>Last checked time</value>
   </data>
-  <data name="AboutControlOpenAppStorePage.Content" xml:space="preserve">
+  <data name="AppUpdateStoreButton.Content" xml:space="preserve">
     <value>Update in Microsoft Store</value>
   </data>
-  <data name="AboutControlUpdateAvailable.Title" xml:space="preserve">
+  <data name="AppUpdateAvailable.Title" xml:space="preserve">
     <value>A new version of BetterLyrics is available</value>
   </data>
   <data name="AboutControlUpToDate.Title" xml:space="preserve">
     <value>BetterLyrics is up to date</value>
+  </data>
+  <data name="AboutControlOpenSource.Header" xml:space="preserve">
+    <value>Open source licenses</value>
+  </data>
+  <data name="AboutControlOpenSource.Description" xml:space="preserve">
+    <value>GPL-3.0 and the license notices of third-party components bundled with this app</value>
+  </data>
+  <data name="AboutControlOpenSourceView.Content" xml:space="preserve">
+    <value>View</value>
+  </data>
+  <data name="AboutControlLicensesPackages" xml:space="preserve">
+    <value>Packages</value>
+  </data>
+  <data name="AboutControlOpenSourceMissing" xml:space="preserve">
+    <value>License files were not found in the application folder.</value>
+  </data>
+  <data name="Close" xml:space="preserve">
+    <value>Close</value>
   </data>
   <data name="ActionCompleted" xml:space="preserve">
     <value>Action completed</value>
@@ -174,8 +192,26 @@
   <data name="AlbumArtSearchLocalProvider" xml:space="preserve">
     <value>Local music files</value>
   </data>
+  <data name="AlbumArtSearchProvidersLastFmUnavailableInfoBar.Message" xml:space="preserve">
+    <value>Last.fm album art search requires your own Last.fm Pro key. The built-in key only uploads scrobbles; switch to a custom Pro key in Integration to enable it.</value>
+  </data>
+  <data name="AlbumArtSearchProvidersSyncConfirmDescription" xml:space="preserve">
+    <value>The album art source switches and order from the current playback source will overwrite those of all other playback sources. This cannot be undone.</value>
+  </data>
+  <data name="AlbumArtSearchProvidersSyncConfirmTitle" xml:space="preserve">
+    <value>Sync to all playback sources?</value>
+  </data>
+  <data name="AlbumArtSearchProvidersSyncToAll.Description" xml:space="preserve">
+    <value>Apply the current playback source's album art source switches and order to all other playback sources</value>
+  </data>
+  <data name="AlbumArtSearchProvidersSyncToAll.Header" xml:space="preserve">
+    <value>Sync to All Playback Sources</value>
+  </data>
+  <data name="AlbumArtSearchProvidersSyncToAllButton.Content" xml:space="preserve">
+    <value>Sync</value>
+  </data>
   <data name="AlbumArtSearchProvidersTargetSize.Description" xml:space="preserve">
-    <value>Applies to online sources only. This is a target resolution and may not be achievable</value>
+    <value>Applies to online sources only. This is a target resolution and may not be achievable.</value>
   </data>
   <data name="AlbumArtSearchProvidersTargetSize.Header" xml:space="preserve">
     <value>Target Size</value>
@@ -228,17 +264,17 @@
   <data name="AppSettingsControlTheme.Header" xml:space="preserve">
     <value>App Theme</value>
   </data>
-  <data name="AppUpdateServiceNewVersionAvailable" xml:space="preserve">
-    <value>A new version of BetterLyrics is available</value>
-  </data>
   <data name="AppUpdateServiceUpdateAvailable" xml:space="preserve">
     <value>Update Available</value>
   </data>
-  <data name="AppUpdateServiceUpdateMS" xml:space="preserve">
-    <value>Update in Microsoft Store</value>
-  </data>
   <data name="Cancel" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="ClearCacheConfirmTitle" xml:space="preserve">
+    <value>Clear cache files?</value>
+  </data>
+  <data name="ClearCacheConfirmDescription" xml:space="preserve">
+    <value>All lyrics cache, album art cache and log files will be deleted. This action cannot be undone.</value>
   </data>
   <data name="Column" xml:space="preserve">
     <value>Column</value>
@@ -255,6 +291,12 @@
   <data name="DemoWindowControlDefault.Text" xml:space="preserve">
     <value>Default</value>
   </data>
+  <data name="DeleteConfirmTitle" xml:space="preserve">
+    <value>Delete confirmation</value>
+  </data>
+  <data name="DeleteConfirmDescription" xml:space="preserve">
+    <value>Are you sure you want to delete "{0}"? This action cannot be undone.</value>
+  </data>
   <data name="DesktopMode" xml:space="preserve">
     <value>Desktop Mode (Transparent)</value>
   </data>
@@ -268,7 +310,7 @@
     <value>Export successful</value>
   </data>
   <data name="FailToStartLXMusicServer" xml:space="preserve">
-    <value>Unable to connect to LX Music Server. Please go to Settings - Playback Source - LX Music - LX Music Server to check if the link is entered correctly</value>
+    <value>Unable to connect to LX Music Server. Please go to Settings - Playback Source - LX Music - LX Music Server to check if the link is entered correctly.</value>
   </data>
   <data name="FileSystemServiceCleaningCache" xml:space="preserve">
     <value>Clearing cache...</value>
@@ -292,13 +334,13 @@
     <value>Ready</value>
   </data>
   <data name="FileSystemServiceRootDirectoryWarning" xml:space="preserve">
-    <value>The root directory path has been detected. A full disk index may contain a large number of non-media files and cause the scan to take too long. It is recommended to specify a specific subdirectory</value>
+    <value>The root directory path has been detected. A full disk index may contain a large number of non-media files and cause the scan to take too long. It is recommended to specify a specific subdirectory.</value>
   </data>
   <data name="FileSystemServiceWaitingForScan" xml:space="preserve">
     <value>Preparing to scan...</value>
   </data>
   <data name="FontPickerDialogFontNotFound.Text" xml:space="preserve">
-    <value>The font is not found in the system, it is not valid</value>
+    <value>The font is not found in the system, it is not valid.</value>
   </data>
   <data name="FontPickerSearchBox.PlaceholderText" xml:space="preserve">
     <value>Search fonts</value>
@@ -322,13 +364,16 @@
     <value>Playlist imported successfully</value>
   </data>
   <data name="ImportSettingsFailed" xml:space="preserve">
-    <value>Settings file import failed, application settings remain unchanged</value>
+    <value>App data import failed; current data remains unchanged.</value>
   </data>
   <data name="ImportSettingsSuccess" xml:space="preserve">
     <value>Import successful</value>
   </data>
   <data name="LastFMAuthFailed" xml:space="preserve">
-    <value>Authorization failed, please try again</value>
+    <value>Authorization failed, please try again.</value>
+  </data>
+  <data name="LastFMCredentialsRequired" xml:space="preserve">
+    <value>Last.fm API Key and Shared Secret are required</value>
   </data>
   <data name="LastFMRequestAuthConfirm" xml:space="preserve">
     <value>I have completed authorization</value>
@@ -532,7 +577,7 @@
     <value>Select a component in the preview or the left list to continue</value>
   </data>
   <data name="LayoutEditorControlPendingComponentsDescriptionTextBlock.Text" xml:space="preserve">
-    <value>Drag components to the right-hand grid to place them. Once placed, components can be moved freely within the grid</value>
+    <value>Drag components to the right-hand grid to place them. Once placed, components can be moved freely within the grid.</value>
   </data>
   <data name="LayoutEditorControlPendingComponentsTextBlock.Text" xml:space="preserve">
     <value>Pending Component</value>
@@ -544,7 +589,7 @@
     <value>Placed Components</value>
   </data>
   <data name="LayoutEditorControlPxDescription.Text" xml:space="preserve">
-    <value>Fixed to the specified absolute pixel width/height</value>
+    <value>Fixed to the specified absolute pixel width or height</value>
   </data>
   <data name="LayoutEditorControlRemoveButton.Content" xml:space="preserve">
     <value>Remove Component</value>
@@ -616,7 +661,7 @@
     <value>Custom</value>
   </data>
   <data name="LayoutSettingsControlCustomProfilesEmpty.Text" xml:space="preserve">
-    <value>No custom layouts found. Create from a template or import an existing layout</value>
+    <value>No custom layouts found. Create from a template or import an existing layout.</value>
   </data>
   <data name="LayoutSettingsControlLayoutNameTextBox.PlaceholderText" xml:space="preserve">
     <value>Enter a name for this layout to help distinguish it</value>
@@ -643,10 +688,13 @@
     <value>Left Lyrics Right Album Art Layout</value>
   </data>
   <data name="LibreTranslateFailed" xml:space="preserve">
-    <value>Failed to request translation from LibreTranslate. Please check settings or local LibreTranslate configuration</value>
+    <value>Failed to request translation from LibreTranslate. Please check settings or local LibreTranslate configuration.</value>
   </data>
   <data name="LibreTranslateServerTextBox.PlaceholderText" xml:space="preserve">
-    <value>e.g. http://localhost:5000</value>
+    <value>http://localhost:5000</value>
+  </data>
+  <data name="ListSeparator" xml:space="preserve">
+    <value>, </value>
   </data>
   <data name="Loading" xml:space="preserve">
     <value>Loading...</value>
@@ -708,9 +756,6 @@
   <data name="LyricsPageTransliterationProviderPrefix.Header" xml:space="preserve">
     <value>Transliteration Provider</value>
   </data>
-  <data name="LyricsParseError" xml:space="preserve">
-    <value>Lyrics parsing failed</value>
-  </data>
   <data name="LyricsSaveConfigFolder.Header" xml:space="preserve">
     <value>Save Location</value>
   </data>
@@ -738,20 +783,17 @@
   <data name="LyricsSearchControlArtist.Header" xml:space="preserve">
     <value>Artist</value>
   </data>
-  <data name="LyricsSearchControlAutoGenerated.Text" xml:space="preserve">
-    <value>Auto-generated</value>
-  </data>
   <data name="LyricsSearchControlConvertToKanji.Text" xml:space="preserve">
     <value>Convert selected Romaji to Kanji</value>
   </data>
   <data name="LyricsSearchControlCopySearchLink.Content" xml:space="preserve">
     <value>Copy search link</value>
   </data>
-  <data name="LyricsSearchControlDurauion.Header" xml:space="preserve">
+  <data name="LyricsSearchControlDuration.Header" xml:space="preserve">
     <value>Duration</value>
   </data>
   <data name="LyricsSearchControlHelp.Text" xml:space="preserve">
-    <value>* Changes take effect immediately after saving, and subsequent song lyrics will be retrieved using mapping info and target lyrics; marking as Instrumental will directly revert to Instrumental placeholder lyrics. Resetting will restore original data retrieval</value>
+    <value>* Changes take effect immediately after saving, and subsequent song lyrics will be retrieved using mapping info and target lyrics; marking as Instrumental will directly revert to Instrumental placeholder lyrics. Resetting will restore original data retrieval.</value>
   </data>
   <data name="LyricsSearchControlIgnoreCache.Header" xml:space="preserve">
     <value>Ignore cache when searching</value>
@@ -798,6 +840,21 @@
   <data name="LyricsSearchProviderTtmlFile" xml:space="preserve">
     <value>Local .TTML File</value>
   </data>
+  <data name="LyricsSearchProvidersSyncConfirmDescription" xml:space="preserve">
+    <value>The lyrics source settings, search strategy, minimum match threshold and order from the current playback source will overwrite those of all other playback sources. This cannot be undone.</value>
+  </data>
+  <data name="LyricsSearchProvidersSyncConfirmTitle" xml:space="preserve">
+    <value>Sync to all playback sources?</value>
+  </data>
+  <data name="LyricsSearchProvidersSyncToAll.Description" xml:space="preserve">
+    <value>Apply the current playback source's lyrics source settings and order to all other playback sources</value>
+  </data>
+  <data name="LyricsSearchProvidersSyncToAll.Header" xml:space="preserve">
+    <value>Sync to All Playback Sources</value>
+  </data>
+  <data name="LyricsSearchProvidersSyncToAllButton.Content" xml:space="preserve">
+    <value>Sync</value>
+  </data>
   <data name="LyricsSharePageCopyImage.Content" xml:space="preserve">
     <value>Copy Image</value>
   </data>
@@ -831,17 +888,20 @@
   <data name="LyricsSharePageSaveImage.Content" xml:space="preserve">
     <value>Save Image</value>
   </data>
+  <data name="LyricsSharePageOpenSharedImagesFolder.Content" xml:space="preserve">
+    <value>Open shared images folder</value>
+  </data>
   <data name="LyricsSharePageSelectLyricsTitle.Text" xml:space="preserve">
     <value>Select Lyrics</value>
   </data>
   <data name="LyricsSharePageStyleAncientBook" xml:space="preserve">
-    <value>Ancient book</value>
+    <value>Ancient Book</value>
   </data>
   <data name="LyricsSharePageStyleBambooSlips" xml:space="preserve">
-    <value>Bamboo slips</value>
+    <value>Bamboo Slips</value>
   </data>
   <data name="LyricsSharePageStyleCD" xml:space="preserve">
-    <value>CD case</value>
+    <value>CD Case</value>
   </data>
   <data name="LyricsSharePageStyleCinematic" xml:space="preserve">
     <value>Cinematic</value>
@@ -853,7 +913,7 @@
     <value>Dunhuang</value>
   </data>
   <data name="LyricsSharePageStyleInkWash" xml:space="preserve">
-    <value>Ink wash</value>
+    <value>Ink Wash</value>
   </data>
   <data name="LyricsSharePageStyleJournal" xml:space="preserve">
     <value>Journal</value>
@@ -877,7 +937,7 @@
     <value>Retro QQ</value>
   </data>
   <data name="LyricsSharePageStyleStickyNote" xml:space="preserve">
-    <value>Sticky note</value>
+    <value>Sticky Note</value>
   </data>
   <data name="LyricsSharePageStyleSwiss" xml:space="preserve">
     <value>Swiss</value>
@@ -908,6 +968,66 @@
   </data>
   <data name="LyricsWindowSettingsControlShare.Text" xml:space="preserve">
     <value>Export</value>
+  </data>
+  <data name="LyricsWindowSettingsControlScreenshot.Text" xml:space="preserve">
+    <value>Screenshot</value>
+  </data>
+  <data name="LyricsWindowSettingsControlSaveScreenshot.Text" xml:space="preserve">
+    <value>Save screenshot</value>
+  </data>
+  <data name="LyricsWindowSettingsControlSaveScreenshotAs.Text" xml:space="preserve">
+    <value>Save screenshot as…</value>
+  </data>
+  <data name="LyricsWindowSettingsControlCopyScreenshot.Text" xml:space="preserve">
+    <value>Copy screenshot</value>
+  </data>
+  <data name="LyricsWindowSettingsControlOpenScreenshotFolder.Text" xml:space="preserve">
+    <value>Open screenshots folder</value>
+  </data>
+  <data name="LyricsWindowSettingsControlOpenRecordingsFolder.Text" xml:space="preserve">
+    <value>Open recordings folder</value>
+  </data>
+  <data name="NowPlayingPageOpenAlbumArtFolder.Content" xml:space="preserve">
+    <value>Open album art folder</value>
+  </data>
+  <data name="LyricsWindowSettingsControlRecord.Text" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="LyricsWindowSettingsControlStartRecording.Text" xml:space="preserve">
+    <value>Start recording</value>
+  </data>
+  <data name="LyricsWindowSettingsControlStopRecording.Text" xml:space="preserve">
+    <value>Stop recording</value>
+  </data>
+  <data name="LyricsWindowSettingsControlRecordIncludeAudio.Text" xml:space="preserve">
+    <value>Include system audio</value>
+  </data>
+  <data name="LyricsWindowRecordingStarted" xml:space="preserve">
+    <value>Recording started</value>
+  </data>
+  <data name="LyricsWindowRecordingAudioUnavailable" xml:space="preserve">
+    <value>No loopback audio device is available; recording video without sound</value>
+  </data>
+  <data name="LyricsWindowRecordingSaved" xml:space="preserve">
+    <value>Recording saved</value>
+  </data>
+  <data name="LyricsWindowRecordingBusy" xml:space="preserve">
+    <value>Another lyrics window is already recording</value>
+  </data>
+  <data name="LyricsWindowRecordingNoWindow" xml:space="preserve">
+    <value>No visible lyrics window to record</value>
+  </data>
+  <data name="LyricsWindowRecordingPointToWindow" xml:space="preserve">
+    <value>Move the cursor over the lyrics window you want to record</value>
+  </data>
+  <data name="LyricsWindowScreenshotNoWindow" xml:space="preserve"><value>No visible lyrics window to capture</value></data>
+  <data name="LyricsWindowScreenshotPointToWindow" xml:space="preserve"><value>Move the cursor over the lyrics window you want to capture</value></data>
+  <data name="SettingsPageLyricsWindowRecordingHotKey.Header" xml:space="preserve">
+    <value>Recording hotkey</value>
+  </data>
+  <data name="SettingsPageLyricsWindowScreenshotHotKey.Header" xml:space="preserve"><value>Screenshot hotkey</value></data>
+  <data name="LyricsWindowRecordingBadge.Text" xml:space="preserve">
+    <value>REC</value>
   </data>
   <data name="LyricsWindowSwitchButtonToolTip.Content" xml:space="preserve">
     <value>Lyrics Window Switcher</value>
@@ -943,7 +1063,7 @@
     <value>Perform forced sync</value>
   </data>
   <data name="MediaSettingsForceSyncHint.Text" xml:space="preserve">
-    <value>This option will force a re-resolution of metadata from the remote database. This option is helpful when there are problems with the local database, or when a full refresh is required for some reason</value>
+    <value>This option will force a re-resolution of metadata from the remote database. This option is helpful when there are problems with the local database, or when a full refresh is required for some reason.</value>
   </data>
   <data name="MusicGalleryPageAddToCustomList.Text" xml:space="preserve">
     <value>Add to playlist</value>
@@ -1039,7 +1159,7 @@
     <value>Shuffle</value>
   </data>
   <data name="MusicGalleryPageRemoveFromCustomList.Text" xml:space="preserve">
-    <value>Remove from playlist</value>
+    <value>Remove Playlist</value>
   </data>
   <data name="MusicGalleryPageRemoveFromPlayingQueue.Text" xml:space="preserve">
     <value>Remove from queue</value>
@@ -1060,7 +1180,7 @@
     <value>Loop Single</value>
   </data>
   <data name="MusicGalleryPageSongSearchBox.PlaceholderText" xml:space="preserve">
-    <value>Search title, artist, album, filename or folder path</value>
+    <value>Search title, artist, album, filename, or folder path</value>
   </data>
   <data name="MusicGalleryPageSortByAlbum.Content" xml:space="preserve">
     <value>Album</value>
@@ -1081,7 +1201,7 @@
     <value>Music Gallery - BetterLyrics</value>
   </data>
   <data name="MusicSettingsControlAutoSyncInterval.Description" xml:space="preserve">
-    <value>Automatically checks for file changes at a set interval. Applies to both local and remote sources</value>
+    <value>Automatically checks for file changes at a set interval. Applies to both local and remote sources.</value>
   </data>
   <data name="MusicSettingsControlAutoSyncInterval.Header" xml:space="preserve">
     <value>Auto-sync Frequency</value>
@@ -1102,7 +1222,7 @@
     <value>Every 6 Hours</value>
   </data>
   <data name="MusicSettingsControlRealTimeScan.Description" xml:space="preserve">
-    <value>Automatically syncs when file changes are detected. This option is only available for local sources</value>
+    <value>Automatically syncs when file changes are detected. This option is only available for local sources.</value>
   </data>
   <data name="MusicSettingsControlRealTimeScan.Header" xml:space="preserve">
     <value>Real-time Monitoring</value>
@@ -1120,7 +1240,7 @@
     <value>Config Current Playback Source</value>
   </data>
   <data name="PlaybackSettingsControlMemoryReader.Description" xml:space="preserve">
-    <value>Loads external configurations to read playback progress directly from target process memory. Please use with caution; the developer is not responsible for the safety of third-party configurations</value>
+    <value>Loads external configurations to read playback progress directly from target process memory. Please use with caution; the developer is not responsible for the safety of third-party configurations.</value>
   </data>
   <data name="PlaybackSettingsControlMemoryReader.Header" xml:space="preserve">
     <value>Memory Reader Adapter</value>
@@ -1131,9 +1251,6 @@
   <data name="PlaybackSettingsControlSaveLyricsAsTtml.Text" xml:space="preserve">
     <value>Save as .ttml</value>
   </data>
-  <data name="PlaybackSettingsControlStopBetterLyricsPlayer.Content" xml:space="preserve">
-    <value>Stop now</value>
-  </data>
   <data name="PlaylistViewFailed" xml:space="preserve">
     <value>Unable to view tracks because the path does not exist</value>
   </data>
@@ -1141,31 +1258,19 @@
     <value>Enable Plugin</value>
   </data>
   <data name="PluginManagerControlInfoBar.Message" xml:space="preserve">
-    <value>Restart will be automatically performed after install, uninstall or update any plugins</value>
+    <value>Restart will be automatically performed after install, uninstall or update any plugins.</value>
   </data>
   <data name="PluginManagerControlInstall.Content" xml:space="preserve">
     <value>Install plugin</value>
   </data>
-  <data name="PluginManagerControlInstallSuccessful" xml:space="preserve">
-    <value>Installation Successful</value>
-  </data>
   <data name="PluginManagerControlNoPluginsInstalled.Text" xml:space="preserve">
     <value>No plugins installed</value>
-  </data>
-  <data name="PluginManagerControlRestartNow" xml:space="preserve">
-    <value>Restart now</value>
-  </data>
-  <data name="PluginManagerControlRestartRequired" xml:space="preserve">
-    <value>The application will now restart to apply the changes</value>
   </data>
   <data name="PluginManagerControlTitle.Text" xml:space="preserve">
     <value>Plugin Manager</value>
   </data>
   <data name="PluginManagerControlUninstall.Content" xml:space="preserve">
     <value>Uninstall plugin</value>
-  </data>
-  <data name="PluginManagerControlUninstallSuccessful" xml:space="preserve">
-    <value>Uninstallation Successful</value>
   </data>
   <data name="PluginManagerControlVisitPluginDevGuide.Content" xml:space="preserve">
     <value>Visit plugin dev doc</value>
@@ -1209,6 +1314,12 @@
   <data name="RemoteServerConfigControlUsername.Header" xml:space="preserve">
     <value>Username</value>
   </data>
+  <data name="RemoveFolderConfirmTitle" xml:space="preserve">
+    <value>Remove from app?</value>
+  </data>
+  <data name="RemoveFolderConfirmDescription" xml:space="preserve">
+    <value>Remove "{0}" from the app? The original files in the path will not be deleted.</value>
+  </data>
   <data name="Row" xml:space="preserve">
     <value>Row</value>
   </data>
@@ -1222,7 +1333,7 @@
     <value>Feedback</value>
   </data>
   <data name="SetingsPageThanks.Text" xml:space="preserve">
-    <value>If you like this project, please consider supporting it by donating. Your support helps keep the project alive and encourages further development</value>
+    <value>If you like this project, please consider supporting it by donating. Your support helps keep the project alive and encourages further development.</value>
   </data>
   <data name="SettingsPage3DLyrics.Header" xml:space="preserve">
     <value>[Experimental] Depth Effect</value>
@@ -1297,13 +1408,13 @@
     <value>Check objects not collected by GC</value>
   </data>
   <data name="SettingsPageGcObjectCheck.Description" xml:space="preserve">
-    <value>Run garbage collection and list tracked objects that are still alive.</value>
+    <value>Run garbage collection and list tracked objects that are still alive</value>
   </data>
   <data name="SettingsPageGcObjectCheckButton.Content" xml:space="preserve">
     <value>Check</value>
   </data>
   <data name="SettingsPageGcObjectsNone" xml:space="preserve">
-    <value>No tracked objects remain alive.</value>
+    <value>No tracked objects remain alive</value>
   </data>
   <data name="SettingsPageGcObjectsFound" xml:space="preserve">
     <value>Tracked objects still alive after garbage collection:</value>
@@ -1338,9 +1449,10 @@
   <data name="SettingsPageAutoWrap.Header" xml:space="preserve">
     <value>Auto Wrap</value>
   </data>
-  <data name="SettingsPageBackgroundOverlay.Text" xml:space="preserve">
-    <value>Lyrics Background</value>
-  </data>
+    <data name="SettingsPageBackgroundOverlay.Text" xml:space="preserve"><value>Layers</value></data>
+  <data name="SettingsPageOverlayLayerOrder.Text" xml:space="preserve"><value>Layer Order</value></data>
+  <data name="SettingsPageOverlayLayerOrderInfoBar.Message" xml:space="preserve"><value>Topmost first. Drag to change where layers sit relative to the lyrics, album art, and song info.</value></data>
+  <data name="SettingsPageLyricsLayer.Header" xml:space="preserve"><value>Lyrics</value></data>
   <data name="SettingsPageBlurAmount.Header" xml:space="preserve">
     <value>Blur Amount</value>
   </data>
@@ -1348,7 +1460,7 @@
     <value>Bottom</value>
   </data>
   <data name="SettingsPageCache.Description" xml:space="preserve">
-    <value>Includes log files, online lyrics cache</value>
+    <value>Includes logs, lyrics cache and album art cache</value>
   </data>
   <data name="SettingsPageCache.Header" xml:space="preserve">
     <value>Cache</value>
@@ -1432,7 +1544,7 @@
     <value>Desktop Wallpaper Layer</value>
   </data>
   <data name="SettingsPageDisclaimer.Text" xml:space="preserve">
-    <value>This project is provided as-is without warranty of any kind. All lyrics, fonts, icons, and other third-party resources are property of their respective copyright holders. The authors of this project claim no ownership of such resources. This project is non-commercial and must not be used to infringe any rights. Users are responsible for ensuring their use complies with applicable laws and licenses</value>
+    <value>This project is provided as-is without warranty of any kind. All lyrics, fonts, icons, and other third-party resources are property of their respective copyright holders. The authors of this project claim no ownership of such resources. This project is non-commercial and must not be used to infringe any rights. Users are responsible for ensuring their use complies with applicable laws and licenses.</value>
   </data>
   <data name="SettingsPageDiscordPresence.Header" xml:space="preserve">
     <value>Show listening status via Discord Presence</value>
@@ -1534,7 +1646,7 @@
     <value>Exit app when lyrics window is closed</value>
   </data>
   <data name="SettingsPageExportSettingsButton.Content" xml:space="preserve">
-    <value>Export Settings</value>
+    <value>Export data</value>
   </data>
   <data name="SettingsPageFan.Header" xml:space="preserve">
     <value>Fan-shaped Lyrics</value>
@@ -1569,9 +1681,6 @@
   <data name="SettingsPageHeight.Header" xml:space="preserve">
     <value>Height</value>
   </data>
-  <data name="SettingsPageHelpUsTranslate.Content" xml:space="preserve">
-    <value>Help us translate this app</value>
-  </data>
   <data name="SettingsPageHideWindow.Header" xml:space="preserve">
     <value>Auto-Hide Window When Music Paused</value>
   </data>
@@ -1591,10 +1700,10 @@
     <value>Import</value>
   </data>
   <data name="SettingsPageImportSettingsButton.Content" xml:space="preserve">
-    <value>Import Settings</value>
+    <value>Import data</value>
   </data>
-  <data name="SettingsPageImportSettingsInfo.Content" xml:space="preserve">
-    <value>The app will restart automatically after successful import</value>
+  <data name="SettingsPageImportSettingsInfo.Message" xml:space="preserve">
+    <value>App data will be replaced; the app restarts automatically after import</value>
   </data>
   <data name="SettingsPageJapanese.Header" xml:space="preserve">
     <value>Romaji</value>
@@ -1616,6 +1725,18 @@
   </data>
   <data name="SettingsPageLastFMAuth.Content" xml:space="preserve">
     <value>Authorize</value>
+  </data>
+  <data name="SettingsPageLastFMCredentialMode.Header" xml:space="preserve">
+    <value>API credentials</value>
+  </data>
+  <data name="SettingsPageLastFMCredentialMode.Description" xml:space="preserve">
+    <value>The built-in key only uploads scrobbles; reading user info and album art requires your own Last.fm Pro key.</value>
+  </data>
+  <data name="SettingsPageLastFMCredentialModeBuiltIn.Content" xml:space="preserve">
+    <value>Built-in key (upload only)</value>
+  </data>
+  <data name="SettingsPageLastFMCredentialModeCustom.Content" xml:space="preserve">
+    <value>My own Pro key</value>
   </data>
   <data name="SettingsPageLastFMPlaycount.Header" xml:space="preserve">
     <value>Total Scrobbles</value>
@@ -1639,7 +1760,7 @@
     <value>Layout</value>
   </data>
   <data name="SettingsPageLayoutConfigShareHint.Text" xml:space="preserve">
-    <value>Note: Layout configurations are shared globally. A single layout can be applied to lyrics windows in different modes. Any modification or deletion will affect all windows currently using this layout</value>
+    <value>Note: Layout configurations are shared globally. A single layout can be applied to lyrics windows in different modes. Any modification or deletion will affect all windows currently using this layout.</value>
   </data>
   <data name="SettingsPageLayoutOrientation.Header" xml:space="preserve">
     <value>Layout Orientation</value>
@@ -1684,7 +1805,7 @@
     <value>LX Music Server</value>
   </data>
   <data name="SettingsPageLXMusicServerInput.PlaceholderText" xml:space="preserve">
-    <value>e.g. http://127.0.0.1:23330</value>
+    <value>http://127.0.0.1:23330</value>
   </data>
   <data name="SettingsPageOhMyGoMusicServer.Header" xml:space="preserve">
     <value>Oh MyGo Music Server</value>
@@ -1715,6 +1836,42 @@
   </data>
   <data name="SettingsPageLyricsCenterTopOffset.Header" xml:space="preserve">
     <value>Current Line Position</value>
+  </data>
+  <data name="SettingsPageLyricsLayoutMode.Header" xml:space="preserve">
+    <value>Layout mode</value>
+  </data>
+  <data name="SettingsPageLyricsLayoutMode.Description" xml:space="preserve">
+    <value>Choose how lyric lines are arranged. Fixed line count requires auto wrap off.</value>
+  </data>
+  <data name="SettingsPageLyricsLayoutModeContinuous.Content" xml:space="preserve">
+    <value>Continuous scrolling</value>
+  </data>
+  <data name="SettingsPageLyricsLayoutModeFixedRows.Content" xml:space="preserve">
+    <value>Fixed line count</value>
+  </data>
+  <data name="SettingsPageFixedRowCount.Header" xml:space="preserve">
+    <value>Visible lines</value>
+  </data>
+  <data name="SettingsPageFixedRowCount.Description" xml:space="preserve">
+    <value>Used when the lyrics only contain the original text; font size adapts to the count</value>
+  </data>
+  <data name="SettingsPageFixedRowCountWithAuxiliary.Header" xml:space="preserve">
+    <value>Rows with translation or transliteration</value>
+  </data>
+  <data name="SettingsPageFixedRowCountWithAuxiliary.Description" xml:space="preserve">
+    <value>Used when the current lyrics contain an enabled translation or transliteration</value>
+  </data>
+  <data name="SettingsPageFixedRowPlayingPosition.Header" xml:space="preserve">
+    <value>Current line row</value>
+  </data>
+  <data name="SettingsPageFixedRowPlayingPosition.Description" xml:space="preserve">
+    <value>One-based row the current line occupies</value>
+  </data>
+  <data name="SettingsPageFixedRowTranslationRatio.Header" xml:space="preserve">
+    <value>Translation size ratio</value>
+  </data>
+  <data name="SettingsPageFixedRowPhoneticRatio.Header" xml:space="preserve">
+    <value>Transliteration size ratio</value>
   </data>
   <data name="SettingsPageLyricsContentOrientation.Header" xml:space="preserve">
     <value>Lyrics Content Layout</value>
@@ -1779,6 +1936,12 @@
   <data name="SettingsPageLyricsGlowEffect.Header" xml:space="preserve">
     <value>Glow Effect</value>
   </data>
+  <data name="SettingsPageLyricsHdrGlow.Header" xml:space="preserve">
+    <value>HDR lyrics glow</value>
+  </data>
+  <data name="SettingsPageLyricsHdrGlow.Description" xml:space="preserve">
+    <value>Available when Windows HDR is on for the selected display</value>
+  </data>
   <data name="SettingsPageLyricsLight.Content" xml:space="preserve">
     <value>Light</value>
   </data>
@@ -1839,6 +2002,15 @@
   <data name="SettingsPageLyricsSemiLight.Content" xml:space="preserve">
     <value>Semi Light</value>
   </data>
+  <data name="SettingsPageLyricsShadowAmount.Header" xml:space="preserve">
+    <value>Shadow Strength</value>
+  </data>
+  <data name="SettingsPageLyricsShadowEffect.Description" xml:space="preserve">
+    <value>Draw a drop shadow behind the lyrics</value>
+  </data>
+  <data name="SettingsPageLyricsShadowEffect.Header" xml:space="preserve">
+    <value>Shadow Effect</value>
+  </data>
   <data name="SettingsPageLyricsStyle.Text" xml:space="preserve">
     <value>Lyrics Style</value>
   </data>
@@ -1890,6 +2062,9 @@
   <data name="SettingsPageMediaSourceProvidersConfig.Header" xml:space="preserve">
     <value>Listen to this playback source</value>
   </data>
+  <data name="SettingsPageMediaSourceProvidersDisabledInfoTag.Text" xml:space="preserve">
+    <value>Not listening</value>
+  </data>
   <data name="SettingsPageMultiNowPlayingWindows.Text" xml:space="preserve">
     <value>Multi-Window Mode</value>
   </data>
@@ -1926,14 +2101,8 @@
   <data name="SettingsPageParallaxTilt.Header" xml:space="preserve">
     <value>Parallax Tilt</value>
   </data>
-  <data name="SettingsPagePathBeIncludedInfo" xml:space="preserve">
-    <value>This folder is already included in an existing folder, no need to add again</value>
-  </data>
   <data name="SettingsPagePathExistedInfo" xml:space="preserve">
-    <value>This folder has already been added, please do not add it again</value>
-  </data>
-  <data name="SettingsPagePathIncludingOthersInfo" xml:space="preserve">
-    <value>This folder contains already added folders, please remove them to add this folder</value>
+    <value>This folder has already been added, please do not add it again.</value>
   </data>
   <data name="SettingsPagePatrons.Text" xml:space="preserve">
     <value>Sponsorship</value>
@@ -2038,10 +2207,13 @@
     <value>Server test successful</value>
   </data>
   <data name="SettingsPageSettings.Header" xml:space="preserve">
-    <value>Settings</value>
+    <value>App data</value>
+  </data>
+  <data name="SettingsPageSettings.Description" xml:space="preserve">
+    <value>Settings, databases, plugins and saved captures</value>
   </data>
   <data name="SettingsPageSettingsManager.Header" xml:space="preserve">
-    <value>Settings Manager</value>
+    <value>Backup &amp; restore</value>
   </data>
   <data name="SettingsPageShadowIntensity.Header" xml:space="preserve">
     <value>Shadow Intensity</value>
@@ -2081,6 +2253,9 @@
   </data>
   <data name="SettingsPageSongInfoEffect.Text" xml:space="preserve">
     <value>Song Info Effect</value>
+  </data>
+  <data name="SettingsPageSongInfoShadowAmount.Header" xml:space="preserve">
+    <value>Song Info Shadow</value>
   </data>
   <data name="SettingsPageSongStatus.Header" xml:space="preserve">
     <value>Current Song</value>
@@ -2200,7 +2375,7 @@
     <value>Width</value>
   </data>
   <data name="SettingsPageWorkArea.Description" xml:space="preserve">
-    <value>Application desktop toolbar, docked to the top/bottom edge of the screen</value>
+    <value>Application desktop toolbar, docked to the top or bottom edge of the screen</value>
   </data>
   <data name="SettingsPageWorkArea.Header" xml:space="preserve">
     <value>Appbar</value>
@@ -2262,9 +2437,6 @@
   <data name="StatsDashboardControlThisYear.Content" xml:space="preserve">
     <value>This Year</value>
   </data>
-  <data name="StatsDashboardControlTimeRange.Header" xml:space="preserve">
-    <value>Time Range</value>
-  </data>
   <data name="StatsDashboardControlTimes" xml:space="preserve">
     <value>Times</value>
   </data>
@@ -2282,9 +2454,6 @@
   </data>
   <data name="StatsDashboardControlTotalDuration.Text" xml:space="preserve">
     <value>Total Duration</value>
-  </data>
-  <data name="StatsDashboardControlTrackCountAxis.AxisName" xml:space="preserve">
-    <value>Times</value>
   </data>
   <data name="StatsDashboardControlTrackCountText.Text" xml:space="preserve">
     <value>Times</value>
@@ -2370,6 +2539,15 @@
   <data name="WindowSettingsControlLockAndUnlock.Text" xml:space="preserve">
     <value>Lock and Unlock</value>
   </data>
+  <data name="WindowSettingsControlMouseEnterOpacity.Description" xml:space="preserve">
+    <value>Temporarily change the overall opacity of the lyrics window while the pointer is over it, and restore it when the pointer leaves.</value>
+  </data>
+  <data name="WindowSettingsControlMouseEnterOpacity.Header" xml:space="preserve">
+    <value>Change opacity when the mouse enters</value>
+  </data>
+  <data name="WindowSettingsControlMouseEnterOpacityValue.Header" xml:space="preserve">
+    <value>Opacity while the mouse is inside</value>
+  </data>
   <data name="WindowSettingsControlNowPlayingBar.Text" xml:space="preserve">
     <value>Media Control Panel</value>
   </data>
@@ -2434,7 +2612,7 @@
     <value>Wallpaper Engine was not detected. Make sure it is installed and running, then refresh the wallpaper list.</value>
   </data>
   <data name="WallpaperEngineNoActiveWallpaper" xml:space="preserve">
-    <value>No active Wallpaper Engine wallpaper was detected.</value>
+    <value>No active Wallpaper Engine wallpaper was detected</value>
   </data>
   <data name="WallpaperEngineCurrentWallpaper" xml:space="preserve">
     <value>Current wallpaper:</value>
@@ -2447,6 +2625,18 @@
   </data>
   <data name="WindowSettingsControlSpoutOutput.Header" xml:space="preserve">
     <value>Spout Output</value>
+  </data>
+  <data name="WindowSettingsControlNdiOutput.Header" xml:space="preserve">
+    <value>NDI® Output</value>
+  </data>
+  <data name="WindowSettingsControlNdiOutput.Description" xml:space="preserve">
+    <value>Share the lyrics window on the network for screen control and multi-PC setups. Requires the NDI® runtime (NDI Tools).</value>
+  </data>
+  <data name="WindowSettingsControlNdiOutputUnavailable" xml:space="preserve">
+    <value>The NDI® runtime was not found. Install NDI Tools, or place Processing.NDI.Lib.x64.dll next to the application.</value>
+  </data>
+  <data name="AboutControlNdiTrademark.Text" xml:space="preserve">
+    <value>NDI® is a registered trademark of Vizrt NDI AB.</value>
   </data>
   <data name="WindowSettingsControlTheme.Header" xml:space="preserve">
     <value>Window Theme</value>
@@ -2622,132 +2812,62 @@
   <data name="StatsDashboardControlHours.Text" xml:space="preserve">
     <value>Hrs</value>
   </data>
-  <data name="StoryPageOverviewText1.Text" xml:space="preserve">
-    <value>In the past period,</value>
-  </data>
-  <data name="StoryPageOverviewText2.Text" xml:space="preserve">
-    <value>You embarked on a music journey</value>
-  </data>
+  <data name="StoryPageOverviewText1.Text" xml:space="preserve"><value>Over the past little while,</value></data>
+  <data name="StoryPageOverviewText2.Text" xml:space="preserve"><value>you roamed a musical land</value></data>
   <data name="StoryPageOverviewCountUnit.Text" xml:space="preserve">
-    <value>times</value>
+    <value>tracks</value>
   </data>
-  <data name="StoryPageOverviewText3.Text" xml:space="preserve">
-    <value>Immersed in melodies for</value>
-  </data>
+  <data name="StoryPageOverviewText3.Text" xml:space="preserve"><value>and held the melody in hand</value></data>
   <data name="StoryPageOverviewHourUnit.Text" xml:space="preserve">
     <value>hours</value>
   </data>
-  <data name="StoryPageTimeText1.Text" xml:space="preserve">
-    <value>You always like to</value>
-  </data>
-  <data name="StoryPageTimeText2.Text" xml:space="preserve">
-    <value>immerse yourself in the world of music,</value>
-  </data>
-  <data name="StoryPageTimeText3.Text" xml:space="preserve">
-    <value>perhaps that's when you needed melody the most</value>
-  </data>
-  <data name="StoryPageTimeText4.Text" xml:space="preserve">
-    <value>And at</value>
-  </data>
-  <data name="StoryPageTimeText5.Text" xml:space="preserve">
-    <value>you seem to prefer the quiet.</value>
-  </data>
-  <data name="StoryPageTopArtistText1.Text" xml:space="preserve">
-    <value>In the vast crowd,</value>
-  </data>
-  <data name="StoryPageTopArtistText2.Text" xml:space="preserve">
-    <value>You seem to have a special liking for</value>
-  </data>
-  <data name="StoryPageTopArtistText3.Text" xml:space="preserve">
-    <value>'s voice.</value>
-  </data>
-  <data name="StoryPageTopArtistText4.Text" xml:space="preserve">
-    <value>Their voice accompanied you for</value>
-  </data>
-  <data name="StoryPageTopArtistText5.Text" xml:space="preserve">
-    <value>songs</value>
-  </data>
-  <data name="StoryPageTopSongText1.Text" xml:space="preserve">
-    <value>There is a melody,</value>
-  </data>
-  <data name="StoryPageTopSongText2.Text" xml:space="preserve">
-    <value>that always unexpectedly rings in your ears...</value>
-  </data>
-  <data name="StoryPageTopSongText3.Text" xml:space="preserve">
-    <value>You've looped it</value>
-  </data>
-  <data name="StoryPageTopSongText4.Text" xml:space="preserve">
-    <value>times</value>
-  </data>
-  <data name="StoryPageStreakText1.Text" xml:space="preserve">
-    <value>On </value>
-  </data>
-  <data name="StoryPageStreakText2.Text" xml:space="preserve">
-    <value>, you had the most immersive day</value>
-  </data>
-  <data name="StoryPageStreakText3.Text" xml:space="preserve">
-    <value>Listened to </value>
-  </data>
-  <data name="StoryPageStreakText4.Text" xml:space="preserve">
-    <value> tracks.</value>
-  </data>
-  <data name="StoryPageStreakText5.Text" xml:space="preserve">
-    <value>You also kept a listening streak of </value>
-  </data>
-  <data name="StoryPageStreakText6.Text" xml:space="preserve">
-    <value> days.</value>
-  </data>
-  <data name="StoryPageSpecialMomentText1.Text" xml:space="preserve">
-    <value>The beginning of this journey</value>
-  </data>
-  <data name="StoryPageSpecialMomentText2.Text" xml:space="preserve">
-    <value>started with this song:</value>
-  </data>
-  <data name="StoryPageSpecialMomentText3.Text" xml:space="preserve">
-    <value>On </value>
-  </data>
-  <data name="StoryPageSpecialMomentText4.Text" xml:space="preserve">
-    <value>,</value>
-  </data>
-  <data name="StoryPageSpecialMomentText5.Text" xml:space="preserve">
-    <value>at </value>
-  </data>
-  <data name="StoryPageSpecialMomentText6.Text" xml:space="preserve">
-    <value> you were still listening to:</value>
-  </data>
-  <data name="StoryPagePersonaText1.Text" xml:space="preserve">
-    <value>Based on your habits, your musical persona is:</value>
-  </data>
+  <data name="StoryPageTimeText1.Text" xml:space="preserve"><value>You loved to lose yourself at</value></data>
+  <data name="StoryPageTimeText2.Text" xml:space="preserve"><value>where the night hummed along,</value></data>
+  <data name="StoryPageTimeText3.Text" xml:space="preserve"><value>when the world felt far and the melody was strong</value></data>
+  <data name="StoryPageTimeText4.Text" xml:space="preserve"><value>But at</value></data>
+  <data name="StoryPageTimeText5.Text" xml:space="preserve"><value>you let the quiet sing along</value></data>
+  <data name="StoryPageTopArtistText1.Text" xml:space="preserve"><value>In a sea of faces,</value></data>
+  <data name="StoryPageTopArtistText2.Text" xml:space="preserve"><value>you favored</value></data>
+  <data name="StoryPageTopArtistText3.Text" xml:space="preserve"><value>and found a kindred strain</value></data>
+  <data name="StoryPageTopArtistText4.Text" xml:space="preserve"><value>That voice walked with you through</value></data>
+  <data name="StoryPageTopArtistText5.Text" xml:space="preserve"><value>songs of joy and rain</value></data>
+  <data name="StoryPageTopSongText1.Text" xml:space="preserve"><value>There was a melody,</value></data>
+  <data name="StoryPageTopSongText2.Text" xml:space="preserve"><value>that often strummed a chord you knew...</value></data>
+  <data name="StoryPageTopSongText3.Text" xml:space="preserve"><value>You looped it</value></data>
+  <data name="StoryPageTopSongText4.Text" xml:space="preserve"><value>times, and still it rang true</value></data>
+  <data name="StoryPageStreakText1.Text" xml:space="preserve"><value>On</value></data>
+  <data name="StoryPageStreakText2.Text" xml:space="preserve"><value> you drifted with the tune and let the world slip away</value></data>
+  <data name="StoryPageStreakText3.Text" xml:space="preserve"><value>You listened to</value></data>
+  <data name="StoryPageStreakText4.Text" xml:space="preserve"><value>songs that lit your inner day</value></data>
+  <data name="StoryPageStreakText5.Text" xml:space="preserve"><value>You kept the streak alive for</value></data>
+  <data name="StoryPageStreakText6.Text" xml:space="preserve"><value>days, and still the music stayed</value></data>
+  <data name="StoryPageSpecialMomentText1.Text" xml:space="preserve"><value>Where the journey began,</value></data>
+  <data name="StoryPageSpecialMomentText2.Text" xml:space="preserve"><value>this song was the key:</value></data>
+  <data name="StoryPageSpecialMomentText3.Text" xml:space="preserve"><value>On</value></data>
+  <data name="StoryPageSpecialMomentText4.Text" xml:space="preserve"><value>, </value></data>
+  <data name="StoryPageSpecialMomentText5.Text" xml:space="preserve"><value>at</value></data>
+  <data name="StoryPageSpecialMomentText6.Text" xml:space="preserve"><value> you were still listening, wild and free:</value></data>
+  <data name="StoryPagePersonaText1.Text" xml:space="preserve"><value>Held to the mirror of song, your music persona is:</value></data>
   <data name="PersonaDefaultTitle" xml:space="preserve">
     <value>Music Explorer</value>
   </data>
-  <data name="PersonaDefaultDesc" xml:space="preserve">
-    <value>You enjoy wandering in the world of melodies</value>
-  </data>
+  <data name="PersonaDefaultDescription" xml:space="preserve"><value>You wander where the melodies belong</value></data>
   <data name="PersonaNightOwlTitle" xml:space="preserve">
     <value>Night Owl</value>
   </data>
-  <data name="PersonaNightOwlDesc" xml:space="preserve">
-    <value>The late night is your best time for music</value>
-  </data>
+  <data name="PersonaNightOwlDescription" xml:space="preserve"><value>The deeper the night, the closer you and song</value></data>
   <data name="PersonaStreakTitle" xml:space="preserve">
     <value>Melody Addict</value>
   </data>
-  <data name="PersonaStreakDesc" xml:space="preserve">
-    <value>You can't live a day without music</value>
-  </data>
+  <data name="PersonaStreakDescription" xml:space="preserve"><value>A day without music feels too long</value></data>
   <data name="PersonaLoyalTitle" xml:space="preserve">
     <value>Loyal Fan</value>
   </data>
-  <data name="PersonaLoyalDesc" xml:space="preserve">
-    <value>You have a deep love for a specific voice</value>
-  </data>
+  <data name="PersonaLoyalDescription" xml:space="preserve"><value>One voice stays with you, steady and strong</value></data>
   <data name="PersonaExplorerTitle" xml:space="preserve">
     <value>Music Explorer</value>
   </data>
-  <data name="PersonaExplorerDesc" xml:space="preserve">
-    <value>You embrace diverse voices from everywhere</value>
-  </data>
+  <data name="PersonaExplorerDescription" xml:space="preserve"><value>Every distant sound still finds you in song</value></data>
   <data name="SettingsPageGlobalFont.Header" xml:space="preserve">
     <value>Font Family</value>
   </data>
@@ -2764,7 +2884,7 @@
     <value>The name of the album</value>
   </data>
   <data name="FileNamePatternControlHelpTip.Text" xml:space="preserve">
-    <value>Tip: You can use other words like {BPM} as placeholders to ignore parts of the filename.</value>
+    <value>Tip: You can use other words like {BPM} as placeholders to ignore parts of the filename</value>
   </data>
   <data name="FileNamePatternControlExamplePreview.Text" xml:space="preserve">
     <value>Example Preview:</value>
@@ -2776,16 +2896,16 @@
     <value>Restart required</value>
   </data>
   <data name="SettingsPageRestartRequiredInfoBar.Message" xml:space="preserve">
-    <value>You have changed some settings; you need to restart the application for them to take effect</value>
+    <value>You have changed some settings; you need to restart the application for them to take effect.</value>
   </data>
   <data name="SettingsPageFileNamePatternChangeHintInfoBar.Message" xml:space="preserve">
-    <value>After changing the parsing pattern, please manually click 'Sync now' below to apply the new rules</value>
+    <value>After changing the parsing pattern, please manually click 'Sync now' below to apply the new rules.</value>
   </data>
   <data name="SettingsPageLocalMusicFilePattern.Description" xml:space="preserve">
-    <value>Specify how to extract song info from filenames when built-in tags are missing (e.g., {Artist} - {Title}). Leave blank to use the default strategy</value>
+    <value>Specify how to extract song info from filenames when built-in tags are missing (e.g., {Artist} - {Title}). Leave blank to use the default strategy.</value>
   </data>
   <data name="SettingsPageLocalLyricsFilePattern.Description" xml:space="preserve">
-    <value>Specify the naming convention for local lyrics files (e.g., {Artist} - {Title}) to link them accurately. Leave blank to use the default matching strategy</value>
+    <value>Specify the naming convention for local lyrics files (e.g., {Artist} - {Title}) to link them accurately. Leave blank to use the default matching strategy.</value>
   </data>
   <data name="NowPlayingToastTitle" xml:space="preserve">
     <value>Now Playing Toast</value>
@@ -2840,9 +2960,6 @@
   </data>
   <data name="SettingsPageNowPlayingNotificationTheme.Header" xml:space="preserve">
     <value>Popup Theme</value>
-  </data>
-  <data name="MusicGalleryWindowExternalSourcePrompt.Text" xml:space="preserve">
-    <value>Currently tracking an external source. Double-click a local track or pause the external source to switch back</value>
   </data>
   <data name="PlaybackSettingsControlShowMessage.Content" xml:space="preserve">
     <value>Show message</value>
@@ -2911,7 +3028,7 @@
     <value>Apple Music-like</value>
   </data>
   <data name="SettingsPageAppleMusicSpringRecommendationInfoBar.Message" xml:space="preserve">
-    <value>To get an experience closer to Apple Music, it is recommended to set the top line delay to 0ms and the bottom line delay to 50ms</value>
+    <value>To get an experience closer to Apple Music, it is recommended to set the top line delay to 0ms and the bottom line delay to 50ms.</value>
   </data>
   <data name="SettingsSearchBox.PlaceholderText" xml:space="preserve">
     <value>Search settings</value>
@@ -2929,16 +3046,332 @@
     <value>Open system display settings</value>
   </data>
   <data name="SettingsPageSemanticEffects.Header" xml:space="preserve">
-    <value>Semantic Lyrics Effects</value>
+    <value>Semantic Lyrics Layer</value>
   </data>
   <data name="SettingsPageSemanticEffects.Description" xml:space="preserve">
-    <value>Spawn particles (e.g. heart, rain, snow) when specific keywords appear in lyrics</value>
+    <value>Spawn particles (e.g., heart, rain, snow) when specific keywords appear in lyrics</value>
   </data>
   <data name="SettingsPageCopyDeepLink.Text" xml:space="preserve">
     <value>Copy deep link</value>
   </data>
   <data name="DemoWindowGridMonitorDisconnected.Text" xml:space="preserve">
     <value>No monitor found matching the mode</value>
+  </data>
+  <data name="SettingsPageListenBrainzTrack.Header" xml:space="preserve">
+    <value>Track listening history via ListenBrainz</value>
+  </data>
+  <data name="SettingsPageListenBrainzToken.Header" xml:space="preserve">
+    <value>User Token</value>
+  </data>
+  <data name="SettingsPageListenBrainzToken.Description" xml:space="preserve">
+    <value>Copy the user token from your ListenBrainz account settings</value>
+  </data>
+  <data name="SettingsPageListenBrainzUsername.Header" xml:space="preserve">
+    <value>Username</value>
+  </data>
+  <data name="SettingsPageListenBrainzDisconnect.Content" xml:space="preserve">
+    <value>Disconnect</value>
+  </data>
+  <data name="ListenBrainzTokenInvalid" xml:space="preserve">
+    <value>ListenBrainz token is invalid</value>
+  </data>
+  <data name="MediaFieldCorrection.Text" xml:space="preserve">
+    <value>Song info correction</value>
+  </data>
+  <data name="MediaFieldCorrectionRules.Header" xml:space="preserve">
+    <value>Rules</value>
+  </data>
+  <data name="MediaFieldCorrectionRules.Description" xml:space="preserve">
+    <value>Rewrite the title, artist, or album this player reports. Rules run in order and only affect this player.</value>
+  </data>
+  <data name="MediaFieldCorrectionManageRules.Content" xml:space="preserve">
+    <value>Manage rules</value>
+  </data>
+  <data name="MediaFieldCorrectionDialogTitle" xml:space="preserve">
+    <value>Song info correction</value>
+  </data>
+  <data name="MediaFieldCorrectionRuleCount" xml:space="preserve">
+    <value>{0} rules</value>
+  </data>
+  <data name="MediaFieldCorrectionSearch.PlaceholderText" xml:space="preserve">
+    <value>Search rules</value>
+  </data>
+  <data name="MediaFieldCorrectionInsertSnippet.Content" xml:space="preserve">
+    <value>Insert example</value>
+  </data>
+  <data name="MediaFieldCorrectionAddCustom.Content" xml:space="preserve">
+    <value>New rule</value>
+  </data>
+  <data name="MediaFieldCorrectionMore.Content" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="MediaFieldCorrectionEmpty.Header" xml:space="preserve">
+    <value>No rules yet</value>
+  </data>
+  <data name="MediaFieldCorrectionEmpty.Description" xml:space="preserve">
+    <value>Insert an example to see the syntax, or write a template yourself</value>
+  </data>
+  <data name="MediaFieldPreviewHeaderCurrent" xml:space="preserve">
+    <value>Result for the current song</value>
+  </data>
+  <data name="MediaFieldPreviewHeaderSample" xml:space="preserve">
+    <value>Sample result (nothing is playing)</value>
+  </data>
+  <data name="MediaFieldPreviewNoChange" xml:space="preserve">
+    <value>No field changed — the rules do not match this text.</value>
+  </data>
+  <data name="MediaFieldCorrectionImport.Text" xml:space="preserve">
+    <value>Import rules</value>
+  </data>
+  <data name="MediaFieldCorrectionExport.Text" xml:space="preserve">
+    <value>Export rules</value>
+  </data>
+  <data name="MediaFieldCorrectionReset.Text" xml:space="preserve">
+    <value>Restore defaults</value>
+  </data>
+  <data name="MediaFieldCorrectionClear.Text" xml:space="preserve">
+    <value>Remove all rules</value>
+  </data>
+  <data name="MediaFieldCorrectionEditRule.Content" xml:space="preserve">
+    <value>Edit rule</value>
+  </data>
+  <data name="MediaFieldCorrectionDeleteRule.Content" xml:space="preserve">
+    <value>Delete rule</value>
+  </data>
+  <data name="MediaFieldCorrectionImportConfirmTitle" xml:space="preserve">
+    <value>Replace current rules?</value>
+  </data>
+  <data name="MediaFieldCorrectionImportConfirmDescription" xml:space="preserve">
+    <value>Importing removes the rules that already exist for this player</value>
+  </data>
+  <data name="MediaFieldCorrectionClearConfirmTitle" xml:space="preserve">
+    <value>Remove all rules?</value>
+  </data>
+  <data name="MediaFieldCorrectionClearConfirmDescription" xml:space="preserve">
+    <value>This cannot be undone</value>
+  </data>
+  <data name="MediaFieldRuleKind.Header" xml:space="preserve">
+    <value>Mode</value>
+  </data>
+  <data name="MediaFieldRuleKindTemplate.Content" xml:space="preserve">
+    <value>Template: {field} placeholders</value>
+  </data>
+  <data name="MediaFieldRuleKindRegexExtract.Content" xml:space="preserve">
+    <value>Regex: named groups</value>
+  </data>
+  <data name="MediaFieldRuleKindRegexReplace.Content" xml:space="preserve">
+    <value>Regex: replace</value>
+  </data>
+  <data name="MediaFieldRuleSource.Header" xml:space="preserve">
+    <value>Field</value>
+  </data>
+  <data name="MediaFieldRulePattern.Header" xml:space="preserve">
+    <value>Pattern</value>
+  </data>
+  <data name="MediaFieldRuleReplacement.Header" xml:space="preserve">
+    <value>Replace with</value>
+  </data>
+  <data name="MediaFieldRuleReplacement.PlaceholderText" xml:space="preserve">
+    <value>Empty deletes the match</value>
+  </data>
+  <data name="MediaFieldRulePreviewHeader.Text" xml:space="preserve">
+    <value>Try it</value>
+  </data>
+  <data name="MediaFieldRuleInvalidPattern.Text" xml:space="preserve">
+    <value>Pattern is invalid</value>
+  </data>
+  <data name="MediaFieldTitle.Content" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="MediaFieldArtist.Content" xml:space="preserve">
+    <value>Artist</value>
+  </data>
+  <data name="MediaFieldAlbum.Content" xml:space="preserve">
+    <value>Album</value>
+  </data>
+  <data name="MediaFieldRuleSummaryTemplate" xml:space="preserve">
+    <value>Match template "{1}" in "{0}"</value>
+  </data>
+  <data name="MediaFieldRuleSummaryRegexExtract" xml:space="preserve">
+    <value>Extract with regex "{1}" from "{0}"</value>
+  </data>
+  <data name="MediaFieldRuleSummaryRegexReplace" xml:space="preserve">
+    <value>Replace "{1}" with "{2}" in "{0}"</value>
+  </data>
+  <data name="MediaFieldRuleHintTemplate" xml:space="preserve">
+    <value>{title}, {artist} and {album} are written back into those fields; any other {name} is discarded; * matches the rest.</value>
+  </data>
+  <data name="MediaFieldRuleHintRegexExtract" xml:space="preserve">
+    <value>Named groups (?&lt;title&gt;…), (?&lt;artist&gt;…), (?&lt;album&gt;…) are written back into those fields. Without field groups the matched part replaces the field.</value>
+  </data>
+  <data name="MediaFieldRuleHintRegexReplace" xml:space="preserve">
+    <value>The whole field is rewritten; $1 and ${name} are supported. An empty replacement deletes the match.</value>
+  </data>
+  <data name="MediaFieldCorrectionPreviewArrow" xml:space="preserve">
+    <value>→</value>
+  </data>
+  <data name="MediaFieldPreviewSampleTitle" xml:space="preserve">
+    <value>Sample Song (Live)</value>
+  </data>
+  <data name="MediaFieldPreviewSampleArtist" xml:space="preserve">
+    <value>Sample Artist — Sample Album - Single</value>
+  </data>
+  <data name="MediaFieldPreviewSampleAlbum" xml:space="preserve">
+    <value>Sample Album - EP</value>
+  </data>
+  <data name="MediaFieldSnippetTitleArtistDescription" xml:space="preserve">
+    <value>Title is "Artist - Song": split and fill both fields.</value>
+  </data>
+  <data name="MediaFieldSnippetTitleArtistReversedDescription" xml:space="preserve">
+    <value>Title is "Song - Artist".</value>
+  </data>
+  <data name="MediaFieldSnippetArtistAlbumDescription" xml:space="preserve">
+    <value>Artist field contains the album (Apple Music).</value>
+  </data>
+  <data name="MediaFieldSnippetTrimDashSuffixDescription" xml:space="preserve">
+    <value>Drop a trailing "- anything" from the title.</value>
+  </data>
+  <data name="MediaFieldSnippetRemoveBracketsDescription" xml:space="preserve">
+    <value>Drop bracketed text and everything after it</value>
+  </data>
+  <data name="MediaFieldSnippetRemoveFeatDescription" xml:space="preserve">
+    <value>Drop "feat." and the rest.</value>
+  </data>
+  <data name="MediaFieldSnippetRegexExtractBracketDescription" xml:space="preserve">
+    <value>Regex: keep the part before the first bracket.</value>
+  </data>
+  <data name="MediaFieldSnippetRegexRemoveAlbumSuffixDescription" xml:space="preserve">
+    <value>Regex: drop "- Single" / "- EP" from the album.</value>
+  </data>
+  <data name="MediaFieldSnippetRegexCollapseSpacesDescription" xml:space="preserve">
+    <value>Regex: collapse repeated spaces.</value>
+  </data>
+  <data name="MediaFieldSnippetRegexArtistSeparatorDescription" xml:space="preserve">
+    <value>Regex: "A/B" to "A, B".</value>
+  </data>
+  <data name="MediaFieldSnippetRegexTrackNumberDescription" xml:space="preserve">
+    <value>Regex: drop a leading track number.</value>
+  </data>
+  <data name="PlaylistOrderSaveFailed" xml:space="preserve">
+    <value>Failed to save the playlist order</value>
+  </data>
+  <data name="MusicGalleryPageSortByPlaylistOrder.Content" xml:space="preserve">
+    <value>File order</value>
+  </data>
+<data name="MusicGalleryPageNoPlaylistsAvailable" xml:space="preserve">
+    <value>No playlists available</value>
+  </data>
+  <data name="MonitorInactiveBadge" xml:space="preserve"><value>Inactive</value></data>
+  <data name="DemoWindowGridMonitorInactive.Text" xml:space="preserve"><value>The target display is connected but currently inactive.</value></data>
+  <data name="SettingsPageWidget.Text" xml:space="preserve"><value>Widgets</value></data>
+  <data name="WidgetSettingsControlShowLyrics.Header" xml:space="preserve"><value>Show lyrics in widget</value></data>
+  <data name="WidgetSettingsControlShowLyrics.Description" xml:space="preserve"><value>Display the current synced lyric line in the Windows widget.</value></data>
+  <data name="WidgetSettingsControlShowPlaybackControls.Header" xml:space="preserve"><value>Show playback controls</value></data>
+  <data name="WidgetSettingsControlShowPlaybackControls.Description" xml:space="preserve"><value>Show previous, play or pause, and next buttons on the widget.</value></data>
+  <data name="WidgetSettingsControlAddToBoard.Header" xml:space="preserve"><value>Add the widget</value></data>
+  <data name="WidgetSettingsControlAddToBoard.Description" xml:space="preserve"><value>Press Win+W to open the widgets board, then pick BetterLyrics from the widget gallery.</value></data>
+  <data name="WidgetNothingPlaying" xml:space="preserve"><value>Nothing is playing</value></data>
+  <data name="SettingsPageVisualStyle.Text" xml:space="preserve"><value>Visual style</value></data>
+  <data name="SettingsPagePixelation.Header" xml:space="preserve"><value>Pixelation</value></data>
+  <data name="SettingsPagePixelation.Description" xml:space="preserve"><value>Renders the playback canvas at a low resolution for a retro pixel look</value></data>
+  <data name="SettingsPagePixelationBlockSize.Header" xml:space="preserve"><value>Pixel size</value></data>
+  <data name="SettingsPagePixelationBlockSize.Description" xml:space="preserve"><value>Larger values produce chunkier pixels</value></data>
+  <data name="SettingsPagePaletteQuantization.Header" xml:space="preserve"><value>Palette quantization</value></data>
+  <data name="SettingsPagePaletteQuantization.Description" xml:space="preserve"><value>Reduces the canvas to a limited number of color levels for a retro look</value></data>
+  <data name="SettingsPageQuantizationLevels.Header" xml:space="preserve"><value>Color levels</value></data>
+  <data name="SettingsPageQuantizationLevels.Description" xml:space="preserve"><value>Fewer levels give a stronger posterized look</value></data>
+  <data name="SettingsPageScanlines.Header" xml:space="preserve"><value>CRT scanlines</value></data>
+  <data name="SettingsPageScanlines.Description" xml:space="preserve"><value>Overlays CRT-style scanlines on the playback canvas</value></data>
+  <data name="SettingsPageStyleStrength.Header" xml:space="preserve"><value>Strength</value></data>
+  <data name="SettingsPageStyleStrength.Description" xml:space="preserve"><value>How strongly this style is applied</value></data>
+  <data name="SettingsPageFilmLook.Header" xml:space="preserve"><value>Film grain</value></data>
+  <data name="SettingsPageFilmLook.Description" xml:space="preserve"><value>Adds animated grain noise to the canvas</value></data>
+  <data name="SettingsPageVisualStylePreset.Header" xml:space="preserve"><value>Preset</value></data>
+  <data name="SettingsPageVisualStylePreset.Description" xml:space="preserve"><value>Apply a matching set of visual effects in one click</value></data>
+  <data name="SettingsPageVisualStylePresetOff.Content" xml:space="preserve"><value>Off</value></data>
+  <data name="SettingsPageVisualStylePresetRetroCrt.Content" xml:space="preserve"><value>Retro CRT</value></data>
+  <data name="SettingsPageVisualStylePresetVhs.Content" xml:space="preserve"><value>VHS</value></data>
+  <data name="SettingsPageVisualStylePresetFilm.Content" xml:space="preserve"><value>Film</value></data>
+  <data name="SettingsPageVisualStylePresetPoster.Content" xml:space="preserve"><value>Posterized</value></data>
+  <data name="SettingsPageVisualStylePresetCustom.Content" xml:space="preserve"><value>Custom</value></data>
+  <data name="SettingsPageQuantizationDither.Header" xml:space="preserve"><value>Color dithering</value></data>
+  <data name="SettingsPageQuantizationDither.Description" xml:space="preserve"><value>Uses fine dot patterns to smooth the color bands</value></data>
+  <data name="SettingsPageScanlineDrift.Header" xml:space="preserve"><value>Drift speed</value></data>
+  <data name="SettingsPageScanlineDrift.Description" xml:space="preserve"><value>How fast the scanlines crawl downward</value></data>
+  <data name="SettingsPageCrtCurvature.Header" xml:space="preserve"><value>Screen curvature</value></data>
+  <data name="SettingsPageCrtCurvature.Description" xml:space="preserve"><value>Bends the edges of the canvas outward like a CRT tube</value></data>
+  <data name="SettingsPageFilmGrainSize.Header" xml:space="preserve"><value>Grain size</value></data>
+  <data name="SettingsPageFilmGrainSize.Description" xml:space="preserve"><value>Size of the grain specks</value></data>
+  <data name="SettingsPageVignette.Header" xml:space="preserve"><value>Vignette</value></data>
+  <data name="SettingsPageVignette.Description" xml:space="preserve"><value>Darkens the edges of the canvas</value></data>
+  <data name="SettingsPageChromaticAberration.Header" xml:space="preserve"><value>Chromatic aberration</value></data>
+  <data name="SettingsPageChromaticAberration.Description" xml:space="preserve"><value>Separates the red and blue channels for a CRT-like color fringe</value></data>
+  <data name="SettingsPageVhsJitter.Header" xml:space="preserve"><value>VHS jitter</value></data>
+  <data name="SettingsPageVhsJitter.Description" xml:space="preserve"><value>Adds tape-style horizontal wobble and a rolling tracking band</value></data>
+  <data name="SettingsPageColorGrade.Header" xml:space="preserve"><value>Color grade</value></data>
+  <data name="SettingsPageColorGrade.Description" xml:space="preserve"><value>Applies a warm, cool, sepia or monochrome color filter</value></data>
+  <data name="SettingsPageColorGradeStrength.Header" xml:space="preserve"><value>Filter strength</value></data>
+  <data name="SettingsPageColorGradeStrength.Description" xml:space="preserve"><value>How strongly the filter is applied</value></data>
+  <data name="SettingsPageColorGradeNone.Content" xml:space="preserve"><value>None</value></data>
+  <data name="SettingsPageColorGradeWarm.Content" xml:space="preserve"><value>Warm</value></data>
+  <data name="SettingsPageColorGradeCool.Content" xml:space="preserve"><value>Cool</value></data>
+  <data name="SettingsPageColorGradeSepia.Content" xml:space="preserve"><value>Sepia</value></data>
+  <data name="SettingsPageColorGradeMono.Content" xml:space="preserve"><value>Monochrome</value></data>
+  <data name="SettingsPageChromaticAberrationRadial.Header" xml:space="preserve"><value>Radial</value></data>
+  <data name="SettingsPageScreenCornerRadius.Header" xml:space="preserve"><value>Corner radius</value></data>
+  <data name="SettingsPagePhosphorMask.Header" xml:space="preserve"><value>Phosphor mask</value></data>
+  <data name="SettingsPagePhosphorMask.Description" xml:space="preserve"><value>Tints each pixel column red, green or blue for a CRT aperture-grille look</value></data>
+  <data name="SettingsPageScreenFlicker.Header" xml:space="preserve"><value>Screen flicker</value></data>
+  <data name="SettingsPageScreenFlicker.Description" xml:space="preserve"><value>Adds a subtle brightness flicker like an aging CRT</value></data>
+  <data name="SettingsPageBloom.Header" xml:space="preserve"><value>Bloom</value></data>
+  <data name="SettingsPageBloom.Description" xml:space="preserve"><value>Makes bright areas glow and bleed into the surroundings</value></data>
+  <data name="SettingsPageColorGradeBrightness.Header" xml:space="preserve"><value>Brightness</value></data>
+  <data name="SettingsPageColorGradeContrast.Header" xml:space="preserve"><value>Contrast</value></data>
+  <data name="SettingsPageColorGradeSaturation.Header" xml:space="preserve"><value>Saturation</value></data>
+  <data name="SettingsPageColorGradeTemperature.Header" xml:space="preserve"><value>Temperature</value></data>
+  <data name="SettingsPageFilmDust.Header" xml:space="preserve"><value>Dust and scratches</value></data>
+  <data name="SettingsPageFilmGateWeave.Header" xml:space="preserve"><value>Gate weave</value></data>
+  <data name="ImportSettingsConfirmTitle" xml:space="preserve">
+    <value>Import app data?</value>
+  </data>
+  <data name="ImportSettingsConfirmDescription" xml:space="preserve">
+    <value>The imported file will overwrite your current app data (settings, databases, plugins and saved captures), and the app will restart. Continue?</value>
+  </data>
+  <data name="PluginNonStandardNameConfirmTitle" xml:space="preserve">
+    <value>Non-standard plugin name</value>
+  </data>
+  <data name="PluginNonStandardNameConfirmDescription" xml:space="preserve">
+    <value>The plugin id "{0}" does not follow the required naming convention "BetterLyrics.Plugins.&lt;Capability&gt;.&lt;Name&gt;", where Capability is one of Source, Translation, Transliteration, PostProcessor, or AI. Install it anyway?</value>
+  </data>
+  <data name="PluginUninstallConfirmTitle" xml:space="preserve">
+    <value>Uninstall plugin "{0}"?</value>
+  </data>
+  <data name="PluginUninstallConfirmDescription" xml:space="preserve">
+    <value>The plugin will be removed and the app will restart.</value>
+  </data>
+  <data name="MemoryReaderConfigImportConfirmTitle" xml:space="preserve">
+    <value>Import memory reader config?</value>
+  </data>
+  <data name="MemoryReaderConfigImportConfirmDescription" xml:space="preserve">
+    <value>The existing config for "{0}" will be overwritten.</value>
+  </data>
+  <data name="PlaylistRemoveConfirmTitle" xml:space="preserve">
+    <value>Remove playlist "{0}"?</value>
+  </data>
+  <data name="PlaylistRemoveConfirmDescription" xml:space="preserve">
+    <value>The playlist will be removed from the sidebar. The original playlist file will not be deleted.</value>
+  </data>
+  <data name="EmptyQueueConfirmTitle" xml:space="preserve">
+    <value>Clear the play queue?</value>
+  </data>
+  <data name="EmptyQueueConfirmDescription" xml:space="preserve">
+    <value>All queued tracks will be removed and playback will stop.</value>
+  </data>
+  <data name="MediaFieldCorrectionResetConfirmTitle" xml:space="preserve">
+    <value>Restore default rules?</value>
+  </data>
+  <data name="MediaFieldCorrectionResetConfirmDescription" xml:space="preserve">
+    <value>Your custom rules will be replaced with the built-in defaults.</value>
   </data>
   <data name="LastFMUnavailable" xml:space="preserve">
     <value>Last.fm is not enabled in this build</value>

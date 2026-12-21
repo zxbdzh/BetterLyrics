@@ -19,6 +19,7 @@ using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using BetterLyrics.WinUI3.UITest;
 using BetterLyrics.WinUI3.ViewModels;
 using BetterLyrics.WinUI3.Views;
+using BetterLyrics.WinUI3.Widget;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -34,6 +35,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Vanara.PInvoke;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
 using Windows.Storage;
@@ -47,12 +49,20 @@ public class Program
 
     private static ServiceProvider? _serviceProvider;
 
-    private static IntPtr redirectEventHandle = IntPtr.Zero;
+    private static HEVENT? redirectEventHandle;
 
     [STAThread]
     private static int Main(string[] args)
     {
         ComWrappersSupport.InitializeComWrappers();
+
+        // The Windows widgets host activates the app as an out-of-process COM server with -Embedding.
+        // That instance must only expose the widget provider and never start the UI or singleton redirection.
+        if (IsWidgetProviderActivation(args))
+        {
+            return WidgetProviderHost.Run();
+        }
+
         UiTestSession.Initialize(args);
         var isRedirect = DecideRedirection(out var activationArgs);
 
@@ -89,6 +99,20 @@ public class Program
         }
 
         return 0;
+    }
+
+    private static bool IsWidgetProviderActivation(string[] args)
+    {
+        foreach (var arg in args)
+        {
+            if (arg.Equals("-Embedding", StringComparison.OrdinalIgnoreCase) ||
+                arg.Equals("/Embedding", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool DecideRedirection(out AppActivationArguments? activationArgs)
@@ -227,7 +251,12 @@ public class Program
             }
             else if (protocolArgs.Uri.Host == "lyrics")
             {
-                var targetSegment = protocolArgs.Uri.Segments.LastOrDefault()?.Trim('/');
+                var segments = protocolArgs.Uri.Segments
+                    .Select(s => s.Trim('/'))
+                    .Where(s => !string.IsNullOrEmpty(s))
+                    .ToArray();
+
+                var targetSegment = segments.FirstOrDefault();
                 if (targetSegment == "card")
                 {
                     windowManagerProvider.OpenOrShowWindow<LyricsShareWindow>();
@@ -236,18 +265,27 @@ public class Program
                 {
                     windowManagerProvider.OpenOrShowWindow<LyricsSearchWindow>();
 
-                    var decoder = new WwwFormUrlDecoder(protocolArgs.Uri.Query);
-                    var title = decoder.FirstOrDefault(p => p.Name == "title")?.Value ?? "";
-                    var artist = decoder.FirstOrDefault(p => p.Name == "artist")?.Value ?? "";
-                    var album = decoder.FirstOrDefault(p => p.Name == "album")?.Value ?? "";
+                    // CopySearchLink writes "…/lyrics/search/title=…&artist=…", while
+                    // "…/lyrics/search?title=…" is also accepted.
+                    var parameterString = string.Join("&", segments.Skip(1));
+                    var query = protocolArgs.Uri.Query.TrimStart('?');
+                    if (!string.IsNullOrEmpty(query))
+                        parameterString = string.IsNullOrEmpty(parameterString) ? query : $"{parameterString}&{query}";
+
+                    var title = "";
+                    var artist = "";
+                    var album = "";
+                    if (!string.IsNullOrEmpty(parameterString))
+                    {
+                        var decoder = new WwwFormUrlDecoder(parameterString);
+                        title = decoder.FirstOrDefault(p => p.Name == "title")?.Value ?? "";
+                        artist = decoder.FirstOrDefault(p => p.Name == "artist")?.Value ?? "";
+                        album = decoder.FirstOrDefault(p => p.Name == "album")?.Value ?? "";
+                    }
 
                     var lyricsSearchControlViewModel =
                         Ioc.Default.GetRequiredService<LyricsSearchControlViewModel>();
-                    lyricsSearchControlViewModel.MappedSongSearchQuery?.MappedTitle = title;
-                    lyricsSearchControlViewModel.MappedSongSearchQuery?.MappedArtist = artist;
-                    lyricsSearchControlViewModel.MappedSongSearchQuery?.MappedAlbum = album;
-                    if (!lyricsSearchControlViewModel.IsSearching)
-                        lyricsSearchControlViewModel.SearchCommand.Execute(null);
+                    await lyricsSearchControlViewModel.ApplySearchLinkAsync(title, artist, album);
                 }
             }
             else if (protocolArgs.Uri.Host == "player")
@@ -300,7 +338,9 @@ public class Program
             .AddSingleton<ILyricsSearchService, LyricsSearchService>()
             .AddSingleton<ITranslationService, TranslationService>()
             .AddSingleton<ITransliterationService, TransliterationService>()
+            .AddSingleton<ILyricsPostProcessService, LyricsPostProcessService>()
             .AddSingleton<ILastFmService, LastFmService>()
+            .AddSingleton<IListenBrainzService, ListenBrainzService>()
             .AddSingleton<IDiscordService, DiscordService>()
             .AddSingleton<ILocalizationService, LocalizationService>()
             .AddSingleton<ILyricsCacheService, LyricsCacheService>()
@@ -315,8 +355,11 @@ public class Program
             .AddSingleton<IMonitorBindingService, MonitorBindingService>()
             .AddSingleton<IWallpaperEngineService, WallpaperEngineService>()
             .AddSingleton<ILyricsWindowVisibilityService, LyricsWindowVisibilityService>()
+            .AddSingleton<ILyricsWindowRecordingService, LyricsWindowRecordingService>()
+            .AddSingleton<ILyricsWindowScreenshotService, LyricsWindowScreenshotService>()
             .AddSingleton<IWallpaperEngineLyricsWindowService, WallpaperEngineLyricsWindowService>()
             .AddSingleton<HaloPixelBarService>()
+            .AddSingleton<IWidgetLiveStateService, WidgetLiveStateService>()
 
             // Providers
             .AddSingleton<IPasswordVaultProvider, PasswordVaultProvider>()
@@ -326,6 +369,7 @@ public class Program
             .AddSingleton<IUniversalMemoryReaderProvider, UniversalMemoryReaderProvider>()
             .AddSingleton<IAppUIThreadProvider, AppUIThreadProvider>()
             .AddSingleton<IGlobalToastProvider, GlobalToastProvider>()
+            .AddSingleton<IConfirmDialogProvider, ConfirmDialogProvider>()
             .AddSingleton<INowPlayingToastProvider, NowPlayingToastProvider>()
             .AddSingleton<INowPlayingNotificationService, NowPlayingNotificationService>()
             .AddSingleton<IWindowManagerProvider, WindowManagerProvider>()
@@ -337,7 +381,8 @@ public class Program
             .AddSingleton<IFilePickerProvider, FilePickerProvider>()
             .AddSingleton<IProgramProvider, ProgramProvider>()
             .AddSingleton<IMonitorProvider, MonitorProvider>()
-            .AddSingleton<ISpoutTextureProvider, SpoutTextureProvider>()
+            .AddTransient<ISpoutTextureProvider, SpoutTextureProvider>()
+            .AddTransient<INdiOutputProvider, NdiOutputProvider>()
             .AddSingleton<ITaskbarThumbnailProvider, TaskbarThumbnailProvider>()
             .AddSingleton<IGlobalShortcutProvider, GlobalShortcutProvider>()
 
@@ -385,42 +430,24 @@ public class Program
         AppLogging.Shutdown();
     }
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr CreateEvent(
-        IntPtr lpEventAttributes, bool bManualReset,
-        bool bInitialState, string lpName);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool SetEvent(IntPtr hEvent);
-
-    [DllImport("ole32.dll")]
-    private static extern uint CoWaitForMultipleObjects(
-        uint dwFlags, uint dwMilliseconds, ulong nHandles,
-        IntPtr[] pHandles, out uint dwIndex);
-
-    [DllImport("user32.dll")]
-    private static extern bool SetForegroundWindow(IntPtr hWnd);
-
     // Do the redirection on another thread, and use a non-blocking
     // wait method to wait for the redirection to complete.
     public static void RedirectActivationTo(AppActivationArguments args, AppInstance keyInstance)
     {
-        redirectEventHandle = CreateEvent(IntPtr.Zero, true, false, null);
+        redirectEventHandle = Kernel32.CreateEvent(null, true, false, null);
         _ = Task.Run(() =>
         {
             keyInstance.RedirectActivationToAsync(args).AsTask().Wait();
-            SetEvent(redirectEventHandle);
+            Kernel32.SetEvent(redirectEventHandle.Value);
         });
 
-        uint CWMO_DEFAULT = 0;
-        var INFINITE = 0xFFFFFFFF;
-        _ = CoWaitForMultipleObjects(
-            CWMO_DEFAULT, INFINITE, 1,
-            [redirectEventHandle], out var handleIndex);
+        _ = Ole32.CoWaitForMultipleObjects(
+            Ole32.CWMO_FLAGS.CWMO_DEFAULT, uint.MaxValue, 1,
+            [redirectEventHandle.Value.DangerousGetHandle()], out var handleIndex);
 
         // Bring the window to the foreground
         var process = Process.GetProcessById((int)keyInstance.ProcessId);
-        SetForegroundWindow(process.MainWindowHandle);
+        _ = User32.SetForegroundWindow(process.MainWindowHandle);
     }
 
     private static bool TryParseSettingsSubsection(string? value, out Enum? parsedSubsection)

@@ -1,5 +1,6 @@
 using BetterLyrics.Core.Enums;
 using BetterLyrics.Core.Extensions;
+using BetterLyrics.Core.Helpers;
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Extensions;
 using BetterLyrics.WinUI3.Models.Lyrics;
@@ -8,22 +9,29 @@ using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Effects;
 using System;
 using Windows.Foundation;
+using Windows.UI;
 
 namespace BetterLyrics.WinUI3.Renderer.LyricsRenderer;
 
 public abstract class LyricsLineRendererBase
 {
+    private const float NormalFrontGain = 1.5f;
+
     public bool IsPlaying { get; set; }
     public int StrokeWidth { get; set; }
     public double CurrentProgressMs { get; set; }
     public double LyricsWidth { get; set; }
     public double LyricsHeight { get; set; }
+    public float HdrHighlightGain { get; set; } = 1;
 
     public RenderLyricsLine? Line { get; set; }
     public LyricsWindowStatus? LyricsWindowStatus { get; set; }
 
     public void Draw(ICanvasResourceCreator resourceCreator, CanvasDrawingSession ds)
     {
+        if (!IsPlaying)
+            Line?.ReleasePlayedGradientBrushes();
+
         DrawTertiaryText(ds);
         DrawPrimaryText(resourceCreator, ds);
         DrawSecondaryText(ds);
@@ -36,9 +44,24 @@ public abstract class LyricsLineRendererBase
     protected abstract CanvasLinearGradientBrush CreateGradientBrush(ICanvasResourceCreator resourceCreator,
         CanvasGradientStop[] stops, Rect bounds);
 
+    protected abstract void DrawGradientSegments(CanvasDrawingSession ds, Rect rect, float progress,
+        float fadeWidth, CanvasSolidColorBrush playedBrush, CanvasSolidColorBrush unplayedBrush,
+        CanvasLinearGradientBrush fadeBrush);
+
     protected abstract Rect GetPlayedCharCropRect(Rect sourceCharRect, double progressPlayed);
 
     protected abstract Rect ApplyFloatOffset(Rect rect, double floatOffset);
+
+    private int ShadowAmount
+    {
+        get
+        {
+            var effectSettings = LyricsWindowStatus?.LyricsEffectSettings;
+            return effectSettings is { IsLyricsShadowEffectEnabled: true }
+                ? Math.Max(0, effectSettings.LyricsShadowEffectAmount)
+                : 0;
+        }
+    }
 
     private void DrawTertiaryText(CanvasDrawingSession ds)
     {
@@ -55,7 +78,8 @@ public abstract class LyricsLineRendererBase
         if (!LyricsWindowStatus.LyricsStyleSettings.AutoWrap)
             destRect = ApplyNonAutoWrapOffset(destRect, Line.TertiaryXOffsetTransition.Value);
 
-        DrawImageWithEffects(ds, Line.UnplayedComposite, srcRect, destRect, blur, opacity);
+        DrawImageWithEffects(ds, Line.GetTextEffects(TextEffectSlot.Tertiary, ds.Device), Line.UnplayedComposite,
+            srcRect, destRect, blur, opacity, ShadowAmount);
     }
 
     private void DrawSecondaryText(CanvasDrawingSession ds)
@@ -73,7 +97,8 @@ public abstract class LyricsLineRendererBase
         if (!LyricsWindowStatus.LyricsStyleSettings.AutoWrap)
             destRect = ApplyNonAutoWrapOffset(destRect, Line.SecondaryXOffsetTransition.Value);
 
-        DrawImageWithEffects(ds, Line.UnplayedComposite, srcRect, destRect, blur, opacity);
+        DrawImageWithEffects(ds, Line.GetTextEffects(TextEffectSlot.Secondary, ds.Device), Line.UnplayedComposite,
+            srcRect, destRect, blur, opacity, ShadowAmount);
     }
 
     private void DrawPrimaryText(ICanvasResourceCreator resourceCreator, CanvasDrawingSession ds)
@@ -99,8 +124,13 @@ public abstract class LyricsLineRendererBase
             var opacity = MathF.Max((float)Line.PlayedPrimaryOpacityTransition.Value,
                 (float)Line.UnplayedPrimaryOpacityTransition.Value);
             if (double.IsNaN(opacity)) return;
-            DrawImageWithEffects(ds, Line.UnplayedComposite, srcRect, destRect, Line.BlurAmountTransition.Value,
-                opacity);
+
+            // 刚结束播放的行改用播放色蒙版，让整行从播放色平滑淡向背景色，而不是瞬间跳到未播放色
+            var composite = Line.IsFadingOutPlayedColor ? Line.PlayedComposite : Line.UnplayedComposite;
+            if (composite == null) return;
+
+            DrawImageWithEffects(ds, Line.GetTextEffects(TextEffectSlot.Primary, ds.Device), composite,
+                srcRect, destRect, Line.BlurAmountTransition.Value, opacity, ShadowAmount);
         }
     }
 
@@ -130,30 +160,6 @@ public abstract class LyricsLineRendererBase
             subLineLayoutBounds.Height
         );
 
-        double playedWidth = 0;
-        if (LyricsWindowStatus.LyricsEffectSettings.WordByWordEffectMode == WordByWordEffectMode.Never ||
-            (LyricsWindowStatus.LyricsEffectSettings.WordByWordEffectMode == WordByWordEffectMode.Auto &&
-             !Line.IsPrimaryHasRealSyllableInfo))
-            playedWidth = subLineRegion.LayoutBounds.Width;
-        else
-            for (var i = subLineRegion.CharacterIndex;
-                 i < subLineRegion.CharacterIndex + subLineRegion.CharacterCount;
-                 i++)
-            {
-                if (i >= Line.PrimaryRenderChars.Count) return;
-                var ch = Line.PrimaryRenderChars[i];
-                if (ch.IsPlayingLastFrame)
-                {
-                    playedWidth += ch.LayoutRect.Width * ch.GetPlayProgress(CurrentProgressMs);
-                    break;
-                }
-
-                if (ch.GetPlayProgress(CurrentProgressMs) >= 1)
-                    playedWidth += ch.LayoutRect.Width;
-                else
-                    break;
-            }
-
         var progressInRegion = CalculateRegionPlayProgress(regionIndex);
         var fadeProgressInRegion = 1f / subLineRegion.CharacterCount * 0.5f;
 
@@ -166,63 +172,65 @@ public abstract class LyricsLineRendererBase
         // RenderLyricsRegion 缓存
         var region = Line.RenderLyricsRegions[regionIndex];
 
-        var fillStops = region.FillStops;
-        fillStops[0].Position = 0;
-        fillStops[0].Color = ColorExtensions.FromAppColor(playedFillColor.WithAlpha((byte)(255 * playedOpacity)));
-        fillStops[1].Position = progressInRegion;
-        fillStops[1].Color = ColorExtensions.FromAppColor(playedFillColor.WithAlpha((byte)(255 * playedOpacity)));
-        fillStops[2].Position = progressInRegion + fadeProgressInRegion * firstCharProgressInRegion;
-        fillStops[2].Color =
-            ColorExtensions.FromAppColor(unplayedFillColor.WithAlpha((byte)(255 * unplayedOpacity)));
-        fillStops[3].Position = 1 + fadeProgressInRegion;
-        fillStops[3].Color =
-            ColorExtensions.FromAppColor(unplayedFillColor.WithAlpha((byte)(255 * unplayedOpacity)));
+        var playedFill = ColorExtensions.FromAppColor(playedFillColor.WithAlpha((byte)(255 * playedOpacity)));
+        var unplayedFill = ColorExtensions.FromAppColor(unplayedFillColor.WithAlpha((byte)(255 * unplayedOpacity)));
+        var playedStroke = ColorExtensions.FromAppColor(playedStrokeColor.WithAlpha((byte)(255 * playedOpacity)));
+        var unplayedStroke = ColorExtensions.FromAppColor(unplayedStrokeColor.WithAlpha((byte)(255 * unplayedOpacity)));
 
-        var strokeStops = region.StrokeStops;
-        strokeStops[0].Position = 0;
-        strokeStops[0].Color =
-            ColorExtensions.FromAppColor(playedStrokeColor.WithAlpha((byte)(255 * playedOpacity)));
-        strokeStops[1].Position = progressInRegion;
-        strokeStops[1].Color =
-            ColorExtensions.FromAppColor(playedStrokeColor.WithAlpha((byte)(255 * playedOpacity)));
-        strokeStops[2].Position = progressInRegion + fadeProgressInRegion * firstCharProgressInRegion;
-        strokeStops[2].Color =
-            ColorExtensions.FromAppColor(unplayedStrokeColor.WithAlpha((byte)(255 * unplayedOpacity)));
-        strokeStops[3].Position = 1 + fadeProgressInRegion;
-        strokeStops[3].Color =
-            ColorExtensions.FromAppColor(unplayedStrokeColor.WithAlpha((byte)(255 * unplayedOpacity)));
+        var fadeWidthInRegion = fadeProgressInRegion * firstCharProgressInRegion;
 
-        using var fillGradientBrush = CreateGradientBrush(resourceCreator, fillStops, subLineRect);
+        Line.EnsureGradientBrushes(resourceCreator, ds.Device);
+        Line.PlayedFillBrush.Color = playedFill;
+        Line.UnplayedFillBrush.Color = unplayedFill;
+        Line.PlayedStrokeBrush.Color = playedStroke;
+        Line.UnplayedStrokeBrush.Color = unplayedStroke;
+
+        var hasStroke = Line.CachedStroke != null && region.FinalStrokeEffect != null &&
+                        region.CombinedEffect != null;
+
+        var fillFadeBrush = region.GetFillFadeBrush(resourceCreator, ds.Device, playedFill, unplayedFill);
+        var strokeFadeBrush = hasStroke
+            ? region.GetStrokeFadeBrush(resourceCreator, ds.Device, playedStroke, unplayedStroke)
+            : null;
+
         using var fillGradientLayer = new CanvasCommandList(resourceCreator);
         using (var gds = fillGradientLayer.CreateDrawingSession())
         {
-            gds.FillRectangle(subLineRect, fillGradientBrush);
+            DrawGradientSegments(gds, subLineRect, progressInRegion, fadeWidthInRegion,
+                Line.PlayedFillBrush, Line.UnplayedFillBrush, fillFadeBrush);
         }
 
         region.FinalFillEffect.Source = fillGradientLayer;
         ICanvasImage finalOutputImage = region.FinalFillEffect;
 
-        var hasStroke = Line.CachedStroke != null && region.FinalStrokeEffect != null &&
-                        region.CombinedEffect != null;
-
-        using var strokeGradientBrush =
-            hasStroke ? CreateGradientBrush(resourceCreator, strokeStops, subLineRect) : null;
         using var strokeGradientLayer = hasStroke ? new CanvasCommandList(resourceCreator) : null;
 
         if (hasStroke)
         {
             using (var gds = strokeGradientLayer!.CreateDrawingSession())
             {
-                gds.FillRectangle(subLineRect, strokeGradientBrush);
+                DrawGradientSegments(gds, subLineRect, progressInRegion, fadeWidthInRegion,
+                    Line.PlayedStrokeBrush, Line.UnplayedStrokeBrush, strokeFadeBrush!);
             }
 
             region.FinalStrokeEffect!.Source = strokeGradientLayer;
             finalOutputImage = region.CombinedEffect!;
         }
 
-        if (!LyricsWindowStatus.LyricsEffectSettings.IsLyricsFloatAnimationEnabled &&
+        var hdrEnabled = HdrHighlightGain > 1 && playedOpacity > 0;
+        using var hdrFrontMask = hdrEnabled && progressInRegion is > 0 and < 1
+            ? CreateHdrFrontMask(resourceCreator, subLineRect, progressInRegion,
+                fadeProgressInRegion * firstCharProgressInRegion, subLineRegion.CharacterCount)
+            : null;
+        using var hdrFill = hdrFrontMask != null || (hdrEnabled && LyricsWindowStatus.LyricsEffectSettings.IsLyricsGlowEffectEnabled)
+            ? new HdrGlyphFill(region, hdrFrontMask, subLineRect)
+            : null;
+        var normalBoost = hdrFrontMask == null ? 0 : Math.Min(HdrHighlightGain, NormalFrontGain) - 1;
+
+        if (hdrFill == null && !LyricsWindowStatus.LyricsEffectSettings.IsLyricsFloatAnimationEnabled &&
             !LyricsWindowStatus.LyricsEffectSettings.IsLyricsGlowEffectEnabled &&
-            !LyricsWindowStatus.LyricsEffectSettings.IsLyricsScaleEffectEnabled)
+            !LyricsWindowStatus.LyricsEffectSettings.IsLyricsScaleEffectEnabled &&
+            ShadowAmount <= 0)
         {
             ds.DrawImage(finalOutputImage);
         }
@@ -230,53 +238,114 @@ public abstract class LyricsLineRendererBase
         {
             var endCharIndex = subLineRegion.CharacterIndex + subLineRegion.CharacterCount;
             for (var i = subLineRegion.CharacterIndex; i < endCharIndex; i++)
-                DrawSingleCharacter(ds, i, finalOutputImage);
+                DrawSingleCharacter(ds, i, finalOutputImage, hdrFill, normalBoost, playedFill);
         }
     }
 
-    private void DrawSingleCharacter(CanvasDrawingSession ds, int charIndex, ICanvasImage source)
+    private void DrawSingleCharacter(CanvasDrawingSession ds, int charIndex, ICanvasImage source,
+        HdrGlyphFill? hdrFill, float normalBoost, Color hdrColor)
     {
         if (LyricsWindowStatus == null || Line?.PrimaryTextLayout == null ||
             charIndex >= Line.PrimaryRenderChars.Count) return;
 
         var renderChar = Line.PrimaryRenderChars[charIndex];
-        var rect = renderChar.LayoutRect;
-        var sourceCharRect = new Rect(rect.X + Line.PrimaryPosition.X, rect.Y + Line.PrimaryPosition.Y, rect.Width,
-            rect.Height);
+        var (sourceCharRect, destCharRect) = GetCharacterRects(renderChar, Line,
+            LyricsWindowStatus.LyricsStyleSettings.AutoWrap);
 
-        // 应用浮动偏移
-        var destCharRect = ApplyFloatOffset(sourceCharRect.Scale(renderChar.ScaleTransition.Value),
-            renderChar.FloatTransition.Value);
-
-        if (!LyricsWindowStatus.LyricsStyleSettings.AutoWrap)
-            destCharRect = ApplyNonAutoWrapOffset(destCharRect, Line.PrimaryXOffsetTransition.Value);
-
-        // 发光特效
-        if (renderChar.GlowTransition.Value > 0)
+        var shadowAmount = ShadowAmount;
+        if (shadowAmount > 0)
         {
-            // 使用抽象方法裁剪
-            renderChar.Crop.SourceRectangle = GetPlayedCharCropRect(sourceCharRect, renderChar.ProgressPlayed);
+            var shadowBlur = shadowAmount * CachedImageEffects.ShadowBlurFactor;
+            var shadowPadding = shadowBlur * 3;
             renderChar.Crop.Source = source;
-            renderChar.Glow.BlurAmount = (float)renderChar.GlowTransition.Value;
-            ds.DrawImage(renderChar.Glow, destCharRect.Extend(destCharRect.Height),
-                sourceCharRect.Extend(sourceCharRect.Height));
+            renderChar.Crop.SourceRectangle = sourceCharRect;
+            renderChar.Shadow.BlurAmount = shadowBlur;
+            renderChar.Shadow.ShadowColor = Color.FromArgb(CachedImageEffects.ShadowAlpha, 0, 0, 0);
+
+            var shadowSource = sourceCharRect.Extend(shadowPadding);
+            var shadowDestination = destCharRect.Extend(shadowPadding)
+                .AddY(shadowAmount * CachedImageEffects.ShadowOffsetFactor);
+            ds.DrawImage(renderChar.Shadow, shadowDestination, shadowSource);
+        }
+
+        var hdrGlowStrength = 0f;
+        var playedRect = sourceCharRect;
+        var glowBlur = (float)renderChar.GlowTransition.Value;
+        if (glowBlur > 0)
+        {
+            playedRect = GetPlayedCharCropRect(sourceCharRect, renderChar.ProgressPlayed);
+            renderChar.Crop.SourceRectangle = playedRect;
+            renderChar.Crop.Source = source;
+            renderChar.Glow.BlurAmount = glowBlur;
+            var glowSource = sourceCharRect.Extend(sourceCharRect.Height);
+            var glowDestination = destCharRect.Extend(destCharRect.Height);
+            ds.DrawImage(renderChar.Glow, glowDestination, glowSource);
+            if (hdrFill != null && LyricsWindowStatus.LyricsEffectSettings.IsLyricsGlowEffectEnabled)
+            {
+                hdrGlowStrength = EasingHelper.SmoothStep(Math.Clamp(glowBlur / 4, 0, 1));
+                renderChar.DrawHdrHalo(ds, glowSource, glowDestination, HdrHighlightGain, hdrColor, hdrGlowStrength);
+            }
+        }
+
+        if (hdrFill != null && (normalBoost > 0 || hdrGlowStrength > 0))
+        {
+            var peakBoost = HdrHighlightGain - 1;
+            var frontBoost = normalBoost > 0 ? normalBoost + (peakBoost - normalBoost) * hdrGlowStrength : 0;
+            source = hdrFill.Apply(playedRect, frontBoost, peakBoost * hdrGlowStrength * 0.78f);
         }
 
         ds.DrawImage(source, destCharRect, sourceCharRect);
     }
 
-    private static void DrawImageWithEffects(CanvasDrawingSession ds, ICanvasImage? source, Rect srcRect,
-        Rect destRect, double blur, double opacity)
+    private CanvasCommandList CreateHdrFrontMask(ICanvasResourceCreator resourceCreator, Rect regionRect,
+        float progress, float fadeWidth, int characterCount)
+    {
+        using var brush = CreateGradientBrush(resourceCreator,
+            CreateHdrFrontStops(progress, fadeWidth, characterCount), regionRect);
+        var mask = new CanvasCommandList(resourceCreator);
+        using (var fill = mask.CreateDrawingSession())
+            fill.FillRectangle(regionRect, brush);
+        return mask;
+    }
+
+    internal static CanvasGradientStop[] CreateHdrFrontStops(float progress, float fadeWidth, int characterCount)
+    {
+        var trail = Math.Min(0.22f, 0.9f / characterCount);
+        var leadingFade = Math.Min(fadeWidth, trail * 0.25f);
+        var edgeFade = EasingHelper.SmoothStep(Math.Clamp(Math.Min(progress, 1 - progress) / (trail * 0.65f), 0, 1));
+        var peakAlpha = (byte)MathF.Round(255 * edgeFade);
+
+        return
+        [
+            new() { Position = progress - trail, Color = Color.FromArgb(0, 255, 255, 255) },
+            new() { Position = progress - trail * 0.65f, Color = Color.FromArgb((byte)(peakAlpha * 0.28f), 255, 255, 255) },
+            new() { Position = progress - trail * 0.14f, Color = Color.FromArgb(peakAlpha, 255, 255, 255) },
+            new() { Position = progress, Color = Color.FromArgb((byte)(peakAlpha * 0.85f), 255, 255, 255) },
+            new() { Position = progress + leadingFade, Color = Color.FromArgb(0, 255, 255, 255) }
+        ];
+    }
+
+    private (Rect Source, Rect Destination) GetCharacterRects(RenderLyricsChar character, RenderLyricsLine line,
+        bool autoWrap)
+    {
+        var rect = character.LayoutRect;
+        var source = new Rect(rect.X + line.PrimaryPosition.X, rect.Y + line.PrimaryPosition.Y, rect.Width, rect.Height);
+        var destination = ApplyFloatOffset(source.Scale(character.ScaleTransition.Value), character.FloatTransition.Value);
+        if (!autoWrap) destination = ApplyNonAutoWrapOffset(destination, line.PrimaryXOffsetTransition.Value);
+        return (source, destination);
+    }
+
+    private static void DrawImageWithEffects(CanvasDrawingSession ds, CachedImageEffects cache, ICanvasImage? source,
+        Rect srcRect, Rect destRect, double blur, double opacity, int shadowAmount)
     {
         if (source == null) return;
 
-        using var cropEffect = new CropEffect
-        { Source = source, BorderMode = EffectBorderMode.Hard, SourceRectangle = srcRect };
-        using var blurEffect = new GaussianBlurEffect
-        { BlurAmount = (float)blur, Source = cropEffect, BorderMode = EffectBorderMode.Soft };
-        using var opacityEffect = new OpacityEffect { Source = blurEffect, Opacity = (float)opacity };
+        if (blur <= 0.01 && opacity >= 0.999 && shadowAmount <= 0)
+        {
+            ds.DrawImage(source, destRect, srcRect);
+            return;
+        }
 
-        var padding = blur * 3;
-        ds.DrawImage(opacityEffect, destRect.Extend(padding), srcRect.Extend(padding));
+        cache.Draw(ds, source, srcRect, destRect, blur, opacity, shadowAmount);
     }
 }

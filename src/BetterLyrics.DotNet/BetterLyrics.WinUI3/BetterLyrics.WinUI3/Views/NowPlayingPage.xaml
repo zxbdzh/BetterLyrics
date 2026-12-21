@@ -5,13 +5,10 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:constants="using:BetterLyrics.Core.Constants"
-    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:converters="using:BetterLyrics.WinUI3.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:dev="using:DevWinUI"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:uc="using:BetterLyrics.WinUI3.Controls"
-    xmlns:ui="using:CommunityToolkit.WinUI"
     xmlns:views="using:BetterLyrics.WinUI3.Views"
     NavigationCacheMode="Disabled"
     mc:Ignorable="d">
@@ -52,172 +49,101 @@
                 </Viewbox>
             </Border>
 
+            <!--  封面由 NowPlayingCanvas 以 Win2D 绘制；此容器仅用于布局占位、命中测试与右键菜单  -->
             <Grid
                 x:Name="AlbumArtContainer"
+                Background="Transparent"
                 SizeChanged="AlbumArtContainer_SizeChanged"
                 Visibility="Collapsed">
-                <Grid.OpacityTransition>
-                    <ScalarTransition Duration="{x:Bind constants:Time.AnimationDuration}" />
-                </Grid.OpacityTransition>
                 <Grid.ContextFlyout>
-                    <Flyout FlyoutPresenterStyle="{StaticResource FlyoutGhostStyle}">
-                        <StackPanel>
-                            <StackPanel Margin="16,8,16,4">
-                                <uc:PropertyRow
-                                    x:Uid="SettingsPageWidth"
-                                    Unit="px"
-                                    Value="{x:Bind ViewModel.MediaSessionsService.AlbumArtBytes, Mode=OneWay, Converter={StaticResource ByteArrayToImageSizeConverter}, ConverterParameter=Width}" />
-                                <uc:PropertyRow
-                                    x:Uid="SettingsPageHeight"
-                                    Unit="px"
-                                    Value="{x:Bind ViewModel.MediaSessionsService.AlbumArtBytes, Mode=OneWay, Converter={StaticResource ByteArrayToImageSizeConverter}, ConverterParameter=Height}" />
-                            </StackPanel>
-                            <Button
-                                HorizontalAlignment="Stretch"
-                                Click="SaveAlbumArtButton_Click"
-                                Content="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
-                                                      FontSize=16,
-                                                      Glyph=&#xE74E;}" />
-                        </StackPanel>
-                    </Flyout>
+                    <CommandBarFlyout>
+                        <CommandBarFlyout.PrimaryCommands>
+                            <AppBarElementContainer Padding="12,0,2,0" VerticalContentAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="16">
+                                    <uc:PropertyRow
+                                        x:Uid="SettingsPageWidth"
+                                        VerticalAlignment="Center"
+                                        Unit="px"
+                                        Value="{x:Bind ViewModel.MediaSessionsService.OriginalAlbumArtBytes, Mode=OneWay, Converter={StaticResource ByteArrayToImageSizeConverter}, ConverterParameter=Width}" />
+                                    <uc:PropertyRow
+                                        x:Uid="SettingsPageHeight"
+                                        VerticalAlignment="Center"
+                                        Unit="px"
+                                        Value="{x:Bind ViewModel.MediaSessionsService.OriginalAlbumArtBytes, Mode=OneWay, Converter={StaticResource ByteArrayToImageSizeConverter}, ConverterParameter=Height}" />
+                                </StackPanel>
+                            </AppBarElementContainer>
+                            <AppBarButton Click="SaveAlbumArtButton_Click">
+                                <ToolTipService.ToolTip>
+                                    <ToolTip x:Uid="LyricsSharePageSaveImage" />
+                                </ToolTipService.ToolTip>
+                                <AppBarButton.Icon>
+                                    <FontIcon FontFamily="{StaticResource SegoeFluentIcons}" Glyph="&#xE74E;" />
+                                </AppBarButton.Icon>
+                            </AppBarButton>
+                            <AppBarButton Click="CopyAlbumArtButton_Click">
+                                <ToolTipService.ToolTip>
+                                    <ToolTip x:Uid="Copy" />
+                                </ToolTipService.ToolTip>
+                                <AppBarButton.Icon>
+                                    <FontIcon FontFamily="{StaticResource SegoeFluentIcons}" Glyph="&#xE8C8;" />
+                                </AppBarButton.Icon>
+                            </AppBarButton>
+                            <AppBarButton Click="OpenAlbumArtFolderButton_Click">
+                                <ToolTipService.ToolTip>
+                                    <ToolTip x:Uid="NowPlayingPageOpenAlbumArtFolder" />
+                                </ToolTipService.ToolTip>
+                                <AppBarButton.Icon>
+                                    <FontIcon FontFamily="{StaticResource SegoeFluentIcons}" Glyph="&#xE838;" />
+                                </AppBarButton.Icon>
+                            </AppBarButton>
+                        </CommandBarFlyout.PrimaryCommands>
+                    </CommandBarFlyout>
                 </Grid.ContextFlyout>
-                <uc:ParallaxTiltControl
-                    x:Name="AlbumArtParallaxTiltControl"
-                    Margin="-32"
-                    IsParallaxEnabled="{x:Bind LyricsWindowStatus.AlbumArtAreaEffectSettings.IsParallaxEnabled, Mode=OneWay}"
-                    Loaded="AlbumArtParallaxTiltControl_Loaded">
-                    <controls:OpacityMaskView>
-                        <controls:OpacityMaskView.OpacityMask>
-                            <Rectangle>
-                                <Rectangle.Fill>
-                                    <LinearGradientBrush x:Name="AlbumArtGradientBrush">
-                                        <GradientStop Offset="0" Color="#FFFFFFFF" />
-                                        <GradientStop x:Name="AlbumArtGradientBrushEnd" Offset="1" Color="Transparent" />
-                                    </LinearGradientBrush>
-                                </Rectangle.Fill>
-                            </Rectangle>
-                        </controls:OpacityMaskView.OpacityMask>
-                        <uc:ImageSwitcher
-                            Margin="32"
-                            CornerRadiusAmount="{x:Bind LyricsWindowStatus.AlbumArtLayoutSettings.CoverImageRadius, Mode=OneWay}"
-                            ShadowAmount="{x:Bind LyricsWindowStatus.AlbumArtLayoutSettings.CoverImageShadowAmount, Mode=OneWay}"
-                            Source="{x:Bind ViewModel.MediaSessionsService.AlbumArtBytes, Converter={StaticResource ByteArrayToImageConverter}, Mode=OneWay}"
-                            SwitchType="{x:Bind LyricsWindowStatus.AlbumArtAreaEffectSettings.ImageSwitchType, Mode=OneWay}" />
-                    </controls:OpacityMaskView>
-                </uc:ParallaxTiltControl>
+                <!--  Auto 行 / 列需要内容尺寸，按封面原始尺寸报告等比缩放后的期望大小  -->
+                <uc:AlbumArtMeasurePlaceholder
+                    x:Name="AlbumArtMeasurePlaceholder"
+                    IsHitTestVisible="False"
+                    NaturalSize="{x:Bind NowPlayingCanvas.AlbumArtNaturalSize, Mode=OneWay}" />
             </Grid>
 
-            <Grid x:Name="SongTitleContainer" Visibility="Collapsed">
-                <Grid.OpacityTransition>
-                    <ScalarTransition Duration="{x:Bind constants:Time.AnimationDuration}" />
-                </Grid.OpacityTransition>
-                <uc:ParallaxTiltControl
-                    x:Name="SongTitleParallaxTiltControl"
-                    IsParallaxEnabled="False"
-                    Loaded="SongTitleParallaxTiltControl_Loaded">
-                    <controls:OpacityMaskView>
-                        <controls:OpacityMaskView.OpacityMask>
-                            <Rectangle>
-                                <Rectangle.Fill>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Offset="0" Color="Transparent" />
-                                        <GradientStop Offset="0.02" Color="#FFFFFFFF" />
-                                        <GradientStop Offset="0.98" Color="#FFFFFFFF" />
-                                        <GradientStop Offset="1" Color="Transparent" />
-                                    </LinearGradientBrush>
-                                </Rectangle.Fill>
-                            </Rectangle>
-                        </controls:OpacityMaskView.OpacityMask>
-                        <dev:AutoScrollView
-                            x:Name="TitleAutoScrollHoverEffectView"
-                            IsPlaying="False"
-                            PointerCanceled="TitleAutoScrollHoverEffectView_PointerCanceled"
-                            PointerEntered="TitleAutoScrollHoverEffectView_PointerEntered"
-                            PointerExited="TitleAutoScrollHoverEffectView_PointerExited">
-                            <TextBlock
-                                x:Name="TitleTextBlock"
-                                Padding="2,0"
-                                FontWeight="{x:Bind LyricsWindowStatus.LyricsStyleSettings.LyricsFontWeight, Converter={StaticResource LyricsFontWeightToFontWeightConverter}, Mode=OneWay}"
-                                TextTrimming="None" />
-                        </dev:AutoScrollView>
-                    </controls:OpacityMaskView>
-                </uc:ParallaxTiltControl>
+            <Grid
+                x:Name="SongTitleContainer"
+                SizeChanged="SongInfoContainer_SizeChanged"
+                Visibility="Collapsed">
+                <!--  由 NowPlayingCanvas 以 Win2D 绘制；此 TextBlock 仅用于占位测量与无障碍  -->
+                <TextBlock
+                    x:Name="TitleTextBlock"
+                    Padding="2,0"
+                    FontWeight="{x:Bind LyricsWindowStatus.LyricsStyleSettings.LyricsFontWeight, Converter={StaticResource LyricsFontWeightToFontWeightConverter}, Mode=OneWay}"
+                    IsHitTestVisible="False"
+                    Opacity="0"
+                    TextTrimming="None" />
             </Grid>
 
-            <Grid x:Name="SongArtistContainer" Visibility="Collapsed">
-                <Grid.OpacityTransition>
-                    <ScalarTransition Duration="{x:Bind constants:Time.AnimationDuration}" />
-                </Grid.OpacityTransition>
-                <uc:ParallaxTiltControl
-                    x:Name="SongAristParallaxTiltControl"
-                    IsParallaxEnabled="False"
-                    Loaded="SongArtistParallaxTiltControl_Loaded">
-                    <controls:OpacityMaskView>
-                        <controls:OpacityMaskView.OpacityMask>
-                            <Rectangle>
-                                <Rectangle.Fill>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Offset="0" Color="Transparent" />
-                                        <GradientStop Offset="0.02" Color="#FFFFFFFF" />
-                                        <GradientStop Offset="0.98" Color="#FFFFFFFF" />
-                                        <GradientStop Offset="1" Color="Transparent" />
-                                    </LinearGradientBrush>
-                                </Rectangle.Fill>
-                            </Rectangle>
-                        </controls:OpacityMaskView.OpacityMask>
-                        <dev:AutoScrollView
-                            x:Name="ArtistsAutoScrollHoverEffectView"
-                            IsPlaying="False"
-                            PointerCanceled="ArtistsAutoScrollHoverEffectView_PointerCanceled"
-                            PointerEntered="ArtistsAutoScrollHoverEffectView_PointerEntered"
-                            PointerExited="ArtistsAutoScrollHoverEffectView_PointerExited">
-                            <TextBlock
-                                x:Name="ArtistsTextBlock"
-                                Padding="2,0"
-                                FontWeight="{x:Bind LyricsWindowStatus.LyricsStyleSettings.LyricsFontWeight, Converter={StaticResource LyricsFontWeightToFontWeightConverter}, Mode=OneWay}"
-                                Opacity="0.6"
-                                TextTrimming="None" />
-                        </dev:AutoScrollView>
-                    </controls:OpacityMaskView>
-                </uc:ParallaxTiltControl>
+            <Grid
+                x:Name="SongArtistContainer"
+                SizeChanged="SongInfoContainer_SizeChanged"
+                Visibility="Collapsed">
+                <TextBlock
+                    x:Name="ArtistsTextBlock"
+                    Padding="2,0"
+                    FontWeight="{x:Bind LyricsWindowStatus.LyricsStyleSettings.LyricsFontWeight, Converter={StaticResource LyricsFontWeightToFontWeightConverter}, Mode=OneWay}"
+                    IsHitTestVisible="False"
+                    Opacity="0"
+                    TextTrimming="None" />
             </Grid>
 
-            <Grid x:Name="SongAlbumContainer" Visibility="Collapsed">
-                <Grid.OpacityTransition>
-                    <ScalarTransition Duration="{x:Bind constants:Time.AnimationDuration}" />
-                </Grid.OpacityTransition>
-                <uc:ParallaxTiltControl
-                    x:Name="SongAlbumParallaxTiltControl"
-                    IsParallaxEnabled="False"
-                    Loaded="SongAlbumParallaxTiltControl_Loaded">
-                    <controls:OpacityMaskView>
-                        <controls:OpacityMaskView.OpacityMask>
-                            <Rectangle>
-                                <Rectangle.Fill>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Offset="0" Color="Transparent" />
-                                        <GradientStop Offset="0.02" Color="#FFFFFFFF" />
-                                        <GradientStop Offset="0.98" Color="#FFFFFFFF" />
-                                        <GradientStop Offset="1" Color="Transparent" />
-                                    </LinearGradientBrush>
-                                </Rectangle.Fill>
-                            </Rectangle>
-                        </controls:OpacityMaskView.OpacityMask>
-                        <dev:AutoScrollView
-                            x:Name="AlbumAutoScrollHoverEffectView"
-                            IsPlaying="False"
-                            PointerCanceled="AlbumAutoScrollHoverEffectView_PointerCanceled"
-                            PointerEntered="AlbumAutoScrollHoverEffectView_PointerEntered"
-                            PointerExited="AlbumAutoScrollHoverEffectView_PointerExited">
-                            <TextBlock
-                                x:Name="AlbumTextBlock"
-                                Padding="2,0"
-                                FontWeight="{x:Bind LyricsWindowStatus.LyricsStyleSettings.LyricsFontWeight, Converter={StaticResource LyricsFontWeightToFontWeightConverter}, Mode=OneWay}"
-                                Opacity="0.3"
-                                TextTrimming="None" />
-                        </dev:AutoScrollView>
-                    </controls:OpacityMaskView>
-                </uc:ParallaxTiltControl>
+            <Grid
+                x:Name="SongAlbumContainer"
+                SizeChanged="SongInfoContainer_SizeChanged"
+                Visibility="Collapsed">
+                <TextBlock
+                    x:Name="AlbumTextBlock"
+                    Padding="2,0"
+                    FontWeight="{x:Bind LyricsWindowStatus.LyricsStyleSettings.LyricsFontWeight, Converter={StaticResource LyricsFontWeightToFontWeightConverter}, Mode=OneWay}"
+                    IsHitTestVisible="False"
+                    Opacity="0"
+                    TextTrimming="None" />
             </Grid>
 
             <Grid
@@ -236,6 +162,28 @@
             </Grid>
 
         </Grid>
+
+        <Border
+            x:Name="RecordingIndicator"
+            Margin="12"
+            Padding="8,4"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Background="#B3000000"
+            CornerRadius="4"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse
+                    Width="8"
+                    Height="8"
+                    Fill="#FFFF3B30" />
+                <TextBlock
+                    x:Uid="LyricsWindowRecordingBadge"
+                    FontSize="12"
+                    Foreground="White" />
+            </StackPanel>
+        </Border>
 
     </Grid>
 </views:BasePage>

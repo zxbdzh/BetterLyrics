@@ -27,6 +27,9 @@ public partial class LyricsEffectSettings : ObservableObject, ICloneable
     public partial bool IsLyricsGlowEffectEnabled { get; set; } = true;
 
     [ObservableProperty]
+    public partial bool IsLyricsHdrGlowEnabled { get; set; }
+
+    [ObservableProperty]
     public partial LyricsEffectScope LyricsGlowEffectScope { get; set; } = LyricsEffectScope.LongDurationSyllable;
 
     [ObservableProperty]
@@ -40,6 +43,9 @@ public partial class LyricsEffectSettings : ObservableObject, ICloneable
 
     [ObservableProperty]
     public partial bool IsLyricsShadowEffectEnabled { get; set; } = false;
+
+    [ObservableProperty]
+    public partial int LyricsShadowEffectAmount { get; set; } = 8;
 
     [ObservableProperty]
     public partial bool IsLyricsScaleEffectEnabled { get; set; } = true;
@@ -195,12 +201,14 @@ public partial class LyricsEffectSettings : ObservableObject, ICloneable
             IsLyricsOutOfSightEffectEnabled = IsLyricsOutOfSightEffectEnabled,
 
             IsLyricsGlowEffectEnabled = IsLyricsGlowEffectEnabled,
+            IsLyricsHdrGlowEnabled = IsLyricsHdrGlowEnabled,
             LyricsGlowEffectLongSyllableDuration = LyricsGlowEffectLongSyllableDuration,
             IsLyricsGlowEffectAmountAutoAdjust = IsLyricsGlowEffectAmountAutoAdjust,
             LyricsGlowEffectAmount = LyricsGlowEffectAmount,
             LyricsGlowEffectScope = LyricsGlowEffectScope,
 
             IsLyricsShadowEffectEnabled = IsLyricsShadowEffectEnabled,
+            LyricsShadowEffectAmount = LyricsShadowEffectAmount,
 
             IsLyricsScaleEffectEnabled = IsLyricsScaleEffectEnabled,
             LyricsScaleEffectLongSyllableDuration = LyricsScaleEffectLongSyllableDuration,

@@ -58,6 +58,7 @@
 - **全场景窗口模式：** 纯粹的全屏专注模式、嵌入图标底层的壁纸模式（兼容 Wallpaper Engine）、极简的任务栏模式及灵活的侧边停靠，满足所有桌面布局。
 - **精准匹配与 AI 赋能：** 智能元数据修正与本地缓存记忆。内置翻译引擎支持，更预留了本地大语言模型（LLM）的接入框架，探索前沿体验。
 - **开放插件架构：** 强大的社区驱动能力，支持通过插件无限扩展歌词源、音译（如罗马音）及更多扩展功能。
+- **导播与多机输出：** 通过 Spout 或 NDI® 将歌词窗口发送到 OBS、vMix 等导播与屏控软件，适合多机协同显示。NDI 输出需安装 [NDI® 运行时](https://ndi.video/tools/)。
 - **你的专属音乐画报：** 一键生成黑胶、拍立得、赛博朋克等 10+ 款艺术歌词卡片，更有“年度听歌报告”揭秘你的专属音乐人设。
 
 ---
@@ -66,9 +67,9 @@
 
 <div align="center">
 
-| Microsoft Store (推荐) | 手动安装 |
-| :---: | :---: |
-| <a href="https://apps.microsoft.com/detail/9P1WCD1P597R?referrer=appbadge&mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="160" alt="Get it from Microsoft"/></a><br>无限期免费试用（功能与付费版一致） | [**最新版本 (.zip)**](https://github.com/jayfunc/BetterLyrics/releases/latest)<br>[查看安装指南](https://betterlyrics.github.io/zh-cn/docs/get-started/install) |
+| Microsoft Store (推荐) | 手动安装 | 开发版 |
+| :---: | :---: | :---: |
+| <a href="https://apps.microsoft.com/detail/9P1WCD1P597R?referrer=appbadge&mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="160" alt="Get it from Microsoft"/></a><br>无限期免费试用（功能与付费版一致） | [**最新版本 (.zip)**](https://github.com/jayfunc/BetterLyrics/releases/latest)<br>[查看安装指南](https://betterlyrics.github.io/zh-cn/docs/get-started/install) | [**最新开发版**](https://github.com/jayfunc/BetterLyrics/actions/workflows/build-dev.yml)<br>由 `dev` 分支自动构建的 CI 产物<br>可与正式版并存，可能不稳定 |
 
 **[使用文档](https://betterlyrics.github.io/zh-cn) | [插件商店](https://betterlyrics.github.io/zh-cn/docs/add-ons/plugins-store) | [隐私政策](docs/PRIVACY_POLICY.CN.md) | [服务条款](docs/TERMS_OF_SERVICE.CN.md)**
 
@@ -78,61 +79,15 @@
 
 ## 软件截图
 
-<p align="center">
-  <img src="docs/assets/screenshots/std.png" width="49%">
-  <img src="docs/assets/screenshots/narrow.png" width="49%">
-</p>
-
-<details>
-<summary><b>点击此处查看更多截图</b></summary>
-<br>
-
-<p align="center">
-  <img src="docs/assets/screenshots/effect.png" width="49%">
-  <img src="docs/assets/screenshots/all-in-one.png" width="49%">
-  <br>
-  <img src="docs/assets/screenshots/fs3.png" width="49%">
-  <img src="docs/assets/screenshots/fs2.png" width="49%">
-  <br>
-  <img src="docs/assets/screenshots/music-gallery.png" width="49%">
-  <img src="docs/assets/screenshots/stats.png" width="49%">
-</p>
-
-</details>
-
-### 歌词卡片
-
-<p align="center">
-  <img src="docs/assets/screenshots/card-feat.png" alt="Lyrics Card Feature">
-</p>
-
-<details>
-<summary><b>点击此处查看所有样式</b></summary>
-<br>
-
-#### 经典设计
-<img src="docs/assets/screenshots/card-0.png">
-
-#### 实体质感
-<img src="docs/assets/screenshots/card-1.png">
-
-#### 数码怀旧
-<img src="docs/assets/screenshots/card-2.png">
-
-#### 氛围创意
-<img src="docs/assets/screenshots/card-3.png">
-
-#### 国风雅韵
-<img src="docs/assets/screenshots/card-4.png">
-
-#### 时光印记
-<img src="docs/assets/screenshots/card-5.png">
-
-</details>
+<div>
+  <img src="docs/assets/promotion/artwork-01.png" width="100%" style="border-radius: 10px;">
+  <img src="docs/assets/promotion/artwork-02.png" width="100%" style="border-radius: 10px;">
+  <img src="docs/assets/promotion/artwork-03.png" width="100%" style="border-radius: 10px;">
+</div>
 
 ### 演示视频
 
-> 观看我们在 Bilibili 发布的演示视频（上传于 2025 年 10 月 21 日）：[点击观看](https://www.bilibili.com/video/BV1QRstz1EGt/)。
+> 观看我们在 Bilibili 发布的演示视频（上传于 2026 年 12 月 13 日）：[点击观看](https://www.bilibili.com/video/BV1r7C2zbEoN/)。
 
 ---
 
@@ -152,7 +107,7 @@
 
 欢迎社区的任何贡献！你可以通过以下方式帮助我们：
 
-- **协助翻译：** 找不到你的语言？[点此开始翻译](https://zh.crowdin.com/project/betterlyrics)。
+- **贡献代码：** Fork 本仓库并向 `dev` 分支提交 Pull Request。[查看贡献指南](CONTRIBUTING.md)。
 - **开发插件：** 想要扩展功能？[查看插件开发指南](https://betterlyrics.github.io/zh-cn/docs/plugin-dev/intro)。
 - **从源码构建：** [查看构建说明](https://betterlyrics.github.io/zh-cn/docs/get-started/download.html#visual-studio)。
 
@@ -197,7 +152,7 @@
 
 </div>
 
-了解媒体与社区对 BetterLyrics 的评价，请参见 [社区提及与媒体推荐列表](docs/MEDIA.CN.md)。
+了解媒体与社区对 BetterLyrics 的评价，请参见[社区提及与媒体推荐列表](docs/MEDIA.CN.md)。
 
 ---
 
@@ -205,30 +160,39 @@
 
 本项目采用 **[GNU General Public License v3.0](LICENSE)** 许可证。
 
+NDI® 是 Vizrt NDI AB 的注册商标。
+
 ### 特别致谢、引用与灵感
 
 #### 贡献者
 
 ##### 核心维护者
 
+<!-- contributors-core:start -->
 | 维护者 | 角色 / 贡献 |
 | :--- | :--- |
 | **[jayfunc](https://github.com/jayfunc)** | 核心开发者 / 项目发起人 (`C` `I` `Q` `D`) |
+<!-- contributors-core:end -->
 
 ##### 贡献者 (按字母顺序)
 
+<!-- contributors:start -->
 | 贡献者 | 贡献类型 |
 | :--- | :--- |
-| [borcolasky](https://crowdin.com/profile/borcolasky) | `I` |
+| borcolasky | `I` |
+| [DrivingGodJ](https://github.com/DrivingGodJ) | `C` |
 | [H-MAli](https://github.com/H-MAli) | `C` |
 | [kusutori](https://github.com/kusutori) | `C` |
 | [OctoBored](https://github.com/OctoBored) | `D` |
+| pascal-00 | `I` |
 | [PiYuanZhouLv](https://github.com/PiYuanZhouLv) | `C` |
 | [Raspberry-Monster](https://github.com/Raspberry-Monster) | `C` |
-| [SuHeAndZl](https://crowdin.com/profile/SuHeAndZl) | `I` `Q` `D` |
+| SuHeAndZl | `I` `Q` `D` |
+| [Xionghaizi001](https://github.com/Xionghaizi001) | `C` |
 | [YUZU384](https://github.com/YUZU384) | `C` |
 | [ZHider](https://github.com/ZHider) | `C` |
 | [zxbmmmmmmmmm](https://github.com/zxbmmmmmmmmm) | `C` |
+<!-- contributors:end -->
 
 > `C` 代码 (Code) ╹ `I` 国际化 (i18n) ╹ `Q` 测试 (QA) ╹ `D` 文档 (Docs)
 
@@ -242,7 +206,9 @@
 | [NAudio](https://github.com/naudio/NAudio) | 用于音频播放以及音频频谱可视化的 WASAPI 环回采集 |
 | [Win2D](https://github.com/microsoft/Win2D) | WinUI 的硬件加速 2D 图形渲染库 |
 
-*查看 [完整依赖列表](https://github.com/jayfunc/BetterLyrics/network/dependencies)。*
+*查看[完整依赖列表](https://github.com/jayfunc/BetterLyrics/network/dependencies)。*
+
+第三方组件的完整许可与版权声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 #### 引用 (References)
 

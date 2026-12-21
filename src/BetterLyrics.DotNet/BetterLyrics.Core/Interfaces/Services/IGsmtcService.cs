@@ -25,12 +25,23 @@ public interface IGsmtcService : INotifyPropertyChanged
 
     bool CurrentIsPlaying { get; }
     SongInfo CurrentSongInfo { get; }
+
+    /// <summary>
+    /// 播放器上报的原始歌曲信息（未经字段纠正规则处理）。
+    /// </summary>
+    SongInfo? CurrentRawSongInfo { get; }
+
     bool IsCurrentSongPending { get; }
     SessionPlaybackStatus CurrentPlaybackStatus { get; }
     TimeSpan CurrentPosition { get; }
     LyricsData? CurrentLyricsData { get; }
 
     byte[]? AlbumArtBytes { get; }
+
+    /// <summary>
+    /// 封面来源的原始字节（未降采样），用于显示原始尺寸与导出。
+    /// </summary>
+    byte[]? OriginalAlbumArtBytes { get; }
 
     LyricsCacheItem? CurrentLyricsSearchResult { get; }
     OhMyGoMusicStatus? CurrentOhMyGoMusicStatus { get; }

@@ -66,6 +66,9 @@ public static class PathHelper
 
     public static string PlayQueuePath => Path.Combine(LocalFolderPath, "play-queue.m3u");
 
+    public static string WidgetStatePath => Path.Combine(LocalFolderPath, WidgetConstants.StateFileName);
+    public static string WidgetAlbumArtPath => Path.Combine(LocalFolderPath, WidgetConstants.AlbumArtFileName);
+
     public static string PlayHistoryPath => Path.Combine(LocalFolderPath, "play-history.db");
     public static string FilesIndexPath => Path.Combine(LocalFolderPath, "files-index.db");
     public static string SongSearchMapPath => Path.Combine(LocalFolderPath, "song-search-map.db");
@@ -79,6 +82,47 @@ public static class PathHelper
 
     public static string PluginsDirectory => Path.Combine(LocalFolderPath, "plugins");
     public static string PendingPluginsDirectory => Path.Combine(LocalFolderPath, "plugins-pending");
+
+    /// <summary>
+    /// Returns (and creates) the auto-save folder for captured content, grouped by kind
+    /// under the app data folder.
+    /// </summary>
+    public static string GetSaveFolder(SaveLocationKind kind)
+    {
+        var subfolder = kind switch
+        {
+            SaveLocationKind.Screenshot => "Screenshots",
+            SaveLocationKind.AlbumArt => "AlbumArt",
+            SaveLocationKind.SharedImage => "ShareImages",
+            SaveLocationKind.Recording => "Recordings",
+            _ => "Saves"
+        };
+
+        var folder = Path.Combine(LocalFolderPath, subfolder);
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    /// <summary>
+    /// Returns a non-existing file path under <see cref="GetSaveFolder"/>. Names are
+    /// sanitized, and a numeric suffix avoids overwriting a file saved in the same second.
+    /// </summary>
+    public static string CreateSaveFilePath(SaveLocationKind kind, string baseName, string extension)
+    {
+        var folder = GetSaveFolder(kind);
+
+        if (!extension.StartsWith('.')) extension = "." + extension;
+
+        var name = FileHelper.SanitizeFileName(
+            string.IsNullOrWhiteSpace(baseName) ? App.AppName : baseName).Trim();
+        if (name.Length == 0) name = App.AppName;
+
+        var candidate = Path.Combine(folder, name + extension);
+        for (var i = 2; File.Exists(candidate); i++)
+            candidate = Path.Combine(folder, $"{name} ({i}){extension}");
+
+        return candidate;
+    }
 
 
     public static void EnsureDirectories()

@@ -7,9 +7,6 @@ public static class Link
 
     public const string AuthorGitHub = "https://github.com/jayfunc";
 
-    public const string Crowdin =
-        "https://crowdin.com/project/betterlyrics/invite?h=413bb0df7afa420247a98fefdae5e12c2647410";
-
     public const string BetterLyricsGitHub = $"{AuthorGitHub}/BetterLyrics";
 
     public const string TermsOfService = $"{BetterLyricsGitHub}/blob/dev/docs/TERMS_OF_SERVICE.md";
@@ -23,6 +20,10 @@ public static class Link
     public const string PluginsStore = $"{OfficialWebsite}/docs/add-ons/plugins-store";
 
     public const string AppleMusicCfg = $"{OfficialWebsite}/docs/features/lyrics-cfg/apple-music";
+
+    public const string LastFmApiAccounts = "https://www.last.fm/api/accounts";
+
+    public const string ListenBrainzSettings = "https://listenbrainz.org/settings";
 
     public const string LayoutEditor = $"{OfficialWebsite}/docs/features/layout-editor";
 

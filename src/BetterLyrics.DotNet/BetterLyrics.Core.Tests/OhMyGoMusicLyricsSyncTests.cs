@@ -22,6 +22,7 @@ using System.Reflection;
 using System.Text;
 using JsonSerializer = System.Text.Json.JsonSerializer;
 using Xunit;
+using Assert = Xunit.Assert;
 
 namespace BetterLyrics.Core.Tests;
 
@@ -55,6 +56,7 @@ public class OhMyGoMusicLyricsSyncTests
             .AddSingleton(Translation)
             .AddSingleton(Transliteration)
             .AddSingleton(Localization)
+            .AddSingleton<ILyricsPostProcessService>(new TestBootstrap.TestLyricsPostProcessService())
             .AddSingleton(Mappings)
             .AddSingleton<Microsoft.Extensions.Logging.ILogger<LyricsContentParser>>(NullLogger<LyricsContentParser>.Instance)
             .AddSingleton(ServiceStub.Create<IStringConverterProvider>((_, arguments) => arguments![0]))

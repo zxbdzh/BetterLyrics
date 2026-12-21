@@ -4,6 +4,7 @@ using BetterLyrics.Core.Models.Http;
 using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Entities;
 using Xunit;
+using Assert = Xunit.Assert;
 
 namespace BetterLyrics.Core.Tests;
 

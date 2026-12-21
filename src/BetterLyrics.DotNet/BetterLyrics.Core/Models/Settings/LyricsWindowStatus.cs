@@ -23,6 +23,7 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
         LyricsBackgroundSettings.PropertyChanged += LyricsBackgroundSettings_PropertyChanged;
         AlbumArtLayoutSettings.PropertyChanged += AlbumArtLayoutSettings_PropertyChanged;
         AlbumArtAreaEffectSettings.PropertyChanged += AlbumArtAreaEffectSettings_PropertyChanged;
+        VisualStyleSettings.PropertyChanged += VisualStyleSettings_PropertyChanged;
 
         (MonitorDeviceName, MonitorBounds) = _monitorProvider.GetPrimaryMonitorInfo();
     }
@@ -189,6 +190,8 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
 
     [ObservableProperty] public partial AlbumArtAreaEffectSettings AlbumArtAreaEffectSettings { get; set; } = new();
 
+    [ObservableProperty] public partial VisualStyleSettings VisualStyleSettings { get; set; } = new();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAdaptToAlbumArtAdjustable))]
     [NotifyPropertyChangedFor(nameof(IsWindowThemeAdjustable))]
@@ -255,6 +258,12 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
     public partial bool IsEdgeFeatheringEnabled { get; set; } = false;
 
     [ObservableProperty]
+    public partial bool IsMouseEnterOpacityEnabled { get; set; } = false;
+
+    [ObservableProperty]
+    public partial int MouseEnterOpacity { get; set; } = 50; // 50 %
+
+    [ObservableProperty]
     public partial int EdgeFeatheringLeft { get; set; } = 0;
 
     [ObservableProperty]
@@ -273,14 +282,20 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
     public partial bool IsSpoutOutputEnabled { get; set; } = false;
 
     [ObservableProperty]
+    public partial bool IsNdiOutputEnabled { get; set; } = false;
+
+    [ObservableProperty]
     public partial FPS FPS { get; set; } = FPS.Hz60;
 
     [ObservableProperty]
     public partial bool ShowDebugOverlay { get; set; } = false;
 
-    [JsonIgnore][ObservableProperty] public partial bool IsOverlayInputHelperRunning { get; set; } = false;
     [JsonIgnore][ObservableProperty] public partial bool IsAlwaysOnTopPollingTimerRunning { get; set; } = false;
     [JsonIgnore][ObservableProperty] public partial bool IsUnderlayColorTimerRunning { get; set; } = false;
+
+    [JsonIgnore]
+    [ObservableProperty]
+    public partial bool IsCursorHoverPollTimerRunning { get; set; } = false;
 
     [JsonIgnore]
     [ObservableProperty]
@@ -311,6 +326,34 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
     [JsonIgnore]
     public AppThickness DemoWindowMargin =>
         new(WindowBounds.Left - MonitorBounds.Left, WindowBounds.Top - MonitorBounds.Top, 0, 0);
+
+    /// <summary>
+    /// Runtime: the current lyrics actually contain an enabled translation.
+    /// Recomputed when the lyrics data changes; the fixed-row layout reserves a translation
+    /// zone and falls back to <see cref="LyricsStyleSettings.FixedRowCountWithAuxiliary"/> only
+    /// when this is true.
+    /// </summary>
+    [JsonIgnore]
+    public bool HasTranslationLyrics { get; set; }
+
+    /// <summary>
+    /// Runtime: the current lyrics actually contain an enabled transliteration.
+    /// </summary>
+    [JsonIgnore]
+    public bool HasPhoneticLyrics { get; set; }
+
+    [JsonIgnore] public bool HasAuxiliaryLyrics => HasTranslationLyrics || HasPhoneticLyrics;
+
+    [JsonIgnore]
+    public int EffectiveFixedRowCount => LyricsStyleSettings.GetEffectiveFixedRowCount(HasAuxiliaryLyrics);
+
+    [JsonIgnore]
+    public int EffectiveFixedRowPlayingPosition =>
+        LyricsStyleSettings.GetEffectiveFixedRowPlayingPosition(HasAuxiliaryLyrics);
+
+    [JsonIgnore]
+    public double EffectivePlayingLineTopOffsetFactor =>
+        LyricsStyleSettings.GetEffectivePlayingLineTopOffsetFactor(HasAuxiliaryLyrics);
 
     [JsonIgnore] public bool IsWindowThemeAdjustable => !IsAdaptToEnvironment && !IsAdaptToAlbumArt;
     [JsonIgnore] public bool IsAdaptToEnvironmentAdjustable => !IsAdaptToAlbumArt;
@@ -418,6 +461,12 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
     partial void OnIsKeepScreenOpenChanged(bool value) =>
         WeakReferenceMessenger.Default.Send(new LyricsWindowKeepScreenOpenChangedMessage(this, value));
 
+    partial void OnIsMouseEnterOpacityEnabledChanged(bool value) =>
+        WeakReferenceMessenger.Default.Send(new LyricsWindowMouseEnterOpacityChangedMessage(this));
+
+    partial void OnMouseEnterOpacityChanged(int value) =>
+        WeakReferenceMessenger.Default.Send(new LyricsWindowMouseEnterOpacityChangedMessage(this));
+
     partial void OnIsMinimizedChanged(bool value) =>
         WeakReferenceMessenger.Default.Send(new LyricsWindowDisplayStateChangedMessage(this, value));
 
@@ -463,6 +512,7 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
             LyricsBackgroundSettings = (LyricsBackgroundSettings)LyricsBackgroundSettings.Clone(),
             AlbumArtLayoutSettings = (AlbumArtAreaStyleSettings)AlbumArtLayoutSettings.Clone(),
             AlbumArtAreaEffectSettings = (AlbumArtAreaEffectSettings)AlbumArtAreaEffectSettings.Clone(),
+            VisualStyleSettings = (VisualStyleSettings)VisualStyleSettings.Clone(),
 
             IsAdaptToAlbumArt = IsAdaptToAlbumArt,
             IsAdaptToEnvironment = IsAdaptToEnvironment,
@@ -488,9 +538,13 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
             EdgeFeatheringRight = EdgeFeatheringRight,
             EdgeFeatheringBottom = EdgeFeatheringBottom,
 
+            IsMouseEnterOpacityEnabled = IsMouseEnterOpacityEnabled,
+            MouseEnterOpacity = MouseEnterOpacity,
+
             LyricsCardStyleKey = LyricsCardStyleKey,
 
             IsSpoutOutputEnabled = IsSpoutOutputEnabled,
+            IsNdiOutputEnabled = IsNdiOutputEnabled,
 
             FPS = FPS,
             ShowDebugOverlay = ShowDebugOverlay,
@@ -678,5 +732,16 @@ public partial class LyricsWindowStatus : ObservableObject, ICloneable
     private void AlbumArtAreaEffectSettings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         OnPropertyChanged(nameof(AlbumArtAreaEffectSettings));
+    }
+
+    partial void OnVisualStyleSettingsChanged(VisualStyleSettings oldValue, VisualStyleSettings newValue)
+    {
+        oldValue.PropertyChanged -= VisualStyleSettings_PropertyChanged;
+        newValue.PropertyChanged += VisualStyleSettings_PropertyChanged;
+    }
+
+    private void VisualStyleSettings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(VisualStyleSettings));
     }
 }

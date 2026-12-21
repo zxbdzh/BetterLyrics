@@ -24,6 +24,12 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
     [ObservableProperty]
     public partial byte[]? AlbumArtBytes { get; set; }
 
+    /// <summary>
+    /// 封面来源的原始字节（未降采样），用于显示原始尺寸与导出。
+    /// </summary>
+    [ObservableProperty]
+    public partial byte[]? OriginalAlbumArtBytes { get; set; }
+
     partial void OnAlbumArtBytesChanged(byte[]? value) =>
         SendMessage(new AlbumArtBytesChangedMessage(value));
 
@@ -190,9 +196,14 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
     {
         var song = CurrentSongInfo;
         var buffer = _smtcAlbumArtBuffer;
-        var bytes = song == SongInfoExtensions.Placeholder ? null :
-            await Task.Run(() => _albumArtSearchService.SearchAsync(song, buffer, ignoreCache, token), token);
+        var result = song == SongInfoExtensions.Placeholder
+            ? null
+            : await Task.Run(() => _albumArtSearchService.SearchAsync(song, buffer, ignoreCache, token), token);
+        // 外部播放器/网络来源的封面尺寸不可控，统一降到屏幕级别后再交给 UI 与调色板
+        var bytes = await AlbumArtImageHelper.DownscaleAsync(result?.DisplayBytes, token: token);
+        // 切歌后旧封面的结果不能写回，否则会盖掉新歌的封面与取色
         if (token.IsCancellationRequested || !ReferenceEquals(song, CurrentSongInfo)) return;
+        OriginalAlbumArtBytes = result?.OriginalBytes;
         _currentCover = new(song, bytes);
         AlbumArtBytes = bytes;
     }

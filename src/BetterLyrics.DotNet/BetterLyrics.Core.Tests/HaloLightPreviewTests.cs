@@ -1,6 +1,7 @@
 using BetterLyrics.Core.Helpers;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using Xunit;
+using Assert = Xunit.Assert;
 
 namespace BetterLyrics.Core.Tests;
 

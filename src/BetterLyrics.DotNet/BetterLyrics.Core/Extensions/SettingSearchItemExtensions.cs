@@ -40,6 +40,7 @@ public static class SettingSearchItemExtensions
         new SettingSearchItem { Uid = "SettingsPagePlayOrPauseSongHotKey/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.Shortcut },
         new SettingSearchItem { Uid = "SettingsPageNextSongHotKey/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.Shortcut },
         new SettingSearchItem { Uid = "SettingsPagePreviousSongHotKey/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.Shortcut },
+        new SettingSearchItem { Uid = "SettingsPageLyricsWindowScreenshotHotKey/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.Shortcut },
 
         // App apperance and behavior settings - System tray settings
 
@@ -47,6 +48,11 @@ public static class SettingSearchItemExtensions
         new SettingSearchItem { Uid = "AppSettingsControlSystemTrayClickCallback/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.SystemTray },
         new SettingSearchItem { Uid = "AppSettingsControlSystemTrayDoubleClickCallback/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.SystemTray },
         new SettingSearchItem { Uid = "AppSettingsControlSystemTrayMiddleClickCallback/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.SystemTray },
+
+        // App apperance and behavior settings - Windows widgets settings
+
+        new SettingSearchItem { Uid = "WidgetSettingsControlShowLyrics/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.Widgets },
+        new SettingSearchItem { Uid = "WidgetSettingsControlShowPlaybackControls/Header", Section = SettingsSection.App, Subsection = AppSettingsSection.Widgets },
 
         // App apperance and behavior settings - Advanced settings
 
@@ -73,6 +79,7 @@ public static class SettingSearchItemExtensions
         new SettingSearchItem { Uid = "PlaybackSettingsControlMemoryReader/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.General, ParentUid = "SettingsPageMediaSourceProvidersConfig/Header" },
 
         new SettingSearchItem { Uid = "SettingsPageLastFMTrack/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.General },
+        new SettingSearchItem { Uid = "SettingsPageListenBrainzTrack/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.General },
         new SettingSearchItem { Uid = "SettingsPageDiscordPresence/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.General },
         new SettingSearchItem { Uid = "SettingsPageLXMusicServer/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.General },
         new SettingSearchItem { Uid = "SettingsPageOhMyGoMusicServer/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.General },
@@ -116,6 +123,9 @@ public static class SettingSearchItemExtensions
         new SettingSearchItem { Uid = "SettingsPageLastFMPlaycount/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.Integration },
         new SettingSearchItem { Uid = "SettingsPageLastFMRegistered/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.Integration },
 
+        new SettingSearchItem { Uid = "SettingsPageListenBrainzToken/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.Integration },
+        new SettingSearchItem { Uid = "SettingsPageListenBrainzUsername/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.Integration },
+
         new SettingSearchItem { Uid = "SettingsPageDiscordUsername/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.Integration },
         new SettingSearchItem { Uid = "SettingsPageDiscordAlbumArtSource/Header", Section = SettingsSection.PlaybackLib, Subsection = PlaybackLibSettingsSection.Integration },
 
@@ -156,7 +166,11 @@ public static class SettingSearchItemExtensions
         new SettingSearchItem { Uid = "WindowSettingsControlEdgeFeatheringRight/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window, ParentUid = "WindowSettingsControlEdgeFeathering/Header" },
         new SettingSearchItem { Uid = "WindowSettingsControlEdgeFeatheringBottom/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window, ParentUid = "WindowSettingsControlEdgeFeathering/Header" },
 
+        new SettingSearchItem { Uid = "WindowSettingsControlMouseEnterOpacity/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window },
+        new SettingSearchItem { Uid = "WindowSettingsControlMouseEnterOpacityValue/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window, ParentUid = "WindowSettingsControlMouseEnterOpacity/Header" },
+
         new SettingSearchItem { Uid = "WindowSettingsControlSpoutOutput/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window },
+        new SettingSearchItem { Uid = "WindowSettingsControlNdiOutput/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window },
         new SettingSearchItem { Uid = "SettingsPageHideWindow/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window },
         new SettingSearchItem { Uid = "SettingsPageHideWindowWhenNullSession/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window },
         new SettingSearchItem { Uid = "SettingsPageHideWindowDelay/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.Window },
@@ -239,7 +253,9 @@ public static class SettingSearchItemExtensions
 
         new SettingSearchItem { Uid = "LyricsSharePageStyleTitle/Text", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsStyle },
 
-        // Lyrics window manager settings - Lyrics background settings
+        // Lyrics window manager settings - Lyrics layers settings
+
+        new SettingSearchItem { Uid = "SettingsPageOverlayLayerOrder/Text", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsBackground },
 
         new SettingSearchItem { Uid = "SettingsPagePureLayer/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsBackground },
         new SettingSearchItem { Uid = "SettingsPageColor/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsBackground, ParentUid = "SettingsPagePureLayer/Header" },
@@ -310,6 +326,8 @@ public static class SettingSearchItemExtensions
         new SettingSearchItem { Uid = "SettingsPageLyricsFadeOutEffect/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect },
         new SettingSearchItem { Uid = "WindowSettingsControlEdgeFeathering/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect },
         new SettingSearchItem { Uid = "SettingsPageLyricsOutOfSightEffect/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect },
+        new SettingSearchItem { Uid = "SettingsPageLyricsShadowEffect/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect },
+        new SettingSearchItem { Uid = "SettingsPageLyricsShadowAmount/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect, ParentUid = "SettingsPageLyricsShadowEffect/Header" },
 
         new SettingSearchItem { Uid = "SettingsPageLyricsGapDots/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect },
         new SettingSearchItem { Uid = "SettingsPageLyricsGapDotsMinimumDuration/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect, ParentUid = "SettingsPageLyricsGapDots/Header" },
@@ -318,6 +336,7 @@ public static class SettingSearchItemExtensions
         new SettingSearchItem { Uid = "SettingsPageSpectrumBreathingIntensity/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect, ParentUid = "SettingsPageSpectrumBrethingEffect/Header" },
 
         new SettingSearchItem { Uid = "SettingsPageLyricsGlowEffect/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect },
+        new SettingSearchItem { Uid = "SettingsPageLyricsHdrGlow/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect, ParentUid = "SettingsPageLyricsGlowEffect/Header" },
         new SettingSearchItem { Uid = "SettingsPageScope/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect, ParentUid = "SettingsPageLyricsGlowEffect/Header" },
         new SettingSearchItem { Uid = "SettingsPageLongSyllableDuration/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect, ParentUid = "SettingsPageLyricsGlowEffect/Header" },
         new SettingSearchItem { Uid = "SettingsPageAutoAdjust/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.LyricsEffect, ParentUid = "SettingsPageLyricsGlowEffect/Header" },
@@ -359,7 +378,59 @@ public static class SettingSearchItemExtensions
 
         new SettingSearchItem { Uid = "SettingsPageParallaxTilt/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.AlbumArt },
 
+        new SettingSearchItem { Uid = "SettingsPageSongInfoShadowAmount/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.AlbumArt },
         new SettingSearchItem { Uid = "AlbumArtAreaEffectSettingsControlSongInfoAutoScroll/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.AlbumArt },
+
+        // Lyrics window manager settings - Visual style settings
+
+        new SettingSearchItem { Uid = "SettingsPageVisualStylePreset/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+
+        new SettingSearchItem { Uid = "SettingsPagePixelation/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPagePixelationBlockSize/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPagePixelation/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPagePaletteQuantization/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageQuantizationLevels/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPagePaletteQuantization/Header" },
+        new SettingSearchItem { Uid = "SettingsPageQuantizationDither/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPagePaletteQuantization/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageScanlines/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageScanlines/Header" },
+        new SettingSearchItem { Uid = "SettingsPageScanlineDrift/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageScanlines/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageCrtCurvature/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageCrtCurvature/Header" },
+        new SettingSearchItem { Uid = "SettingsPageScreenCornerRadius/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageCrtCurvature/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPagePhosphorMask/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPagePhosphorMask/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageScreenFlicker/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageScreenFlicker/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageChromaticAberration/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageChromaticAberration/Header" },
+        new SettingSearchItem { Uid = "SettingsPageChromaticAberrationRadial/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageChromaticAberration/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageVhsJitter/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageVhsJitter/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageFilmLook/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageFilmLook/Header" },
+        new SettingSearchItem { Uid = "SettingsPageFilmGrainSize/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageFilmLook/Header" },
+        new SettingSearchItem { Uid = "SettingsPageFilmDust/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageFilmLook/Header" },
+        new SettingSearchItem { Uid = "SettingsPageFilmGateWeave/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageFilmLook/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageVignette/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageVignette/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageBloom/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageStyleStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageBloom/Header" },
+
+        new SettingSearchItem { Uid = "SettingsPageColorGrade/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle },
+        new SettingSearchItem { Uid = "SettingsPageColorGradeStrength/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageColorGrade/Header" },
+        new SettingSearchItem { Uid = "SettingsPageColorGradeBrightness/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageColorGrade/Header" },
+        new SettingSearchItem { Uid = "SettingsPageColorGradeContrast/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageColorGrade/Header" },
+        new SettingSearchItem { Uid = "SettingsPageColorGradeSaturation/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageColorGrade/Header" },
+        new SettingSearchItem { Uid = "SettingsPageColorGradeTemperature/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = LyricsWindowManagerSettingsSection.VisualStyle, ParentUid = "SettingsPageColorGrade/Header" },
 
         new SettingSearchItem { Uid = "SettingsPageMonitorLayout/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = null },
         new SettingSearchItem { Uid = "SettingsPageOpenDisplaySettings/Header", Section = SettingsSection.LyricsWindowMgr, Subsection = null, ParentUid = "SettingsPageMonitorLayout/Header" },

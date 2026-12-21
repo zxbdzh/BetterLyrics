@@ -54,6 +54,7 @@ public class SettingsService : ISettingsService
         AppSettings.LyricsCardSettings.PropertyChanged += AppSettings_PropertyChanged;
         AppSettings.DiscordSettings.PropertyChanged += AppSettings_PropertyChanged;
         AppSettings.HaloPixelBarSettings.PropertyChanged += AppSettings_PropertyChanged;
+        AppSettings.LastFMSettings.PropertyChanged += AppSettings_PropertyChanged;
 
         AppSettings.MediaSourceProvidersInfo.CollectionChanged += AppSettings_CollectionChanged;
         AppSettings.MediaSourceProvidersInfo.ItemPropertyChanged += AppSettings_ItemPropertyChanged;
@@ -171,6 +172,9 @@ public class SettingsService : ISettingsService
                 p => p.Provider,
                 p => new AlbumArtSearchProviderInfo(p, true)
             );
+
+            // 为历史配置补齐字段纠正的默认规则（例如 Apple Music 的「歌手 — 专辑」拆分）
+            x.EnsureFieldCorrectionRulesSeeded();
         }
     }
 

@@ -199,6 +199,39 @@
                                                                 Tag="WallpaperMode" />
                                                         </MenuFlyoutSubItem>
                                                         <MenuFlyoutItem x:Uid="LyricsWindowSettingsControlShare" Click="ShareMenuFlyoutItem_Click" />
+                                                        <MenuFlyoutSubItem x:Uid="LyricsWindowSettingsControlScreenshot" Tag="Screenshot">
+                                                            <MenuFlyoutItem
+                                                                x:Uid="LyricsWindowSettingsControlSaveScreenshot"
+                                                                Click="SaveScreenshotMenuFlyoutItem_Click"
+                                                                Tag="ScreenshotCapture" />
+                                                            <MenuFlyoutItem
+                                                                x:Uid="LyricsWindowSettingsControlSaveScreenshotAs"
+                                                                Click="SaveScreenshotAsMenuFlyoutItem_Click"
+                                                                Tag="ScreenshotCapture" />
+                                                            <MenuFlyoutItem
+                                                                x:Uid="LyricsWindowSettingsControlCopyScreenshot"
+                                                                Click="CopyScreenshotMenuFlyoutItem_Click"
+                                                                Tag="ScreenshotCapture" />
+                                                            <MenuFlyoutItem
+                                                                x:Uid="LyricsWindowSettingsControlOpenScreenshotFolder"
+                                                                Click="OpenScreenshotFolderMenuFlyoutItem_Click"
+                                                                Tag="ScreenshotOpen" />
+                                                        </MenuFlyoutSubItem>
+                                                        <MenuFlyoutSubItem x:Uid="LyricsWindowSettingsControlRecord" Tag="Record">
+                                                            <MenuFlyoutItem
+                                                                x:Uid="LyricsWindowSettingsControlStartRecording"
+                                                                Click="RecordToggleMenuFlyoutItem_Click"
+                                                                Tag="RecordToggle" />
+                                                            <ToggleMenuFlyoutItem
+                                                                x:Uid="LyricsWindowSettingsControlRecordIncludeAudio"
+                                                                Click="RecordIncludeAudioMenuFlyoutItem_Click"
+                                                                IsChecked="True"
+                                                                Tag="RecordIncludeAudio" />
+                                                            <MenuFlyoutItem
+                                                                x:Uid="LyricsWindowSettingsControlOpenRecordingsFolder"
+                                                                Click="OpenRecordingsFolderMenuFlyoutItem_Click"
+                                                                Tag="RecordOpen" />
+                                                        </MenuFlyoutSubItem>
                                                         <MenuFlyoutItem
                                                             x:Uid="SettingsPageDelete"
                                                             Click="DeleteMenuFlyoutItem_Click"
@@ -350,7 +383,10 @@
 
                     <!--  Window  -->
                     <controls:Case Value="{x:Bind enums:LyricsWindowManagerSettingsSection.Window}">
-                        <local:WindowSettingsControl x:Name="WindowSettingsView" LyricsWindowStatus="{x:Bind ViewModel.SelectedWindowStatus, Mode=OneWay}" />
+                        <local:WindowSettingsControl
+                            x:Name="WindowSettingsView"
+                            IsConfigNameVisible="{x:Bind ViewModel.IsConfigNameVisible, Mode=OneWay}"
+                            LyricsWindowStatus="{x:Bind ViewModel.SelectedWindowStatus, Mode=OneWay}" />
                     </controls:Case>
 
                     <!--  Layout  -->
@@ -370,12 +406,17 @@
 
                     <!--  Lyrics effect  -->
                     <controls:Case Value="{x:Bind enums:LyricsWindowManagerSettingsSection.LyricsEffect}">
-                        <local:LyricsEffectSettingsControl LyricsEffectSettings="{x:Bind ViewModel.SelectedWindowStatus.LyricsEffectSettings, Mode=OneWay}" />
+                        <local:LyricsEffectSettingsControl LyricsEffectSettings="{x:Bind ViewModel.SelectedWindowStatus.LyricsEffectSettings, Mode=OneWay}" LyricsWindowStatus="{x:Bind ViewModel.SelectedWindowStatus, Mode=OneWay}" />
                     </controls:Case>
 
-                    <!--  Lyrics background  -->
+                    <!--  Layers  -->
                     <controls:Case Value="{x:Bind enums:LyricsWindowManagerSettingsSection.LyricsBackground}">
                         <local:LyricsBackgroundSettingsControl LyricsBackgroundSettings="{x:Bind ViewModel.SelectedWindowStatus.LyricsBackgroundSettings, Mode=OneWay}" />
+                    </controls:Case>
+
+                    <!--  Visual style  -->
+                    <controls:Case Value="{x:Bind enums:LyricsWindowManagerSettingsSection.VisualStyle}">
+                        <local:VisualStyleSettingsControl VisualStyleSettings="{x:Bind ViewModel.SelectedWindowStatus.VisualStyleSettings, Mode=OneWay}" />
                     </controls:Case>
 
                 </controls:SwitchPresenter>

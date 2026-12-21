@@ -15,7 +15,6 @@ namespace BetterLyrics.Core.Implementations.Services;
 /// </summary>
 public class LastFmService : ILastFmService
 {
-    private readonly LastfmClient? _client;
     private readonly IGlobalToastProvider _globalToastProvider;
     private readonly ILastFmDialogProvider _lastFmDialogProvider;
     private readonly IPasswordVaultProvider _passwordVaultProvider;
@@ -23,7 +22,12 @@ public class LastFmService : ILastFmService
     private readonly ISongSearchMapService _songSearchMapService;
     private readonly ILauncherProvider _launcherProvider;
     private readonly ILogger<LastFmService> _logger;
+
+    private LastfmClient? _client;
+    private string? _apiKey;
+    private string? _sharedSecret;
     private string? _sessionKey;
+    private LastFMCredentialMode _credentialMode;
 
     public event EventHandler<LastFMUserChangedEventArgs>? UserChanged;
     public event EventHandler<LastFMIsAuthenticatedChangedEventArgs>? IsAuthenticatedChanged;
@@ -40,6 +44,16 @@ public class LastFmService : ILastFmService
                sharedSecret.Trim() != "Your shared secret here";
     }
 
+    public bool IsConfigured => HasConfiguredCredentials(_apiKey, _sharedSecret);
+
+    public LastFMCredentialMode CredentialMode => _credentialMode;
+
+    public bool SupportsProReads => _credentialMode == LastFMCredentialMode.Custom;
+
+    public string? ApiKey => _apiKey;
+
+    public string? SharedSecret => _sharedSecret;
+
     public LastFmService(ISettingsService settingsService,
         ISongSearchMapService songSearchMapService, IPasswordVaultProvider passwordVaultProvider,
         IGlobalToastProvider globalToastProvider,
@@ -54,17 +68,74 @@ public class LastFmService : ILastFmService
         _lastFmDialogProvider = lastFmDialogProvider;
         _logger = logger;
 
+        _credentialMode = ResolveInitialCredentialMode();
+        LoadCredentials();
+
         // 无密钥发行不创建客户端，也不恢复旧会话，避免启动时发送无效请求。
-        if (!HasConfiguredCredentials(LastFM.ApiKey, LastFM.SharedSecret))
+        if (!IsConfigured)
         {
             _logger.LogInformation("Last.fm is unavailable in this build because its credentials are not configured.");
             return;
         }
-        _client = new LastfmClient(LastFM.ApiKey, LastFM.SharedSecret);
-        _sessionKey = _passwordVaultProvider.Get(Core.Constants.App.AppName, LastFM.SessionKeyCredentialKey);
-        _logger.LogDebug("Last.fm service initialized. Session key present: {HasSessionKey}.",
-            !string.IsNullOrEmpty(_sessionKey));
+
+        _sessionKey = _passwordVaultProvider.Get(Core.Constants.App.AppName, LastFmApi.SessionKeyCredentialKey);
+        RebuildClient();
+
+        _logger.LogDebug("Last.fm service initialized. Mode: {Mode}. Session key present: {HasSessionKey}.",
+            _credentialMode, !string.IsNullOrEmpty(_sessionKey));
         _ = UpdateAuthStatusAsync();
+    }
+
+    public async Task ConfigureAsync(string? apiKey, string? sharedSecret)
+    {
+        var newApiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+        var newSharedSecret = string.IsNullOrWhiteSpace(sharedSecret) ? null : sharedSecret.Trim();
+
+        var modeChanged = _credentialMode != LastFMCredentialMode.Custom;
+        if (modeChanged)
+        {
+            _credentialMode = LastFMCredentialMode.Custom;
+            _settingsService.AppSettings.LastFMSettings.CredentialMode = _credentialMode;
+            _settingsService.TryWriteImmediately();
+        }
+
+        if (modeChanged || newApiKey != _apiKey || newSharedSecret != _sharedSecret)
+        {
+            _apiKey = newApiKey;
+            _sharedSecret = newSharedSecret;
+
+            SaveCredential(LastFmApi.ApiKeyCredentialKey, _apiKey);
+            SaveCredential(LastFmApi.SharedSecretCredentialKey, _sharedSecret);
+
+            // A session key is bound to the credentials that created it, so it has to be discarded.
+            ClearSession();
+
+            RebuildClient();
+
+            _logger.LogInformation("Last.fm API credentials were updated. Configured: {IsConfigured}.", IsConfigured);
+        }
+
+        await UpdateAuthStatusAsync();
+    }
+
+    public async Task SetCredentialModeAsync(LastFMCredentialMode mode)
+    {
+        if (_credentialMode == mode) return;
+
+        _credentialMode = mode;
+        _settingsService.AppSettings.LastFMSettings.CredentialMode = mode;
+        _settingsService.TryWriteImmediately();
+
+        LoadCredentials();
+
+        // A session key is bound to the credentials that created it, so it has to be discarded.
+        ClearSession();
+        RebuildClient();
+
+        _logger.LogInformation("Last.fm credential mode changed to {Mode}. Configured: {IsConfigured}.",
+            mode, IsConfigured);
+
+        await UpdateAuthStatusAsync();
     }
 
     public async Task ConfirmAuthAsync()
@@ -80,7 +151,7 @@ public class LastFmService : ILastFmService
             if (_client.Session != null && _client.Session.Authenticated)
             {
                 _sessionKey = _client.Session.SessionKey;
-                _passwordVaultProvider.Save(Core.Constants.App.AppName, LastFM.SessionKeyCredentialKey, _sessionKey);
+                SaveCredential(LastFmApi.SessionKeyCredentialKey, _sessionKey);
                 _logger.LogInformation("Last.fm authentication succeeded.");
                 await UpdateAuthStatusAsync();
                 return;
@@ -96,8 +167,7 @@ public class LastFmService : ILastFmService
 
     public async Task ConfirmUnAuthAsync()
     {
-        _sessionKey = null;
-        _passwordVaultProvider.Delete(Core.Constants.App.AppName, LastFM.SessionKeyCredentialKey);
+        ClearSession();
         _logger.LogInformation("Last.fm authentication cleared by the user.");
         await UpdateAuthStatusAsync();
     }
@@ -106,6 +176,7 @@ public class LastFmService : ILastFmService
     {
         if (_client == null)
         {
+            _logger.LogWarning("Last.fm authorization requested without user provided API credentials.");
             _globalToastProvider.Show("LastFMUnavailable", severity: MessageSeverity.Warning);
             return;
         }
@@ -132,13 +203,14 @@ public class LastFmService : ILastFmService
             _globalToastProvider.Show("LastFMUnavailable", severity: MessageSeverity.Warning);
             return;
         }
-        await _launcherProvider.LaunchUriAsync(new Uri(LastFM.UnAuthUrl));
+        await _launcherProvider.LaunchUriAsync(new Uri(LastFmApi.UnAuthUrl));
         await _lastFmDialogProvider.ShowUnAuthDialogAsync(ConfirmUnAuthAsync);
     }
 
     public async Task TrackAsync(SongInfo songInfo)
     {
-        if (_client != null && IsAuthenticated)
+        var client = _client;
+        if (IsAuthenticated && client != null)
         {
             var (mappedTitle, mappedArtist, mappedAlbum) = await _songSearchMapService.GetMappingAsync(songInfo);
 
@@ -151,7 +223,7 @@ public class LastFmService : ILastFmService
                     Album = mappedAlbum,
                     Date = DateTime.UtcNow
                 };
-                var resp = await _client.Track.ScrobbleAsync(scrobble);
+                var resp = await client.Track.ScrobbleAsync(scrobble);
                 if (resp != null && resp.Accepted == 0)
                 {
                     _logger.LogWarning("Last.fm scrobble was not accepted. Ignored: {Ignored}.", resp.Ignored);
@@ -177,13 +249,14 @@ public class LastFmService : ILastFmService
 
     public async Task UpdateNowPlayingAsync(SongInfo songInfo)
     {
-        if (_client != null && IsAuthenticated)
+        var client = _client;
+        if (IsAuthenticated && client != null)
         {
             var (mappedTitle, mappedArtist, mappedAlbum) = await _songSearchMapService.GetMappingAsync(songInfo);
 
             try
             {
-                var resp = await _client.Track.UpdateNowPlayingAsync(mappedTitle, mappedArtist, 0, mappedAlbum);
+                var resp = await client.Track.UpdateNowPlayingAsync(mappedTitle, mappedArtist, 0, mappedAlbum);
                 if (!resp)
                 {
                     _logger.LogWarning("Failed to update Last.fm now playing: {Title} - {Artist}.", mappedTitle,
@@ -209,19 +282,71 @@ public class LastFmService : ILastFmService
         await UpdateAuthStatusAsync();
     }
 
+    private LastFMCredentialMode ResolveInitialCredentialMode()
+    {
+        var settings = _settingsService.AppSettings.LastFMSettings;
+        if (settings.CredentialMode is { } savedMode)
+        {
+            return savedMode;
+        }
+
+        // Settings written before the credential-mode split have no value; infer from the vault.
+        var hasCustomCredentials =
+            !string.IsNullOrEmpty(_passwordVaultProvider.Get(Core.Constants.App.AppName, LastFmApi.ApiKeyCredentialKey)) &&
+            !string.IsNullOrEmpty(_passwordVaultProvider.Get(Core.Constants.App.AppName, LastFmApi.SharedSecretCredentialKey));
+        var migratedMode = hasCustomCredentials ? LastFMCredentialMode.Custom : LastFMCredentialMode.BuiltIn;
+        settings.CredentialMode = migratedMode;
+        return migratedMode;
+    }
+
+    private void LoadCredentials()
+    {
+        if (_credentialMode == LastFMCredentialMode.BuiltIn)
+        {
+            _apiKey = LastFM.ApiKey;
+            _sharedSecret = LastFM.SharedSecret;
+            return;
+        }
+
+        _apiKey = _passwordVaultProvider.Get(Core.Constants.App.AppName, LastFmApi.ApiKeyCredentialKey);
+        _sharedSecret = _passwordVaultProvider.Get(Core.Constants.App.AppName, LastFmApi.SharedSecretCredentialKey);
+    }
+
+    private void RebuildClient()
+    {
+        _client = IsConfigured ? new LastfmClient(_apiKey!, _sharedSecret!) : null;
+    }
+
+    private void SaveCredential(string key, string? value)
+    {
+        _passwordVaultProvider.Delete(Core.Constants.App.AppName, key);
+        if (!string.IsNullOrEmpty(value))
+        {
+            _passwordVaultProvider.Save(Core.Constants.App.AppName, key, value);
+        }
+    }
+
+    private void ClearSession()
+    {
+        _sessionKey = null;
+        _passwordVaultProvider.Delete(Core.Constants.App.AppName, LastFmApi.SessionKeyCredentialKey);
+    }
+
     private async Task UpdateAuthStatusAsync()
     {
-        IsAuthenticated = _client != null && !string.IsNullOrEmpty(_sessionKey);
-        if (_client != null && IsAuthenticated)
+        var client = _client;
+
+        IsAuthenticated = client != null && !string.IsNullOrEmpty(_sessionKey);
+        if (IsAuthenticated)
         {
-            _client.Session.SessionKey = _sessionKey;
+            client!.Session.SessionKey = _sessionKey;
         }
         IsAuthenticatedChanged?.Invoke(this, new LastFMIsAuthenticatedChangedEventArgs(IsAuthenticated));
-        if (_client != null && IsAuthenticated)
+        if (IsAuthenticated && SupportsProReads)
         {
             try
             {
-                User = await _client.User.GetInfoAsync(null);
+                User = await client!.User.GetInfoAsync(null);
                 _logger.LogInformation("Last.fm user information loaded: {UserName}.", User?.Name);
             }
             catch (Exception ex)
@@ -234,7 +359,14 @@ public class LastFmService : ILastFmService
         else
         {
             User = null;
-            _logger.LogDebug("Last.fm is not authenticated.");
+            if (IsAuthenticated)
+            {
+                _logger.LogDebug("Skipped Last.fm user info because the built-in key can only upload scrobbles.");
+            }
+            else
+            {
+                _logger.LogDebug("Last.fm is not authenticated.");
+            }
         }
 
         UserChanged?.Invoke(this, new LastFMUserChangedEventArgs(User));
@@ -242,7 +374,14 @@ public class LastFmService : ILastFmService
 
     public async Task<string?> GetAlbumArtUrlAsync(SongInfo songInfo)
     {
-        if (_client == null) return null;
+        var client = _client;
+        if (client == null) return null;
+        if (!SupportsProReads)
+        {
+            // Reading album art requires a Pro API key; the built-in key only uploads.
+            return null;
+        }
+
         try
         {
             var artist = songInfo.Artist ?? "";
@@ -251,7 +390,7 @@ public class LastFmService : ILastFmService
 
             if (!string.IsNullOrWhiteSpace(album))
             {
-                var albumInfo = await _client.Album.GetInfoAsync(artist, album);
+                var albumInfo = await client.Album.GetInfoAsync(artist, album);
                 if (albumInfo?.Images != null && albumInfo.Images.Count > 0)
                 {
                     var imgUrl = albumInfo.Images[albumInfo.Images.Count - 1].Url;
@@ -264,7 +403,7 @@ public class LastFmService : ILastFmService
 
             if (!string.IsNullOrWhiteSpace(track))
             {
-                var trackInfo = await _client.Track.GetInfoAsync(track, artist);
+                var trackInfo = await client.Track.GetInfoAsync(track, artist);
                 if (trackInfo?.Album?.Images != null && trackInfo.Album.Images.Count > 0)
                 {
                     var imgUrl = trackInfo.Album.Images[trackInfo.Album.Images.Count - 1].Url;

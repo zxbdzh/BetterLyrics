@@ -25,8 +25,29 @@
                         x:Uid="SettingsPageConfigName"
                         HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
                                                  Glyph=&#xE8AC;}"
-                        Visibility="{x:Bind LyricsWindowStatus.IsWorkArea, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        Visibility="{x:Bind IsConfigNameVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                         <TextBox Text="{x:Bind LyricsWindowStatus.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
+                    </controls:SettingsCard>
+                    <!--  目标显示器（所有模式均可改绑）  -->
+                    <controls:SettingsCard
+                        x:Uid="SettingsPageDockMonitor"
+                        HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
+                                                 Glyph=&#xE7F4;}"
+                        Visibility="{x:Bind ViewModel.IsManaged, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <ComboBox
+                                DisplayMemberPath="DisplayName"
+                                ItemsSource="{x:Bind ViewModel.Monitors, Mode=OneWay}"
+                                SelectedValue="{x:Bind LyricsWindowStatus.MonitorDeviceName, Mode=OneWay}"
+                                SelectedValuePath="GdiDeviceName"
+                                SelectionChanged="MonitorComboBox_SelectionChanged" />
+                            <Button
+                                Click="RefreshMonitorButton_Click"
+                                Content="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
+                                                      FontSize=12,
+                                                      Glyph=&#xE72C;}"
+                                Style="{ThemeResource GhostButtonStyle}" />
+                        </StackPanel>
                     </controls:SettingsCard>
                     <!--  工作区  -->
                     <controls:SettingsExpander
@@ -50,22 +71,6 @@
                                     <ComboBoxItem x:Uid="SettingsPageDockPlacementTop" />
                                     <ComboBoxItem x:Uid="SettingsPageDockPlacementBottom" />
                                 </ComboBox>
-                            </controls:SettingsCard>
-
-                            <controls:SettingsCard x:Uid="SettingsPageDockMonitor" IsEnabled="{x:Bind LyricsWindowStatus.IsWorkArea, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <ComboBox
-                                        DisplayMemberPath="DisplayName"
-                                        ItemsSource="{x:Bind ViewModel.Monitors, Mode=OneWay}"
-                                        SelectedValue="{x:Bind LyricsWindowStatus.MonitorDeviceName, Mode=TwoWay}"
-                                        SelectedValuePath="GdiDeviceName" />
-                                    <Button
-                                        Click="RefreshMonitorButton_Click"
-                                        Content="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
-                                                              FontSize=12,
-                                                              Glyph=&#xE72C;}"
-                                        Style="{ThemeResource GhostButtonStyle}" />
-                                </StackPanel>
                             </controls:SettingsCard>
 
                         </controls:SettingsExpander.Items>
@@ -164,8 +169,34 @@
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
+                    <!--  鼠标进入时更改不透明度  -->
+                    <controls:SettingsExpander x:Uid="WindowSettingsControlMouseEnterOpacity" HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons}, Glyph=&#xE7B3;}">
+                        <ToggleSwitch IsOn="{x:Bind LyricsWindowStatus.IsMouseEnterOpacityEnabled, Mode=TwoWay}" />
+                        <controls:SettingsExpander.Items>
+                            <controls:SettingsCard x:Uid="WindowSettingsControlMouseEnterOpacityValue" IsEnabled="{x:Bind LyricsWindowStatus.IsMouseEnterOpacityEnabled, Mode=OneWay}">
+                                <local:ExtendedSlider
+                                    Default="50"
+                                    Frequency="5"
+                                    Maximum="100"
+                                    Minimum="0"
+                                    Unit="%"
+                                    Value="{x:Bind LyricsWindowStatus.MouseEnterOpacity, Mode=TwoWay}" />
+                            </controls:SettingsCard>
+                        </controls:SettingsExpander.Items>
+                    </controls:SettingsExpander>
+
                     <controls:SettingsCard x:Uid="WindowSettingsControlSpoutOutput" HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons}, Glyph=&#xE8AD;}">
                         <ToggleSwitch IsOn="{x:Bind LyricsWindowStatus.IsSpoutOutputEnabled, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsCard x:Uid="WindowSettingsControlNdiOutput" HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons}, Glyph=&#xE774;}">
+                        <StackPanel
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="12">
+                            <HyperlinkButton Content="ndi.video" NavigateUri="https://ndi.video/" />
+                            <ToggleSwitch IsOn="{x:Bind LyricsWindowStatus.IsNdiOutputEnabled, Mode=TwoWay}" Toggled="NdiOutputToggle_Toggled" />
+                        </StackPanel>
                     </controls:SettingsCard>
 
                     <TextBlock
@@ -537,9 +568,9 @@
                         HorizontalContentAlignment="Stretch"
                         Header="Status">
                         <StackPanel>
-                            <local:PropertyRow Header="IsOverlayInputHelperRunning" Value="{x:Bind LyricsWindowStatus.IsOverlayInputHelperRunning, Mode=OneWay}" />
                             <local:PropertyRow Header="IsAlwaysOnTopPollingTimerRunning" Value="{x:Bind LyricsWindowStatus.IsAlwaysOnTopPollingTimerRunning, Mode=OneWay}" />
                             <local:PropertyRow Header="IsUnderlayColorTimerRunning" Value="{x:Bind LyricsWindowStatus.IsUnderlayColorTimerRunning, Mode=OneWay}" />
+                            <local:PropertyRow Header="IsCursorHoverPollTimerRunning" Value="{x:Bind LyricsWindowStatus.IsCursorHoverPollTimerRunning, Mode=OneWay}" />
                             <local:PropertyRow Header="WindowState" Value="{x:Bind LyricsWindowStatus.WindowState, Mode=OneWay}" />
                             <local:PropertyRow Header="HideReasons" Value="{x:Bind LyricsWindowStatus.HideReasons, Mode=OneWay}" />
                             <local:PropertyRow Header="WindowTheme" Value="{Binding ActualTheme, Converter={StaticResource EnumToIntConverter}, Mode=OneWay, RelativeSource={RelativeSource Mode=Self}}" />
@@ -550,6 +581,13 @@
                             <local:PropertyRow Header="IsFullscreen" Value="{x:Bind LyricsWindowStatus.IsFullscreen, Mode=OneWay}" />
                         </StackPanel>
                     </Expander>
+
+                    <TextBlock
+                        x:Uid="AboutControlNdiTrademark"
+                        Margin="12,0,12,12"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        TextWrapping="Wrap" />
 
                 </StackPanel>
             </Grid>

@@ -13,21 +13,10 @@
         <StackPanel Orientation="Horizontal">
             <TextBox
                 x:Name="TextBox"
+                IsEnabled="{x:Bind IsShortcutEnabled, Mode=OneWay}"
                 IsReadOnly="True"
                 KeyDown="TextBox_KeyDown"
                 Loaded="TextBox_Loaded" />
-            <Button
-                Margin="3,0,0,0"
-                HorizontalAlignment="Right"
-                Click="ClearButton_Click"
-                Content="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
-                                      FontSize=12,
-                                      Glyph=&#xE894;}"
-                Style="{ThemeResource GhostButtonStyle}">
-                <ToolTipService.ToolTip>
-                    <ToolTip x:Uid="SettingsPageClear" />
-                </ToolTipService.ToolTip>
-            </Button>
             <Button
                 Margin="3,0,0,0"
                 HorizontalAlignment="Right"
@@ -35,6 +24,7 @@
                 Content="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
                                       FontSize=12,
                                       Glyph=&#xE721;}"
+                IsEnabled="{x:Bind IsShortcutEnabled, Mode=OneWay}"
                 Style="{ThemeResource GhostButtonStyle}">
                 <ToolTipService.ToolTip>
                     <ToolTip x:Uid="SettingsPageCheckShortcut" />

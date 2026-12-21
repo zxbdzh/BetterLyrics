@@ -18,6 +18,7 @@ using BetterLyrics.WinUI3.Extensions;
 using BetterLyrics.WinUI3.Helpers.Lyrics.LyricsLayoutStrategy;
 using BetterLyrics.WinUI3.Models.Lyrics;
 using BetterLyrics.WinUI3.Providers;
+using BetterLyrics.WinUI3.Recorders;
 using BetterLyrics.WinUI3.Renderer;
 using BetterLyrics.WinUI3.Renderer.LyricsRenderer;
 using BetterLyrics.WinUI3.Renderer.SemanticEffectsRenderer;
@@ -27,17 +28,22 @@ using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Windows.Foundation;
+using Windows.Graphics.DirectX;
+using Windows.Storage;
 using Windows.Storage.Streams;
 using Windows.UI;
 
@@ -67,6 +73,20 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     public static readonly DependencyProperty AlbumArtRectProperty =
         DependencyProperty.Register(nameof(AlbumArtRect), typeof(Rect), typeof(NowPlayingCanvas),
             new PropertyMetadata(new Rect(), OnDependencyPropertyChanged));
+
+    public static readonly DependencyProperty AlbumArtHorizontalAlignmentProperty =
+        DependencyProperty.Register(nameof(AlbumArtHorizontalAlignment), typeof(AppHorizontalAlignment),
+            typeof(NowPlayingCanvas),
+            new PropertyMetadata(AppHorizontalAlignment.Center, OnDependencyPropertyChanged));
+
+    public static readonly DependencyProperty AlbumArtVerticalAlignmentProperty =
+        DependencyProperty.Register(nameof(AlbumArtVerticalAlignment), typeof(AppVerticalAlignment),
+            typeof(NowPlayingCanvas),
+            new PropertyMetadata(AppVerticalAlignment.Center, OnDependencyPropertyChanged));
+
+    public static readonly DependencyProperty AlbumArtNaturalSizeProperty =
+        DependencyProperty.Register(nameof(AlbumArtNaturalSize), typeof(Size), typeof(NowPlayingCanvas),
+            new PropertyMetadata(new Size()));
 
     public static readonly DependencyProperty NowPlayingBarRectProperty =
         DependencyProperty.Register(nameof(NowPlayingBarRect), typeof(Rect), typeof(NowPlayingCanvas),
@@ -144,16 +164,44 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         0.3f
     );
 
+    private readonly AlbumArtRenderer _albumArtRenderer = new();
     private readonly CompositionRenderer _compositionRenderer = new();
+
+    private TaskCompletionSource<InMemoryRandomAccessStream>? _pendingScreenshot;
+    private readonly VisualStyleRenderer _visualStyleRenderer = new();
     private readonly CoverBackgroundRenderer _coverRenderer = new();
 
+    private (string Path, bool IncludeAudio, TaskCompletionSource Completion)? _pendingRecording;
+    private readonly object _recordingGate = new();
+    private CanvasVideoRecorder? _videoRecorder;
+    private CanvasRenderTarget? _recordTarget;
+    private long _recordOrigin;
+    private long _recordLastFrame;
+    private bool _recordingAbortSignaled;
+
+    /// <summary>录制在画布内部中止时触发；停止与文件拷贝由页面统一处理。</summary>
+    public event Action? RecordingAborted;
+
+    public string? RecordingError { get; private set; }
+
+    /// <summary>本次录制是否实际带上了回环音频；请求了音频但没有可用设备时为 false。</summary>
+    public bool RecordingAudioEnabled { get; private set; }
+
+    /// <summary>最近一次录制最终落盘的临时文件路径。</summary>
+    public string? LastRecordingPath { get; private set; }
+
     private int _coverReloadVersion;
+    private string? _lastAppliedCoverSignature;
+    private bool _coverReloadPending;
+    private bool _isInViewport = true;
+    private bool _coverOverlayWasEnabled;
 
     private readonly DesktopWallpaperBackgroundRenderer _desktopWallpaperRenderer = new();
     private readonly EdgeFadeMaskRenderer _edgeFadeMaskRenderer = new();
     private readonly FluidBackgroundRenderer _fluidRenderer = new();
     private readonly FogRenderer _fogRenderer = new();
     private readonly SemanticEffectsRenderer _semanticEffectsRenderer = new();
+    private readonly SongInfoRenderer _songInfoRenderer = new();
 
     private IGsmtcService _gsmtcService = Ioc.Default.GetRequiredService<IGsmtcService>();
 
@@ -177,7 +225,6 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     );
 
     private readonly Debouncer _layoutDebouncer = new();
-    private readonly Debouncer _lyricsDebouncer = new();
 
     private readonly LyricsRenderer _lyricsRenderer = new();
 
@@ -190,6 +237,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     private readonly RaindropRenderer _raindropRenderer = new();
     private readonly Debouncer _scrollChangedDebouncer = new();
     private readonly ISettingsService _settingsService = Ioc.Default.GetRequiredService<ISettingsService>();
+    private DispatcherQueue? _uiDispatcherQueue;
     private readonly SnowRenderer _snowRenderer = new();
     private readonly ISystemUIProvider _systemUIProvider = Ioc.Default.GetRequiredService<ISystemUIProvider>();
 
@@ -198,9 +246,14 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     private readonly LyricsSynchronizer _synchronizer = new();
     private Rect _albumArtRect;
+    private AppHorizontalAlignment _albumArtHorizontalAlignment = AppHorizontalAlignment.Center;
+    private AppVerticalAlignment _albumArtVerticalAlignment = AppVerticalAlignment.Center;
     private double _canvasTargetScrollOffset;
     private TimeSpan _desktopWallpaperPathCheckTimer = TimeSpan.FromSeconds(1);
     private string? _loadedWallpaperPath;
+
+    private double _mouseScrollOffset;
+    private bool _isMouseScrollFoldRequested;
 
     private bool _isLayoutChanged;
     private bool _isLyricsChanged = true;
@@ -242,6 +295,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     private List<int>? _renderLineSourceIndices;
 
     private LyricsWindowStatus? _lyricsWindowStatus;
+    private HdrLyricsPresenter? _hdrPresenter;
 
     private Point _mousePosition = new(0, 0);
 
@@ -260,6 +314,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     private TimeSpan _songPositionWithOffset;
     private readonly ISpoutTextureProvider _spoutHook = Ioc.Default.GetRequiredService<ISpoutTextureProvider>();
+    private readonly INdiOutputProvider _ndiHook = Ioc.Default.GetRequiredService<INdiOutputProvider>();
     private (int Start, int End) _visibleRange;
 
     public TimeSpan SongPosition => _songPosition;
@@ -284,6 +339,44 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         get => (Rect)GetValue(AlbumArtRectProperty);
         set => SetValue(AlbumArtRectProperty, value);
     }
+
+    public AppHorizontalAlignment AlbumArtHorizontalAlignment
+    {
+        get => (AppHorizontalAlignment)GetValue(AlbumArtHorizontalAlignmentProperty);
+        set => SetValue(AlbumArtHorizontalAlignmentProperty, value);
+    }
+
+    public AppVerticalAlignment AlbumArtVerticalAlignment
+    {
+        get => (AppVerticalAlignment)GetValue(AlbumArtVerticalAlignmentProperty);
+        set => SetValue(AlbumArtVerticalAlignmentProperty, value);
+    }
+
+    /// <summary>
+    /// 当前封面的原始尺寸（DIP），供页面里的占位元素在 Auto 行 / 列中撑出正确尺寸。
+    /// </summary>
+    public Size AlbumArtNaturalSize
+    {
+        get => (Size)GetValue(AlbumArtNaturalSizeProperty);
+        set => SetValue(AlbumArtNaturalSizeProperty, value);
+    }
+
+    public void SetSongInfo(string? title, string? artist, string? album,
+        double titleFontSize, double artistFontSize, double albumFontSize) =>
+        _songInfoRenderer.SetContent(title, artist, album, titleFontSize, artistFontSize, albumFontSize);
+
+    public void SetSongInfoLayout(Rect title, Rect artist, Rect album) =>
+        _songInfoRenderer.SetLayout(title, artist, album);
+
+    public void SetSongInfoFontSizes(double title, double artist, double album) =>
+        _songInfoRenderer.SetFontSizes(title, artist, album);
+
+    public void SetSongInfoHover(SongInfoKind kind, bool hovered) => _songInfoRenderer.SetHover(kind, hovered);
+
+    public void SetSongInfoAlignment(SongInfoKind kind, SongInfoAlignment alignment) =>
+        _songInfoRenderer.SetAlignment(kind, alignment);
+
+    public void SetSongInfoOpacityTarget(double target) => _songInfoRenderer.SetOpacityTarget(target);
 
     public Rect NowPlayingBarRect
     {
@@ -378,7 +471,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
                 // 息屏期间画布被暂停，期间收到的封面变更消息可能没有成功加载（或被跳过），
                 // 亮屏后主动重新加载一次封面，避免背景一直停留在旧封面。
-                if (isDisplayOn) _ = ReloadCoverBackgroundResourcesAsync();
+                if (isDisplayOn) _ = ReloadCoverResourcesAsync(force: true);
             });
         }
     }
@@ -395,6 +488,9 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
                 oldValue?.LyricsStyleSettings.LyricsLayerOrder.CollectionChanged -= canvas.LyricsLayerOrder_CollectionChanged;
                 newValue?.LyricsStyleSettings.LyricsLayerOrder.CollectionChanged += canvas.LyricsLayerOrder_CollectionChanged;
 
+                oldValue?.PropertyChanged -= canvas.LyricsWindowStatus_PropertyChanged;
+                newValue?.PropertyChanged += canvas.LyricsWindowStatus_PropertyChanged;
+
                 canvas._lyricsWindowStatus = newValue;
                 canvas.RequestRelayout();
                 canvas.UpdatePalette();
@@ -404,6 +500,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
                 canvas._parallaxContext = (ParallaxTiltEffect)e.NewValue;
                 canvas._lyricsRenderer.ParallaxContext = canvas._parallaxContext;
                 canvas._fluidRenderer.ParallaxContext = canvas._parallaxContext;
+                canvas._albumArtRenderer.ParallaxContext = canvas._parallaxContext;
                 canvas._coverRenderer.ParallaxContext = canvas._parallaxContext;
                 canvas._snowRenderer.ParallaxContext = canvas._parallaxContext;
                 canvas._fogRenderer.ParallaxContext = canvas._parallaxContext;
@@ -413,6 +510,14 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             else if (e.Property == AlbumArtRectProperty)
             {
                 canvas._albumArtRect = (Rect)e.NewValue;
+            }
+            else if (e.Property == AlbumArtHorizontalAlignmentProperty)
+            {
+                canvas._albumArtHorizontalAlignment = (AppHorizontalAlignment)e.NewValue;
+            }
+            else if (e.Property == AlbumArtVerticalAlignmentProperty)
+            {
+                canvas._albumArtVerticalAlignment = (AppVerticalAlignment)e.NewValue;
             }
             else if (e.Property == LyricsStartXProperty)
             {
@@ -480,15 +585,114 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     {
         if (_lyricsWindowStatus == null) return;
 
-        var ds = args.DrawingSession;
+        var enableHdr = _lyricsWindowStatus.LyricsEffectSettings.IsLyricsHdrGlowEnabled;
+        var hdrVisible = _hdrPresenter?.TryDraw(sender, args.Timing, enableHdr) == true;
+        if (!hdrVisible || HasExternalOutput())
+            DrawFrame(sender, args.DrawingSession, args.Timing, 1, showOnCanvas: !hdrVisible);
 
-        var albumArtLayout = _lyricsWindowStatus.AlbumArtLayoutSettings;
+        ProcessPendingScreenshot(sender);
+        ProcessRecording(sender);
+    }
+
+    private void DrawFrame(ICanvasAnimatedControl sender, CanvasDrawingSession ds, CanvasTimingInformation timing,
+        float hdrHighlightGain, bool showOnCanvas = true)
+    {
+        if (_lyricsWindowStatus == null) return;
+
+        if (hdrHighlightGain == 1 && HasExternalOutput())
+        {
+            var finalTexture = _compositionRenderer.Render(
+                sender,
+                sender.Size,
+                sender.Dpi,
+                ColorExtensions.FromAppColor(Colors.Transparent),
+                sceneDs => DrawScene(sender, sceneDs, hdrHighlightGain));
+
+            if (_lyricsWindowStatus.IsSpoutOutputEnabled)
+                _spoutHook.SendTexture(finalTexture);
+
+            if (_lyricsWindowStatus.IsNdiOutputEnabled)
+            {
+                _ndiHook.TryInitialize(GetNdiSourceName(), (int)_lyricsWindowStatus.FPS);
+                _ndiHook.SendTexture(finalTexture);
+            }
+
+            if (!showOnCanvas) return;
+            ds.DrawImage(finalTexture);
+        }
+        else
+        {
+            DrawScene(sender, ds, hdrHighlightGain);
+        }
+
+        if (_lyricsWindowStatus.ShowDebugOverlay)
+        {
+            ds.DrawRectangle(
+                new Rect(_renderLyricsStartX, _renderLyricsStartY, _renderLyricsWidth, _renderLyricsHeight),
+                ColorExtensions.FromAppColor(Colors.Cyan), 1f);
+            ds.DrawLine(new Vector2(0, (float)sender.Size.Height / 2),
+                new Vector2((float)sender.Size.Width, (float)sender.Size.Height / 2),
+                ColorExtensions.FromAppColor(Colors.Cyan));
+
+            var debugText =
+                $"Spout Sender : {_spoutHook.SenderName ?? "Disabled"}\n" +
+                $"NDI Source   : {(_ndiHook.IsActive ? _ndiHook.SourceName : "Disabled")}\n" +
+                $"FPS          : {1.0 / timing.ElapsedTime.TotalSeconds:00.0} (Avg: {timing.UpdateCount / timing.TotalTime.TotalSeconds:00.0})\n" +
+                $"----------------------------------------\n" +
+                $"Render Pos   : [{(int)_renderLyricsStartX}, {(int)_renderLyricsStartY}]\n" +
+                $"Render Size  : [{(int)_renderLyricsWidth} x {(int)_renderLyricsHeight}]\n" +
+                $"Actual Size: {_layoutStrategy.CalculateActualSize(_renderLyricsLines)} px\n" +
+                $"----------------------------------------\n" +
+                $"Playing Line : #{_primaryPlayingLineIndex}\n" +
+                $"Hover Line   : #{CurrentHoveringLineIndex}\n" +
+                $"Visible Range: [{_visibleRange.Start} -> {_visibleRange.End}]\n" +
+                $"Total Lines  : {LyricsLayoutStrategyBase.CalculateMaxRange(_renderLyricsLines).End + 1}\n" +
+                $"----------------------------------------\n" +
+                $"Time         : {_songPosition:mm\\:ss} / {TimeSpan.FromMilliseconds(_gsmtcService.CurrentSongInfo.DurationMs):mm\\:ss}\n" +
+                $"Y Offset     : {_canvasScrollTransition.Value:0.00}\n" +
+                $"User Scroll  : {_mouseYScrollTransition.Value:0.00}\n" +
+                $"Total Offset : {_canvasScrollTransition.Value + _mouseYScrollTransition.Value:0.00}";
+
+            using (var format = new CanvasTextFormat
+            {
+                FontFamily = "Consolas",
+                FontSize = 13,
+                VerticalAlignment = CanvasVerticalAlignment.Top,
+                HorizontalAlignment = CanvasHorizontalAlignment.Left
+            })
+            using (var layout =
+                   new CanvasTextLayout(ds, debugText, format,
+                       2000f, 2000f))
+            {
+                var textBounds = layout.LayoutBounds;
+                var padding = 12f;
+                var margin = 12f;
+
+                var boxWidth = (float)textBounds.Width + padding * 2;
+                var boxHeight = (float)textBounds.Height + padding * 2;
+                var canvasWidth = (float)sender.Size.Width;
+
+                var xPos = canvasWidth - boxWidth - margin;
+                var yPos = margin;
+
+                var bgRect = new Rect(xPos, yPos, boxWidth, boxHeight);
+
+                ds.FillRectangle(bgRect, Color.FromArgb(128, 10, 10, 10));
+                ds.DrawRectangle(bgRect, ColorExtensions.FromAppColor(Colors.Cyan), 1.0f);
+                ds.DrawTextLayout(layout, new Vector2(xPos + padding, yPos + padding),
+                    ColorExtensions.FromAppColor(Colors.GreenYellow));
+            }
+
+            ds.DrawCircle(_mousePosition.ToVector2(), 1f, ColorExtensions.FromAppColor(Colors.Cyan));
+        }
+    }
+
+    private void DrawScene(ICanvasAnimatedControl sender, CanvasDrawingSession ds, float hdrHighlightGain)
+    {
+        if (_lyricsWindowStatus == null) return;
+
         var lyricsBg = _lyricsWindowStatus.LyricsBackgroundSettings;
-        var lyricsStyle = _lyricsWindowStatus.LyricsStyleSettings;
-        var lyricsEffect = _lyricsWindowStatus.LyricsEffectSettings;
         var albumStyle = _lyricsWindowStatus.AlbumArtLayoutSettings;
-
-        var songDuration = _gsmtcService.CurrentSongInfo.DurationMs;
 
         AppColor overlayColor;
         double finalOpacity;
@@ -513,89 +717,298 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             finalOpacity = lyricsBg.PureColorOverlayOpacity / 100.0;
         }
 
-        if (_lyricsWindowStatus.IsSpoutOutputEnabled)
-        {
-            var finalTexture = _compositionRenderer.Render(
-                sender,
-                sender.Size,
-                sender.Dpi,
-                ColorExtensions.FromAppColor(Colors.Transparent),
-                ds =>
-                {
-                    DrawCoreWithEdgeFeatheringHandled(sender, ds, bounds,
-                        ColorExtensions.FromAppColor(overlayColor), finalOpacity, lyricsStyle, albumStyle,
-                        lyricsBg);
-                });
+        void DrawLayers(CanvasDrawingSession layersDs) =>
+            DrawOrderedLayers(sender, layersDs, bounds,
+                ColorExtensions.FromAppColor(overlayColor), finalOpacity, albumStyle, lyricsBg, hdrHighlightGain);
 
-            ds.DrawImage(finalTexture);
-
-            _spoutHook.SendTexture(finalTexture);
-        }
+        var visualStyle = _lyricsWindowStatus.VisualStyleSettings;
+        if (visualStyle.HasAnyEffect)
+            _visualStyleRenderer.Draw(sender, ds, bounds, visualStyle, DrawLayers);
         else
+            DrawLayers(ds);
+    }
+
+    public Task<InMemoryRandomAccessStream> CaptureScreenshotAsync()
+    {
+        _pendingScreenshot?.TrySetCanceled();
+
+        var completion = new TaskCompletionSource<InMemoryRandomAccessStream>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingScreenshot = completion;
+        return completion.Task;
+    }
+
+    public void CancelScreenshot() => _pendingScreenshot = null;
+
+    private void ProcessPendingScreenshot(ICanvasAnimatedControl sender)
+    {
+        if (_pendingScreenshot is not { } completion) return;
+        _pendingScreenshot = null;
+        _ = CaptureScreenshotCoreAsync(sender, completion);
+    }
+
+    private async Task CaptureScreenshotCoreAsync(ICanvasAnimatedControl sender,
+        TaskCompletionSource<InMemoryRandomAccessStream> completion)
+    {
+        CanvasRenderTarget? target = null;
+        InMemoryRandomAccessStream? stream = null;
+        try
         {
-            DrawCoreWithEdgeFeatheringHandled(sender, ds, bounds, ColorExtensions.FromAppColor(overlayColor),
-                finalOpacity, lyricsStyle,
-                albumStyle, lyricsBg);
-        }
+            var size = sender.Size;
+            if (size.Width <= 0 || size.Height <= 0)
+                throw new InvalidOperationException("The lyrics canvas has no drawable area.");
 
-        if (_lyricsWindowStatus.ShowDebugOverlay)
-        {
-            ds.DrawRectangle(
-                new Rect(_renderLyricsStartX, _renderLyricsStartY, _renderLyricsWidth, _renderLyricsHeight),
-                ColorExtensions.FromAppColor(Colors.Cyan), 1f);
-            ds.DrawLine(new Vector2(0, (float)sender.Size.Height / 2),
-                new Vector2((float)sender.Size.Width, (float)sender.Size.Height / 2),
-                ColorExtensions.FromAppColor(Colors.Cyan));
+            // 与 Spout 输出同源：整帧场景重绘到离屏目标，因此截图包含全部 Win2D 视觉效果
+            target = new CanvasRenderTarget(sender, (float)size.Width, (float)size.Height, sender.Dpi,
+                DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Premultiplied);
 
-            var debugText =
-                $"Spout Sender : {_spoutHook.SenderName ?? "Disabled"}\n" +
-                $"FPS          : {1.0 / args.Timing.ElapsedTime.TotalSeconds:00.0} (Avg: {args.Timing.UpdateCount / args.Timing.TotalTime.TotalSeconds:00.0})\n" +
-                $"----------------------------------------\n" +
-                $"Render Pos   : [{(int)_renderLyricsStartX}, {(int)_renderLyricsStartY}]\n" +
-                $"Render Size  : [{(int)_renderLyricsWidth} x {(int)_renderLyricsHeight}]\n" +
-                $"Actual Size: {_layoutStrategy.CalculateActualSize(_renderLyricsLines)} px\n" +
-                $"----------------------------------------\n" +
-                $"Playing Line : #{_primaryPlayingLineIndex}\n" +
-                $"Hover Line   : #{CurrentHoveringLineIndex}\n" +
-                $"Visible Range: [{_visibleRange.Start} -> {_visibleRange.End}]\n" +
-                $"Total Lines  : {LyricsLayoutStrategyBase.CalculateMaxRange(_renderLyricsLines).End + 1}\n" +
-                $"----------------------------------------\n" +
-                $"Time         : {_songPosition:mm\\:ss} / {TimeSpan.FromMilliseconds(_gsmtcService.CurrentSongInfo.DurationMs):mm\\:ss}\n" +
-                $"Y Offset     : {_canvasScrollTransition.Value:0.00}\n" +
-                $"User Scroll  : {_mouseYScrollTransition.Value:0.00}";
-
-            using (var format = new CanvasTextFormat
+            using (var ds = target.CreateDrawingSession())
             {
-                FontFamily = "Consolas",
-                FontSize = 13,
-                VerticalAlignment = CanvasVerticalAlignment.Top,
-                HorizontalAlignment = CanvasHorizontalAlignment.Left
-            })
-            using (var layout =
-                   new CanvasTextLayout(args.DrawingSession, debugText, format,
-                       2000f, 2000f))
-            {
-                var textBounds = layout.LayoutBounds;
-                var padding = 12f;
-                var margin = 12f;
-
-                var boxWidth = (float)textBounds.Width + padding * 2;
-                var boxHeight = (float)textBounds.Height + padding * 2;
-                var canvasWidth = (float)sender.Size.Width;
-
-                var xPos = canvasWidth - boxWidth - margin;
-                var yPos = margin;
-
-                var bgRect = new Rect(xPos, yPos, boxWidth, boxHeight);
-
-                args.DrawingSession.FillRectangle(bgRect, Color.FromArgb(128, 10, 10, 10));
-                args.DrawingSession.DrawRectangle(bgRect, ColorExtensions.FromAppColor(Colors.Cyan), 1.0f);
-                args.DrawingSession.DrawTextLayout(layout, new Vector2(xPos + padding, yPos + padding),
-                    ColorExtensions.FromAppColor(Colors.GreenYellow));
+                ds.Clear(ColorExtensions.FromAppColor(Colors.Transparent));
+                DrawScene(sender, ds, 1);
             }
 
-            ds.DrawCircle(_mousePosition.ToVector2(), 1f, ColorExtensions.FromAppColor(Colors.Cyan));
+            stream = new InMemoryRandomAccessStream();
+            await target.SaveAsync(stream, CanvasBitmapFileFormat.Png);
+            stream.Seek(0);
+
+            if (completion.TrySetResult(stream)) stream = null;
         }
+        catch (Exception ex)
+        {
+            completion.TrySetException(ex);
+        }
+        finally
+        {
+            stream?.Dispose();
+            target?.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Starts an MP4 recording. The encoder is created on the next draw so the canvas
+    /// size and device are current; the returned task completes once recording is live.
+    /// </summary>
+    public Task StartRecordingAsync(string outputPath, bool includeAudio)
+    {
+        TaskCompletionSource completion;
+
+        lock (_recordingGate)
+        {
+            _pendingRecording?.Completion.TrySetCanceled();
+
+            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pendingRecording = (outputPath, includeAudio, completion);
+            _recordingAbortSignaled = false;
+            LastRecordingPath = null;
+        }
+
+        return completion.Task;
+    }
+
+    /// <summary>Stops recording and returns the finalized temporary file, if any.</summary>
+    public async Task<string?> StopRecordingAsync()
+    {
+        CanvasVideoRecorder? recorder;
+
+        // Draw 运行在 Win2D 渲染线程，停止请求来自 UI 线程：取出录制器与离屏目标时与其互斥
+        lock (_recordingGate)
+        {
+            if (_pendingRecording is { } pending)
+            {
+                _pendingRecording = null;
+                pending.Completion.TrySetCanceled();
+            }
+
+            recorder = _videoRecorder;
+            _videoRecorder = null;
+            _recordLastFrame = 0;
+
+            var target = _recordTarget;
+            _recordTarget = null;
+            target?.Dispose();
+        }
+
+        if (recorder == null) return null;
+
+        try
+        {
+            var path = await recorder.StopAsync();
+            RecordingError = recorder.Error;
+            if (path != null) LastRecordingPath = path;
+            return path;
+        }
+        finally
+        {
+            recorder.Dispose();
+        }
+    }
+
+    private void ProcessRecording(ICanvasAnimatedControl sender)
+    {
+        var abort = false;
+        string? abortReason = null;
+
+        lock (_recordingGate)
+        {
+            if (_pendingRecording is { } pending)
+            {
+                try
+                {
+                    InitializeRecording(sender, pending.Path, pending.IncludeAudio);
+                    pending.Completion.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    ReleaseRecordingResources();
+                    pending.Completion.TrySetException(ex);
+                    return;
+                }
+
+                _pendingRecording = null;
+            }
+
+            if (_videoRecorder != null)
+            {
+                if (_videoRecorder.HasFailed)
+                {
+                    abort = true;
+                    abortReason = _videoRecorder.Error;
+                }
+                else
+                {
+                    // 窗口帧率可能高于输出帧率，按 60fps 节拍抽帧；0.8 系数吸收绘制间隔抖动
+                    var interval = Stopwatch.Frequency / 60.0 * 0.8;
+                    var now = Stopwatch.GetTimestamp();
+
+                    if (_recordLastFrame == 0 || now - _recordLastFrame >= interval)
+                    {
+                        try
+                        {
+                            using (var ds = _recordTarget!.CreateDrawingSession())
+                            {
+                                ds.Clear(Microsoft.UI.Colors.Black);
+                                DrawRecordingScene(sender, ds);
+                            }
+
+                            var time = (long)((now - _recordOrigin) * (10_000_000.0 / Stopwatch.Frequency));
+                            if (_videoRecorder.SubmitFrame(_recordTarget, time))
+                            {
+                                _recordLastFrame = now;
+                            }
+                            else
+                            {
+                                abort = true;
+                                abortReason = _videoRecorder.Error;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            _videoRecorder.Fail(ex.Message);
+                            abort = true;
+                            abortReason = ex.Message;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (abort) _ = AbortRecordingAsync(abortReason);
+    }
+
+    private void InitializeRecording(ICanvasAnimatedControl sender, string outputPath, bool includeAudio)
+    {
+        var size = sender.Size;
+        if (size.Width <= 0 || size.Height <= 0 || sender.Dpi <= 0)
+            throw new InvalidOperationException("The lyrics canvas has no drawable area.");
+
+        var ratio = sender.Dpi / 96.0;
+        var pixelWidth = Math.Max(2, (int)Math.Round(size.Width * ratio));
+        var pixelHeight = Math.Max(2, (int)Math.Round(size.Height * ratio));
+        pixelWidth &= ~1; // H.264 4:2:0 需要偶数尺寸
+        pixelHeight &= ~1;
+
+        var target = new CanvasRenderTarget(sender,
+            (float)(pixelWidth * 96.0 / sender.Dpi),
+            (float)(pixelHeight * 96.0 / sender.Dpi),
+            sender.Dpi,
+            DirectXPixelFormat.B8G8R8A8UIntNormalized,
+            CanvasAlphaMode.Premultiplied);
+
+        var actualWidth = (int)target.SizeInPixels.Width;
+        var actualHeight = (int)target.SizeInPixels.Height;
+        if (actualWidth <= 0 || actualHeight <= 0 || (actualWidth & 1) != 0 || (actualHeight & 1) != 0)
+        {
+            target.Dispose();
+            throw new InvalidOperationException("The recording canvas size is not encodable.");
+        }
+
+        var recorder = new CanvasVideoRecorder(outputPath, actualWidth, actualHeight, 60, includeAudio);
+        var origin = Stopwatch.GetTimestamp();
+        try
+        {
+            recorder.Start(origin);
+        }
+        catch
+        {
+            recorder.Dispose();
+            target.Dispose();
+            throw;
+        }
+
+        _recordTarget = target;
+        _videoRecorder = recorder;
+        _recordOrigin = origin;
+        _recordLastFrame = 0;
+        RecordingError = null;
+        RecordingAudioEnabled = recorder.AudioEnabled;
+    }
+
+    private void DrawRecordingScene(ICanvasAnimatedControl sender, CanvasDrawingSession ds)
+    {
+        var targetSize = _recordTarget!.Size;
+        var scale = (float)Math.Min(targetSize.Width / sender.Size.Width, targetSize.Height / sender.Size.Height);
+        var offsetX = (float)((targetSize.Width - sender.Size.Width * scale) / 2);
+        var offsetY = (float)((targetSize.Height - sender.Size.Height * scale) / 2);
+
+        ds.Transform = Matrix3x2.CreateScale(scale) * Matrix3x2.CreateTranslation(offsetX, offsetY);
+        DrawScene(sender, ds, 1);
+        ds.Transform = Matrix3x2.Identity;
+    }
+
+    private async Task AbortRecordingAsync(string? reason)
+    {
+        bool signal;
+
+        lock (_recordingGate)
+        {
+            if (_videoRecorder == null && _pendingRecording == null) return;
+
+            signal = !_recordingAbortSignaled;
+            _recordingAbortSignaled = true;
+        }
+
+        try
+        {
+            await StopRecordingAsync();
+        }
+        catch
+        {
+            // 收尾失败时页面会以 RecordingError 反馈
+        }
+
+        RecordingError ??= reason;
+
+        if (signal) RecordingAborted?.Invoke();
+    }
+
+    private void ReleaseRecordingResources()
+    {
+        _recordTarget?.Dispose();
+        _recordTarget = null;
+        _videoRecorder?.Dispose();
+        _videoRecorder = null;
+        _recordLastFrame = 0;
     }
 
     private void Canvas_Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
@@ -661,27 +1074,40 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
         #region UpdateTargetScrollOffset
 
+        // 点击跳转：先把滚轮偏移折算进画布与各行的滚动量（视觉位置不变），
+        // 再由下面的滚动动画平滑过渡到目标句，避免跳转瞬间画面跳变
+        if (_isMouseScrollFoldRequested)
+        {
+            _isMouseScrollFoldRequested = false;
+
+            if (FoldMouseScrollOffset())
+            {
+                // 画布基准已被折算到当前视觉位置，需要滚回播放行；
+                // 若本帧播放行发生变化，下面的分支会用新目标覆盖
+                StartCanvasScrollTransition(lyricsEffect, false);
+            }
+
+            // 结束滚轮状态，让行偏移动画重新对目标滚动量起效（依赖属性只能在 UI 线程写）
+            _uiDispatcherQueue?.TryEnqueue(() =>
+            {
+                MouseScrollOffset = 0;
+                IsMouseScrolling = false;
+            });
+        }
+
         if (isPrimaryPlayingLineChanged || _isLayoutChanged || isGapLineChanged || _isPresentationAnimating)
         {
             var targetScroll = _layoutStrategy.CalculateTargetScrollOffset(_renderLyricsLines, _primaryPlayingLineIndex);
             if (targetScroll.HasValue)
             {
                 _canvasTargetScrollOffset = targetScroll.Value;
+
+                // 画布基准变化后，残留的滚轮偏移可能把视图顶出歌词范围（整屏空白），这里按新基准重新限制
+                ClampMouseScrollOffset(_canvasTargetScrollOffset);
             }
 
             // 排版变化立即更新滚动基准；歌词本身的过渡由各行的 OffsetTransition 完成
-            if (_isLayoutChanged || _isPresentationAnimating)
-            {
-                _canvasScrollTransition.JumpTo(_canvasTargetScrollOffset);
-            }
-            else
-            {
-                _canvasScrollTransition.SetDurationMs(lyricsEffect.LyricsScrollDuration);
-                _canvasScrollTransition.SetInterpolator(
-                    EasingHelper.GetInterpolatorByEasingType<double>(lyricsEffect.LyricsScrollEasingType,
-                        lyricsEffect.LyricsScrollEasingMode));
-                _canvasScrollTransition.Start(_canvasTargetScrollOffset);
-            }
+            StartCanvasScrollTransition(lyricsEffect, _isLayoutChanged || _isPresentationAnimating);
         }
 
         _canvasScrollTransition.Update(elapsedTime);
@@ -690,6 +1116,10 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
         _mouseYScrollTransition.Update(elapsedTime);
 
+        _albumArtRenderer.Update(sender, elapsedTime, _albumArtRect, _lyricsWindowStatus,
+            _albumArtHorizontalAlignment, _albumArtVerticalAlignment);
+        _songInfoRenderer.Update(sender, elapsedTime.TotalSeconds, _lyricsWindowStatus);
+
         CurrentHoveringLineIndex = _layoutStrategy.FindMouseHoverLineIndex(
             _renderLyricsLines,
             _isMouseInLyricsArea,
@@ -697,7 +1127,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             _canvasScrollTransition.Value + _mouseYScrollTransition.Value,
             isVerticalLayoutStrategy ? _renderLyricsStartX : _renderLyricsStartY,
             isVerticalLayoutStrategy ? _renderLyricsWidth : _renderLyricsHeight,
-            lyricsStyle.PlayingLineTopOffset / 100.0
+            _lyricsWindowStatus.EffectivePlayingLineTopOffsetFactor
         );
 
         // 空行占位不参与交互，避免点击时跳转到错误的时间
@@ -709,7 +1139,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             _canvasScrollTransition.Value + _mouseYScrollTransition.Value, // 当前滚动偏移
             isVerticalLayoutStrategy ? _renderLyricsStartX : _renderLyricsStartY,
             isVerticalLayoutStrategy ? _renderLyricsWidth : _renderLyricsHeight,
-            lyricsStyle.PlayingLineTopOffset / 100.0
+            _lyricsWindowStatus.EffectivePlayingLineTopOffsetFactor
         );
 
         var maxRange = LyricsLayoutStrategyBase.CalculateMaxRange(_renderLyricsLines);
@@ -764,7 +1194,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             _renderLyricsWidth,
             _renderLyricsHeight,
             _canvasTargetScrollOffset,
-            lyricsStyle.PlayingLineTopOffset / 100.0,
+            _lyricsWindowStatus.EffectivePlayingLineTopOffsetFactor,
             _lyricsWindowStatus.LyricsStyleSettings,
             _lyricsWindowStatus.LyricsEffectSettings,
             _canvasScrollTransition,
@@ -821,6 +1251,13 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         UpdateDesktopWallpaperSource(elapsedTime, lyricsBg.IsDesktopWallpaperOverlayEnabled);
 
         _coverRenderer.IsEnabled = lyricsBg.IsCoverOverlayEnabled;
+        if (_coverRenderer.IsEnabled && !_coverOverlayWasEnabled)
+        {
+            // 叠层从关闭切到开启时补回背景位图
+            _ = ReloadCoverResourcesAsync(force: true);
+        }
+
+        _coverOverlayWasEnabled = _coverRenderer.IsEnabled;
         _coverRenderer.Opacity = lyricsBg.CoverOverlayOpacity;
         _coverRenderer.BlurAmount = lyricsBg.CoverOverlayBlurAmount;
         _coverRenderer.Speed = lyricsBg.CoverOverlaySpeed;
@@ -854,9 +1291,12 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             _spectrumAnalyzer.CurrentBassEnergy, lyricsBg.RaindropOverlayBreathingIntensity,
             lyricsBg.IsRaindropOverlayParallaxEnabled);
 
+        var albumArtBounds = _albumArtRenderer.GetAlbumArtBounds(_albumArtRect,
+            _albumArtHorizontalAlignment, _albumArtVerticalAlignment);
+
         _spectrumRenderer.Update(
             sender,
-            lyricsBg.SpectrumPlacement, _albumArtRect, _spectrumAnalyzer.CurrentBassEnergy,
+            lyricsBg.SpectrumPlacement, albumArtBounds, _spectrumAnalyzer.CurrentBassEnergy,
             lyricsBg.SpectrumBreathingIntensity, lyricsBg.IsSpectrumOverlayParallaxEnabled);
 
         _semanticEffectsRenderer.Update(sender, elapsedTime, _spectrumAnalyzer.CurrentBassEnergy, 0, false, _songPositionWithOffset.TotalMilliseconds);
@@ -873,7 +1313,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             _lyricsRenderer.LyricsWidth = _renderLyricsWidth;
             _lyricsRenderer.LyricsHeight = _renderLyricsHeight;
             _lyricsRenderer.LyricsOpacity = _renderLyricsOpacity;
-            _lyricsRenderer.PlayingLineTopOffsetFactor = lyricsStyle.PlayingLineTopOffset / 100.0;
+            _lyricsRenderer.PlayingLineTopOffsetFactor = _lyricsWindowStatus.EffectivePlayingLineTopOffsetFactor;
             _lyricsRenderer.CurrentProgressMs = _songPositionWithOffset.TotalMilliseconds;
             _lyricsRenderer.LyricsWindowStatus = _lyricsWindowStatus;
             _lyricsRenderer.RenderLyricsLines = _renderLyricsLines;
@@ -883,11 +1323,19 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     private void Canvas_CreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
     {
+        // 设备资源重建会让录制用的离屏目标失效，停止并落盘已录内容
+        if (_videoRecorder != null || _pendingRecording != null)
+            _ = AbortRecordingAsync("The canvas device resources were reset.");
+
+        _hdrPresenter?.Reset();
         _compositionRenderer?.Dispose();
+        _visualStyleRenderer.ResetDeviceResources();
+        _albumArtRenderer.ResetDeviceResources();
+        _songInfoRenderer.ResetDeviceResources();
 
         var tasks = new[]
         {
-            ReloadCoverBackgroundResourcesAsync()
+            ReloadCoverResourcesAsync(force: true)
         };
         args.TrackAsyncAction(Task.WhenAll(tasks).AsAsyncAction());
 
@@ -901,6 +1349,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         _desktopWallpaperPathCheckTimer = TimeSpan.FromSeconds(1);
 
         InitSpectrumAnalyzer();
+        _ndiHook.Close();
         InitSpoutHook(sender);
 
         RequestRelayout();
@@ -911,6 +1360,14 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     protected override void OnLoaded()
     {
+        _uiDispatcherQueue = DispatcherQueue;
+        EffectiveViewportChanged += OnEffectiveViewportChanged;
+
+        _lyricsWindowStatus?.PropertyChanged -= LyricsWindowStatus_PropertyChanged;
+        _lyricsWindowStatus?.PropertyChanged += LyricsWindowStatus_PropertyChanged;
+
+        _hdrPresenter = HdrLyricsPresenter.TryCreate(HdrPanel, XamlRoot.ContentIslandEnvironment.AppWindowId,
+            (sender, ds, timing, gain) => DrawFrame(sender, ds, timing, gain));
         _monitorProvider.DisplayStatusChanged -= PowerManager_DisplayStatusChanged;
         _monitorProvider.DisplayStatusChanged += PowerManager_DisplayStatusChanged;
 
@@ -932,6 +1389,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     protected override void OnUnloaded()
     {
+        EffectiveViewportChanged -= OnEffectiveViewportChanged;
         WeakReferenceMessenger.Default.UnregisterAll(this, GsmtcMessageToken.BuiltIn);
         _monitorProvider.DisplayStatusChanged -= PowerManager_DisplayStatusChanged;
 
@@ -947,6 +1405,9 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             Canvas = null;
         }
 
+        _hdrPresenter?.Dispose();
+        _hdrPresenter = null;
+
         _lyricsRenderer.Dispose();
         _fluidRenderer.Dispose();
         _coverRenderer.Dispose();
@@ -956,6 +1417,8 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         _raindropRenderer.Dispose();
         _spectrumRenderer.Dispose();
         _semanticEffectsRenderer.Dispose();
+        _albumArtRenderer.Dispose();
+        _songInfoRenderer.Dispose();
 
         DisposeRenderLyricsLines();
         DisposeSpectrumAnalyzer();
@@ -963,14 +1426,29 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         _edgeFadeMaskRenderer.Dispose();
 
         _compositionRenderer?.Dispose();
+        _visualStyleRenderer.Dispose();
         _spoutHook.Close();
+        _ndiHook.Close();
 
+        _lyricsWindowStatus?.PropertyChanged -= LyricsWindowStatus_PropertyChanged;
         _lyricsWindowStatus?.LyricsStyleSettings.LyricsLayerOrder.CollectionChanged -=
             LyricsLayerOrder_CollectionChanged;
 
         _layoutDebouncer.Dispose();
-        _lyricsDebouncer.Dispose();
         _scrollChangedDebouncer.Dispose();
+    }
+
+    private void OnEffectiveViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
+    {
+        var isVisible = args.EffectiveViewport.Width > 0 && args.EffectiveViewport.Height > 0;
+        _isInViewport = isVisible;
+
+        // 被折叠 / 滚出视口期间跳过封面加载，重新可见时补一次
+        if (isVisible && _coverReloadPending)
+        {
+            _coverReloadPending = false;
+            _ = ReloadCoverResourcesAsync(force: true);
+        }
     }
 
     // ====
@@ -986,7 +1464,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     public void RequestRedraw()
     {
         Canvas?.Invalidate();
-        _ = ReloadCoverBackgroundResourcesAsync();
+        _ = ReloadCoverResourcesAsync(force: true);
     }
 
     public void HandlePointerExited(PointerRoutedEventArgs e)
@@ -1044,7 +1522,15 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         if (IsPointerInsideLyricsContainer(pointerPoint.Position))
         {
             var sourceLineIndex = GetSourceLineIndex(CurrentHoveringLineIndex);
-            if (sourceLineIndex >= 0) _ = _gsmtcService.ChangeLyricsLineAsync(sourceLineIndex);
+            if (sourceLineIndex >= 0)
+            {
+                // 滚轮偏移是相对“点击前”画布位置的临时增量，跳转后画布目标会变化，
+                // 不清零会把视图顶离目标句（表现为整屏空白后再回弹）。
+                // 交给画布线程折算进滚动量，视觉上不跳变，再平滑过渡到目标句。
+                _scrollChangedDebouncer.Cancel();
+                _isMouseScrollFoldRequested = true;
+                _ = _gsmtcService.ChangeLyricsLineAsync(sourceLineIndex);
+            }
         }
     }
 
@@ -1079,19 +1565,142 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
             maxOffset = 0;
         }
 
-        var currentTotalOffset = CurrentCanvasScroll + MouseScrollOffset;
+        var currentTotalOffset = CurrentCanvasScroll + _mouseScrollOffset;
 
         var targetTotalOffset = currentTotalOffset + adjustedDelta;
 
         targetTotalOffset = Math.Clamp(targetTotalOffset, minOffset, maxOffset);
 
-        MouseScrollOffset = targetTotalOffset - CurrentCanvasScroll;
+        _mouseScrollOffset = targetTotalOffset - CurrentCanvasScroll;
+        MouseScrollOffset = _mouseScrollOffset;
 
         _ = _scrollChangedDebouncer.RunAsync(() =>
         {
-            MouseScrollOffset = 0;
-            IsMouseScrolling = false;
+            _mouseScrollOffset = 0;
+
+            // 防抖回调在线程池线程上执行，依赖属性必须回到 UI 线程写入
+            var dispatcherQueue = _uiDispatcherQueue;
+            void Reset()
+            {
+                MouseScrollOffset = 0;
+                IsMouseScrolling = false;
+            }
+
+            if (dispatcherQueue == null || dispatcherQueue.HasThreadAccess) Reset();
+            else dispatcherQueue.TryEnqueue(Reset);
         }, 3000);
+    }
+
+    /// <summary>
+    /// 清除用户滚轮偏移。滚轮偏移是相对“当时”画布滚动位置的临时增量，
+    /// 点击跳转、切歌等改变画布目标后它就会变成过期值，继续叠加会把视图顶离目标句。
+    /// 只能在 UI 线程调用。
+    /// </summary>
+    private void ResetMouseScrollOffset()
+    {
+        _scrollChangedDebouncer.Cancel();
+
+        _mouseScrollOffset = 0;
+        MouseScrollOffset = 0;
+        _mouseYScrollTransition.JumpTo(0);
+
+        IsMouseScrolling = false;
+    }
+
+    /// <summary>
+    /// 从任意线程请求清除用户滚轮偏移
+    /// </summary>
+    private void RequestResetMouseScrollOffset()
+    {
+        var dispatcherQueue = _uiDispatcherQueue;
+        if (dispatcherQueue == null) return;
+
+        if (dispatcherQueue.HasThreadAccess) ResetMouseScrollOffset();
+        else dispatcherQueue.TryEnqueue(ResetMouseScrollOffset);
+    }
+
+    /// <summary>
+    /// 把用户滚轮偏移折算进画布滚动与每一行的滚动量：各行的绘制位置 = 滚轮偏移 + 行偏移，
+    /// 两者同时加上该偏移、再把滚轮偏移清零，画面保持不变，随后由滚动动画平滑过渡到目标句。
+    /// 本方法在画布更新线程上调用，不能读写依赖属性。
+    /// 返回是否发生了折算。
+    /// </summary>
+    private bool FoldMouseScrollOffset()
+    {
+        var userScrollOffset = _mouseYScrollTransition.Value;
+        if (Math.Abs(userScrollOffset) < 0.01) return false;
+
+        _canvasScrollTransition.JumpTo(_canvasScrollTransition.Value + userScrollOffset);
+
+        if (_renderLyricsLines != null)
+        {
+            foreach (var line in _renderLyricsLines)
+            {
+                line.OffsetTransition.JumpTo(line.OffsetTransition.Value + userScrollOffset);
+            }
+        }
+
+        _mouseScrollOffset = 0;
+        _mouseYScrollTransition.JumpTo(0);
+
+        return true;
+    }
+
+    /// <summary>
+    /// 按当前目标滚动量启动画布滚动过渡（jump 为 true 时立即对齐，用于排版变化）
+    /// </summary>
+    private void StartCanvasScrollTransition(LyricsEffectSettings lyricsEffect, bool jump)
+    {
+        if (jump)
+        {
+            _canvasScrollTransition.JumpTo(_canvasTargetScrollOffset);
+            return;
+        }
+
+        _canvasScrollTransition.SetDurationMs(lyricsEffect.LyricsScrollDuration);
+        _canvasScrollTransition.SetInterpolator(
+            EasingHelper.GetInterpolatorByEasingType<double>(lyricsEffect.LyricsScrollEasingType,
+                lyricsEffect.LyricsScrollEasingMode));
+        _canvasScrollTransition.Start(_canvasTargetScrollOffset);
+    }
+
+    /// <summary>
+    /// 把“画布滚动 + 用户滚轮偏移”的总量限制在歌词内容范围内，
+    /// 保证画布目标变化（跳转 / 切歌 / 排版变化）后视图不会停在歌词之外。
+    /// 本方法在画布更新线程上调用，不能读写依赖属性。
+    /// </summary>
+    private void ClampMouseScrollOffset(double canvasScrollOffset)
+    {
+        if (_mouseScrollOffset == 0 && _mouseYScrollTransition.Value == 0) return;
+
+        var actualSize = ActualLyricsSize;
+        if (actualSize <= 0) return;
+
+        var isVertical = _lyricsWindowStatus?.LyricsStyleSettings.LyricsLayoutOrientation ==
+                         LyricsLayoutOrientation.Vertical;
+
+        var minTotalOffset = isVertical ? 0 : -actualSize;
+        var maxTotalOffset = isVertical ? actualSize : 0;
+
+        var userScrollOffset = _mouseYScrollTransition.Value;
+        var totalOffset = canvasScrollOffset + userScrollOffset;
+        var clampedTotalOffset = Math.Clamp(totalOffset, minTotalOffset, maxTotalOffset);
+        if (Math.Abs(clampedTotalOffset - totalOffset) < 0.01) return;
+
+        var clampedUserScrollOffset = clampedTotalOffset - canvasScrollOffset;
+
+        // 先用修正值替换字段，后续滚轮事件与目标变化都以它为准
+        _mouseScrollOffset = clampedUserScrollOffset;
+
+        // 依赖属性与过渡值只能在 UI 线程更新
+        _uiDispatcherQueue?.TryEnqueue(() =>
+        {
+            MouseScrollOffset = clampedUserScrollOffset;
+
+            // 过期偏移可能还在过渡中，直接跳到修正后的位置，避免画面继续空白
+            if (Math.Abs(_mouseYScrollTransition.Value - clampedUserScrollOffset) > 0.01)
+                _mouseYScrollTransition.JumpTo(clampedUserScrollOffset);
+        });
     }
 
     private bool IsPointerInsideLyricsContainer(Point position)
@@ -1106,72 +1715,130 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     // ====
 
-    private void DrawCore(ICanvasAnimatedControl sender, CanvasDrawingSession ds,
+    private void DrawOrderedLayers(ICanvasAnimatedControl sender, CanvasDrawingSession ds,
         Rect bounds, Color overlayColor, double finalOpacity,
-        LyricsStyleSettings lyricsStyle, AlbumArtAreaStyleSettings albumStyle, LyricsBackgroundSettings lyricsBg)
+        AlbumArtAreaStyleSettings albumStyle, LyricsBackgroundSettings lyricsBg, float hdrHighlightGain)
     {
         if (_lyricsWindowStatus == null) return;
 
-        PureColorBackgroundRenderer.Draw(
-            ds,
-            bounds,
-            overlayColor,
-            finalOpacity,
-            lyricsBg.IsPureColorOverlayEnabled
-        );
+        IReadOnlyList<LyricsOverlayLayerConfig> order = lyricsBg.OverlayLayerOrder;
+        if (order == null || order.Count == 0)
+            order = LyricsBackgroundSettings.CreateDefaultOverlayLayerOrder();
 
-        _desktopWallpaperRenderer.Draw(sender, ds);
+        var useEdgeFeathering = _lyricsWindowStatus.IsEdgeFeatheringEnabled &&
+                                _edgeFadeMaskRenderer.Brush != null;
 
-        _coverRenderer.Draw(sender, ds, lyricsBg.IsCoverOverlayBrethingEffectEnabled);
+        // 连续的可羽化叠层共用一个遮罩段；封面与歌曲信息不参与羽化，并切断遮罩段
+        CanvasActiveLayer? maskLayer = null;
 
-        _fluidRenderer.Draw(sender, ds, lyricsBg.IsFluidOverlayBrethingEffectEnabled);
-
-        if (_spectrumAnalyzer.IsCapturing)
-            _spectrumRenderer.Draw(
-                sender,
-                ds,
-                _spectrumAnalyzer?.SmoothSpectrum,
-                _spectrumAnalyzer?.BarCount ?? 1,
-                lyricsBg.IsSpectrumOverlayEnabled,
-                lyricsBg.IsSpectrumGlowEffectEnabled,
-                lyricsBg.IsSpectrumBrethingEffectEnabled,
-                lyricsBg.SpectrumOpacity / 100.0f,
-                lyricsBg.SpectrumPlacement,
-                lyricsBg.SpectrumStyle,
-                sender.Size.Width,
-                sender.Size.Height,
-                ColorExtensions.FromAppColor(_lyricsWindowStatus.WindowPalette.SpectrumColor),
-                _albumArtRect,
-                albumStyle.CoverImageRadius
-            );
-
-        _snowRenderer.Draw(sender, ds, lyricsBg.IsSnowFlakeOverlayBrethingEffectEnabled);
-
-        _fogRenderer.Draw(sender, ds, lyricsBg.IsFogOverlayBrethingEffectEnabled);
-
-        _raindropRenderer.Draw(sender, ds, lyricsBg.IsRaindropOverlayBrethingEffectEnabled);
-
-        _semanticEffectsRenderer.Draw(sender, ds, false);
-
-        if (_renderLyricsOpacity == 1) _lyricsRenderer.Draw(sender, ds);
-    }
-
-    private void DrawCoreWithEdgeFeatheringHandled(ICanvasAnimatedControl sender, CanvasDrawingSession ds,
-        Rect bounds, Color overlayColor, double finalOpacity,
-        LyricsStyleSettings lyricsStyle, AlbumArtAreaStyleSettings albumStyle, LyricsBackgroundSettings lyricsBg)
-    {
-        if (_lyricsWindowStatus == null) return;
-
-        if (_lyricsWindowStatus.IsEdgeFeatheringEnabled && _edgeFadeMaskRenderer.Brush != null)
+        void OpenMask()
         {
-            using (ds.CreateLayer(_edgeFadeMaskRenderer.Brush))
+            if (useEdgeFeathering && maskLayer == null)
+                maskLayer = ds.CreateLayer(_edgeFadeMaskRenderer.Brush);
+        }
+
+        void CloseMask()
+        {
+            maskLayer?.Dispose();
+            maskLayer = null;
+        }
+
+        // 列表按“越靠上越靠前”存储，绘制时从后往前遍历
+        for (var i = order.Count - 1; i >= 0; i--)
+        {
+            switch (order[i].LayerType)
             {
-                DrawCore(sender, ds, bounds, overlayColor, finalOpacity, lyricsStyle, albumStyle, lyricsBg);
+                case LyricsOverlayLayerType.AlbumArt:
+                    CloseMask();
+                    _albumArtRenderer.Draw(sender, ds, _albumArtRect, _lyricsWindowStatus,
+                        _albumArtHorizontalAlignment, _albumArtVerticalAlignment);
+                    break;
+                case LyricsOverlayLayerType.SongInfo:
+                    CloseMask();
+                    _songInfoRenderer.Draw(ds, _lyricsWindowStatus);
+                    break;
+                default:
+                    OpenMask();
+                    DrawMaskableLayer(sender, ds, order[i].LayerType, bounds, overlayColor,
+                        finalOpacity, albumStyle, lyricsBg, hdrHighlightGain);
+                    break;
             }
         }
-        else
+
+        CloseMask();
+    }
+
+    private void DrawMaskableLayer(ICanvasAnimatedControl sender, CanvasDrawingSession ds,
+        LyricsOverlayLayerType layerType, Rect bounds, Color overlayColor, double finalOpacity,
+        AlbumArtAreaStyleSettings albumStyle, LyricsBackgroundSettings lyricsBg, float hdrHighlightGain)
+    {
+        if (_lyricsWindowStatus == null) return;
+
+        switch (layerType)
         {
-            DrawCore(sender, ds, bounds, overlayColor, finalOpacity, lyricsStyle, albumStyle, lyricsBg);
+            case LyricsOverlayLayerType.PureColor:
+                PureColorBackgroundRenderer.Draw(
+                    ds,
+                    bounds,
+                    overlayColor,
+                    finalOpacity,
+                    lyricsBg.IsPureColorOverlayEnabled
+                );
+                break;
+
+            case LyricsOverlayLayerType.DesktopWallpaper:
+                _desktopWallpaperRenderer.Draw(sender, ds);
+                break;
+
+            case LyricsOverlayLayerType.CoverOverlay:
+                _coverRenderer.Draw(sender, ds, lyricsBg.IsCoverOverlayBrethingEffectEnabled);
+                break;
+
+            case LyricsOverlayLayerType.Fluid:
+                _fluidRenderer.Draw(sender, ds, lyricsBg.IsFluidOverlayBrethingEffectEnabled);
+                break;
+
+            case LyricsOverlayLayerType.Spectrum:
+                if (_spectrumAnalyzer.IsCapturing)
+                    _spectrumRenderer.Draw(
+                        sender,
+                        ds,
+                        _spectrumAnalyzer?.SmoothSpectrum,
+                        _spectrumAnalyzer?.BarCount ?? 1,
+                        lyricsBg.IsSpectrumOverlayEnabled,
+                        lyricsBg.IsSpectrumGlowEffectEnabled,
+                        lyricsBg.IsSpectrumBrethingEffectEnabled,
+                        lyricsBg.SpectrumOpacity / 100.0f,
+                        lyricsBg.SpectrumPlacement,
+                        lyricsBg.SpectrumStyle,
+                        sender.Size.Width,
+                        sender.Size.Height,
+                        ColorExtensions.FromAppColor(_lyricsWindowStatus.WindowPalette.SpectrumColor),
+                        _albumArtRenderer.GetAlbumArtBounds(_albumArtRect, _albumArtHorizontalAlignment,
+                            _albumArtVerticalAlignment),
+                        albumStyle.CoverImageRadius
+                    );
+                break;
+
+            case LyricsOverlayLayerType.SnowFlake:
+                _snowRenderer.Draw(sender, ds, lyricsBg.IsSnowFlakeOverlayBrethingEffectEnabled);
+                break;
+
+            case LyricsOverlayLayerType.Fog:
+                _fogRenderer.Draw(sender, ds, lyricsBg.IsFogOverlayBrethingEffectEnabled);
+                break;
+
+            case LyricsOverlayLayerType.Raindrop:
+                _raindropRenderer.Draw(sender, ds, lyricsBg.IsRaindropOverlayBrethingEffectEnabled);
+                break;
+
+            case LyricsOverlayLayerType.SemanticEffect:
+                _semanticEffectsRenderer.Draw(sender, ds, false);
+                break;
+
+            case LyricsOverlayLayerType.Lyrics:
+                if (_renderLyricsOpacity == 1) _lyricsRenderer.Draw(sender, ds, hdrHighlightGain);
+                break;
         }
     }
 
@@ -1179,6 +1846,25 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     {
         _spoutHook.Close();
         _spoutHook.Initialize(sender.Device, $"BetterLyrics ({_lyricsWindowStatus?.GetHashCode()})");
+    }
+
+    private bool HasExternalOutput() =>
+        _lyricsWindowStatus?.IsSpoutOutputEnabled == true ||
+        _lyricsWindowStatus?.IsNdiOutputEnabled == true;
+
+    private string GetNdiSourceName()
+    {
+        var name = _lyricsWindowStatus?.Name;
+        return string.IsNullOrWhiteSpace(name)
+            ? $"BetterLyrics ({_lyricsWindowStatus?.GetHashCode()})"
+            : $"BetterLyrics - {name}";
+    }
+
+    private void LyricsWindowStatus_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LyricsWindowStatus.IsNdiOutputEnabled) &&
+            _lyricsWindowStatus?.IsNdiOutputEnabled != true)
+            _ndiHook.Close();
     }
 
     private void InitSpectrumAnalyzer()
@@ -1198,6 +1884,36 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         if (_spectrumAnalyzer.IsCapturing) _spectrumAnalyzer.StopCapture();
 
         _spectrumAnalyzer.Dispose();
+    }
+
+    private static (bool HasTranslation, bool HasPhonetic) ComputeAuxiliaryLyrics(
+        IList<RenderLyricsLine>? lines, TranslationSettings translationSettings)
+    {
+        if (lines == null || lines.Count == 0) return default;
+
+        var translationEnabled = translationSettings.IsTranslationEnabled;
+        var phoneticEnabled =
+            translationSettings.IsMandarinRomanizationEnabled ||
+            translationSettings.IsCantoneseRomanizationEnabled ||
+            translationSettings.IsJapaneseRomanizationEnabled ||
+            translationSettings.IsKoreanRomanizationEnabled;
+
+        if (!translationEnabled && !phoneticEnabled) return default;
+
+        var hasTranslation = false;
+        var hasPhonetic = false;
+
+        foreach (var line in lines)
+        {
+            if (translationEnabled && !hasTranslation && !string.IsNullOrWhiteSpace(line.SecondaryText))
+                hasTranslation = true;
+            if (phoneticEnabled && !hasPhonetic && !string.IsNullOrWhiteSpace(line.TertiaryText))
+                hasPhonetic = true;
+
+            if ((!translationEnabled || hasTranslation) && (!phoneticEnabled || hasPhonetic)) break;
+        }
+
+        return (hasTranslation, hasPhonetic);
     }
 
     private void TriggerRelayout()
@@ -1268,6 +1984,9 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
                 EnsureRenderLyricsLinesPreservedAnimation(renderLines);
 
+                var palette = _lyricsWindowStatus.WindowPalette;
+                foreach (var line in renderLines) line.InitializeColorTransitions(palette);
+
                 // 间隙始终按完整歌词（含空行标记）计算，且不预先过滤时长
                 _gapInputs = sourceLines
                     .Select(x => new LyricsGapLine(x.StartMs, x.EndMs, x.IsGapLine))
@@ -1294,6 +2013,15 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         {
             _lyricsGaps = BuildLyricsGaps();
             _isGapListChanged = false;
+        }
+
+        if (_isLayoutChanged || _isSoftLayoutChanged)
+        {
+            // 只在歌词真正变化（换歌 / 译文回填 / 样式重排）时扫描，避免逐帧遍历
+            var (hasTranslation, hasPhonetic) =
+                ComputeAuxiliaryLyrics(_renderLyricsLines, _settingsService.AppSettings.TranslationSettings);
+            _lyricsWindowStatus.HasTranslationLyrics = hasTranslation;
+            _lyricsWindowStatus.HasPhoneticLyrics = hasPhonetic;
         }
 
         if (_renderLyricsLines == null) return;
@@ -1612,7 +2340,9 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     private void RequestReloadLyrics()
     {
-        _ = _lyricsDebouncer.RunAsync(() => { _isLyricsChanged = true; });
+        // 不再延迟：切歌时新数据（加载占位）要赶在播放位置归零前替换旧歌词，
+        // 否则旧歌词会先滚回第一行再被替换
+        _isLyricsChanged = true;
     }
 
     /// <summary>
@@ -1853,15 +2583,20 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
     {
         if (_gsmtcService.CurrentIsPlaying)
         {
-            _songPosition += elapsedTime;
-            _songPositionWithOffset = _songPosition +
-                TimeSpan.FromMilliseconds(_gsmtcService.CurrentMediaSourceProviderInfo?.PositionOffset ?? 0);
+            ApplySongPosition(_songPosition + elapsedTime);
         }
+    }
+
+    private void ApplySongPosition(TimeSpan position)
+    {
+        _songPosition = position;
+        _songPositionWithOffset = position +
+            TimeSpan.FromMilliseconds(_gsmtcService.CurrentMediaSourceProviderInfo?.PositionOffset ?? 0);
     }
 
     private void ResetPlaybackState()
     {
-        _songPosition = TimeSpan.Zero;
+        ApplySongPosition(TimeSpan.Zero);
     }
 
     private void UpdateDesktopWallpaperSource(TimeSpan elapsedTime, bool isEnabled)
@@ -1890,20 +2625,61 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         _desktopWallpaperRenderer.SetWallpaperPath(Canvas, path);
     }
 
-    private async Task ReloadCoverBackgroundResourcesAsync()
+    private void SetAlbumArtNaturalSize(Size size)
     {
-        if (Canvas == null) return;
+        if (DispatcherQueue.HasThreadAccess) AlbumArtNaturalSize = size;
+        else DispatcherQueue.TryEnqueue(() => AlbumArtNaturalSize = size);
+    }
+
+    private async Task ReloadCoverResourcesAsync(bool force = false)
+    {
+        // 封面消息可能来自后台线程；CanvasBitmap 必须与画布控件在同一线程创建，
+        // 否则跨线程使用画布设备会让显卡驱动在绘制时崩溃
+        var uiDispatcher = _uiDispatcherQueue;
+        if (uiDispatcher != null && !uiDispatcher.HasThreadAccess)
+        {
+            uiDispatcher.TryEnqueue(() => _ = ReloadCoverResourcesAsync(force));
+            return;
+        }
+
+        var canvas = Canvas;
+        if (canvas == null) return;
+
+        if (!force && !_isInViewport)
+        {
+            _coverReloadPending = true;
+            return;
+        }
+
+        _coverReloadPending = false;
 
         var reloadVersion = ++_coverReloadVersion;
 
         try
         {
-            if (Canvas.Device == null) return;
+            if (canvas.Device == null) return;
 
             var imageBytes = _gsmtcService.AlbumArtBytes;
+            var signature = ComputeCoverSignature(imageBytes);
+            if (!force && signature == _lastAppliedCoverSignature) return;
+
             if (imageBytes == null || imageBytes.Length == 0)
             {
                 _coverRenderer.SetCoverBitmap(null);
+
+                var placeholder = await LoadPlaceholderCoverAsync();
+                if (placeholder != null && reloadVersion == _coverReloadVersion &&
+                    ReferenceEquals(placeholder.Device, canvas.Device))
+                {
+                    SetAlbumArtNaturalSize(placeholder.Size);
+                    _albumArtRenderer.SetCoverBitmap(placeholder);
+                    _lastAppliedCoverSignature = signature;
+                }
+                else
+                {
+                    placeholder?.Dispose();
+                }
+
                 return;
             }
 
@@ -1915,25 +2691,64 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
                     await writer.StoreAsync();
                 }
 
+                if (canvas.Device == null) return;
+
+                // 背景模糊只在启用封面叠层时才需要第二份位图
+                var loadBackground = _lyricsWindowStatus?.LyricsBackgroundSettings.IsCoverOverlayEnabled == true;
+
                 localMemoryStream.Seek(0);
+                CanvasBitmap? backgroundBitmap = null;
+                if (loadBackground)
+                    backgroundBitmap = await CanvasBitmap.LoadAsync(canvas, localMemoryStream);
 
-                if (Canvas.Device == null) return;
+                localMemoryStream.Seek(0);
+                var albumArtBitmap = await CanvasBitmap.LoadAsync(canvas, localMemoryStream);
 
-                var bitmap = await CanvasBitmap.LoadAsync(Canvas, localMemoryStream);
-
-                // 期间有更新的封面请求，丢弃这次较旧的结果，避免旧封面覆盖新封面
-                if (reloadVersion != _coverReloadVersion)
+                // 期间有更新的封面请求，或设备已被重建，丢弃这次结果，避免把旧设备的位图交给画布
+                if (reloadVersion != _coverReloadVersion ||
+                    canvas.Device == null ||
+                    !ReferenceEquals(albumArtBitmap.Device, canvas.Device) ||
+                    (backgroundBitmap != null && !ReferenceEquals(backgroundBitmap.Device, canvas.Device)))
                 {
-                    bitmap.Dispose();
+                    backgroundBitmap?.Dispose();
+                    albumArtBitmap.Dispose();
                     return;
                 }
 
-                _coverRenderer.SetCoverBitmap(bitmap);
+                _coverRenderer.SetCoverBitmap(backgroundBitmap);
+                _albumArtRenderer.SetCoverBitmap(albumArtBitmap);
+                SetAlbumArtNaturalSize(albumArtBitmap.Size);
+                _lastAppliedCoverSignature = signature;
             }
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"ReloadCoverBackgroundResourcesAsync: {ex}");
+            Debug.WriteLine($"ReloadCoverResourcesAsync: {ex}");
+        }
+    }
+
+    private static string ComputeCoverSignature(byte[]? imageBytes) =>
+        imageBytes == null || imageBytes.Length == 0
+            ? ""
+            : Convert.ToHexString(SHA256.HashData(imageBytes));
+
+    private async Task<CanvasBitmap?> LoadPlaceholderCoverAsync()
+    {
+        var canvas = Canvas;
+        if (canvas?.Device == null) return null;
+
+        try
+        {
+            var uri = new Uri(PathHelper.AlbumArtPlaceholderPath.Replace('\\', '/'));
+            var file = await StorageFile.GetFileFromApplicationUriAsync(uri);
+
+            using var stream = await file.OpenReadAsync();
+            return await CanvasBitmap.LoadAsync(canvas, stream);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"LoadPlaceholderCoverAsync: {ex}");
+            return null;
         }
     }
 
@@ -1957,6 +2772,14 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         if (_lyricsWindowStatus == null) return;
 
         var palette = _lyricsWindowStatus.WindowPalette;
+
+        // 歌词在调色板算出之前创建时颜色仍是透明占位，补一次初始化，
+        // 否则颜色过渡会从透明黑插值，淡入帧发暗
+        if (_renderLyricsLines != null)
+            foreach (var line in _renderLyricsLines)
+                if (line.PlayedFillColorTransition.Value.A == 0)
+                    line.InitializeColorTransitions(palette);
+
         _immersiveBgColorTransition.Start(palette.UnderlayColor);
         _accentColor1Transition.Start(palette.AccentColor1);
         _accentColor2Transition.Start(palette.AccentColor2);
@@ -2052,7 +2875,7 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
 
     public void Receive(AlbumArtBytesChangedMessage message)
     {
-        _ = ReloadCoverBackgroundResourcesAsync();
+        _ = ReloadCoverResourcesAsync();
     }
 
     public void Receive(CurrentLyricsDataChangedMessage message)
@@ -2067,6 +2890,9 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         _isPresentationChanged = false;
         ResetPresentationTransitionState();
         RequestReloadLyrics();
+
+        // 歌词整体替换后画布基准会变化，残留的滚轮偏移会把视图顶离当前句
+        RequestResetMouseScrollOffset();
     }
 
     public void Receive(NoLyricsFoundHandlingChangedMessage message)
@@ -2087,6 +2913,9 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         ResetPlaybackState();
 
         _isGapListChanged = true;
+
+        // 切歌后画布基准完全变化，上一首残留的滚轮偏移不再有意义
+        RequestResetMouseScrollOffset();
     }
 
     public void Receive(CurrentPositionChangedMessage message)
@@ -2099,11 +2928,9 @@ public sealed partial class NowPlayingCanvas : BaseUserControl,
         // seek
         if (diff >= timelineSyncThreshold)
         {
-            _songPosition = realPosition;
-            // 暂停时不会推进动画时间，同一次校准也要更新带歌词偏移的位置。
-            _songPositionWithOffset = realPosition +
-                                      TimeSpan.FromMilliseconds(
-                                          _gsmtcService.CurrentMediaSourceProviderInfo?.PositionOffset ?? 0);
+            // 暂停时 UpdatePlaybackState 不会推进位置，这里必须同步带偏移的位置，
+            // 否则 Playing Line、高亮与歌词视图会停留在 seek 前的位置
+            ApplySongPosition(realPosition);
         }
 
         if (diff >= timelineSyncThreshold + 5000)

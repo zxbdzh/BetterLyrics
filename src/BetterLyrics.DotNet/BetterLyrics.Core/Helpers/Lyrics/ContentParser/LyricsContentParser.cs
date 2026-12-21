@@ -28,6 +28,9 @@ public partial class LyricsContentParser
     private static readonly ITranslationService _translationService =
         Ioc.Default.GetRequiredService<ITranslationService>();
 
+    private static readonly ILyricsPostProcessService _lyricsPostProcessService =
+        Ioc.Default.GetRequiredService<ILyricsPostProcessService>();
+
     private static readonly ISettingsService _settingsService =
         Ioc.Default.GetRequiredService<ISettingsService>();
 
@@ -197,6 +200,17 @@ public partial class LyricsContentParser
             }
         }
 
+        // 用户自定义歌词后处理：内置过滤、翻译、音译、简繁转换全部完成后再执行（无论过滤是否开启）
+        if (original != LyricsDataExtensions.NotFoundPlaceholder)
+        {
+            var postProcessed = await _lyricsPostProcessService.PostProcessAsync(original, lyricsSearchResult, token);
+            if (postProcessed)
+            {
+                EnsureSyllables(lyricsSearchResult?.Duration);
+                EnsureEndMs(lyricsSearchResult?.Duration);
+            }
+        }
+
         return original;
     }
 
@@ -284,15 +298,16 @@ public partial class LyricsContentParser
         var targetTranslationLangTag = rule.TargetTranslationTag;
         if (!rule.IsTranslationEnabled || targetTranslationLangTag == null) return;
 
-        var translationSettings = _settingsService.AppSettings.TranslationSettings;
-        if (!translationSettings.IsLibreTranslateEnabled) return;
+        if (!_translationService.IsAvailable) return;
 
         if (LanguageHelper.IsLanguageMatch(original.LanguageTag, targetTranslationLangTag, true)) return;
         if (LyricsDataArr.Any(x => LanguageHelper.IsLanguageMatch(x.LanguageTag, targetTranslationLangTag, true))) return;
 
         try
         {
-            var translated = await _translationService.TranslateTextAsync(original.WrappedPrimaryText, targetTranslationLangTag, token);
+            var (translated, translationProvider) =
+                await _translationService.TranslateWithProviderAsync(original.WrappedPrimaryText,
+                    targetTranslationLangTag, token);
             token.ThrowIfCancellationRequested();
 
             if (!string.IsNullOrEmpty(translated))
@@ -301,7 +316,7 @@ public partial class LyricsContentParser
                 AddLyricsData(new LyricsData
                 {
                     LanguageTag = targetTranslationLangTag,
-                    Provider = LyricsProvider.LibreTranslate,
+                    Provider = translationProvider,
                     TrackType = LyricsTrackType.Translation,
                     LyricsLines = original.LyricsLines.Select((line, index) => new LyricsLine
                     {

@@ -1,10 +1,12 @@
 using BetterLyrics.Core.Enums;
 using BetterLyrics.Core.Extensions;
+using BetterLyrics.Core.Helpers;
 using BetterLyrics.Core.Interfaces.Providers;
 using BetterLyrics.Core.Interfaces.Services;
 using BetterLyrics.Core.Models;
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.Core.ViewModels.MusicGalleryPageViewModel;
+using BetterLyrics.WinUI3.Helpers;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,6 +14,7 @@ using Microsoft.UI.Xaml.Input;
 using System;
 using System.IO;
 using System.Linq;
+using Windows.ApplicationModel.DataTransfer;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -189,9 +192,19 @@ public sealed partial class MusicGalleryPage : BasePage
         }
     }
 
-    private void RemoveFromPlaylistMenuFlyoutItem_Click(object sender, RoutedEventArgs e)
+    private async void RemoveFromPlaylistMenuFlyoutItem_Click(object sender, RoutedEventArgs e)
     {
-        var playlist = (SongsTabInfo)((FrameworkElement)sender).DataContext;
+        if ((sender as FrameworkElement)?.DataContext is not SongsTabInfo playlist) return;
+
+        var localizationService = Ioc.Default.GetRequiredService<ILocalizationService>();
+        var confirmed = await ConfirmDialogHelper.ShowConfirmAsync(
+            XamlRoot,
+            string.Format(
+                localizationService.GetLocalizedString("PlaylistRemoveConfirmTitle"),
+                playlist.Name),
+            localizationService.GetLocalizedString("PlaylistRemoveConfirmDescription"));
+        if (!confirmed) return;
+
         ViewModel.AppSettings.StarredPlaylists.Remove(playlist);
         ViewModel.SelectedSongsTabInfoIndex = 0;
         ViewModel.ApplyPlaylist();
@@ -208,6 +221,7 @@ public sealed partial class MusicGalleryPage : BasePage
         if (ViewModel.SongListViewSelectionMode == AppListViewSelectionMode.Multiple)
         {
             SongListView.SelectAll();
+            PlaylistOrderSongListView?.SelectAll();
             AlbumDetailSongListView?.SelectAll();
             ArtistDetailSongListView?.SelectAll();
             AlbumGridView?.SelectAll();
@@ -218,6 +232,7 @@ public sealed partial class MusicGalleryPage : BasePage
     private void SelectAllCheckBox_Unchecked(object sender, RoutedEventArgs e)
     {
         SongListView.SelectedItems.Clear();
+        PlaylistOrderSongListView?.SelectedItems.Clear();
         AlbumDetailSongListView?.SelectedItems.Clear();
         ArtistDetailSongListView?.SelectedItems.Clear();
         AlbumGridView?.SelectedItems.Clear();
@@ -230,6 +245,14 @@ public sealed partial class MusicGalleryPage : BasePage
         ViewModel.PlayCommand.Execute(track);
     }
 
+    private void PlaylistOrderSongListView_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        if (args.DropResult == DataPackageOperation.Move)
+        {
+            ViewModel.CommitPlaylistOrder();
+        }
+    }
+
     private void FolderTreeView_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
     {
         ViewModel.SelectedSongsTabInfoIndex = -1;
@@ -239,29 +262,35 @@ public sealed partial class MusicGalleryPage : BasePage
     private void ToBeAddedPlaylistsMenuFlyoutItem_Click(object sender, RoutedEventArgs e)
     {
         var songsTabInfo = (SongsTabInfo)((FrameworkElement)sender).DataContext;
-        if (songsTabInfo.FilterProperty == CommonSongProperty.M3UFilePath)
-            if (songsTabInfo.FilterValue is string path)
-            {
-                if (File.Exists(path))
-                {
-                    var content = File.ReadAllText(path);
-                    foreach (var item in ViewModel.SelectedTracks.Select(x => x.Uri.ToDecodedAbsoluteUri()).ToList())
-                    {
-                        if (!content.Contains(item))
-                        {
-                            content += Environment.NewLine;
-                            content += item;
-                        }
-                    }
+        if (songsTabInfo.FilterProperty != CommonSongProperty.M3UFilePath) return;
+        if (songsTabInfo.FilterValue is not string path) return;
 
-                    File.WriteAllText(path, content);
-                    _globalToastProvider.Show("TracksAddToPlaylistSuccessfully", null, MessageSeverity.Success);
-                }
-                else
-                {
-                    _globalToastProvider.Show("TracksAddToPlaylistFailed", null, MessageSeverity.Error);
-                }
-            }
+        if (!File.Exists(path))
+        {
+            _globalToastProvider.Show("TracksAddToPlaylistFailed", null, MessageSeverity.Error);
+            return;
+        }
+
+        var entries = M3uPlaylistFile.Read(path);
+        var existingPaths = entries
+            .Where(x => x.TrackPath != null)
+            .Select(x => x.TrackPath!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var track in ViewModel.SelectedTracks)
+        {
+            var trackPath = M3uPlaylistFile.GetTrackPath(track);
+            if (trackPath == null || !existingPaths.Add(trackPath)) continue;
+            entries.Add(M3uPlaylistFile.CreateTrackEntry(trackPath));
+        }
+
+        M3uPlaylistFile.Write(path, entries);
+        _globalToastProvider.Show("TracksAddToPlaylistSuccessfully", null, MessageSeverity.Success);
+
+        if (ViewModel.SelectedSongsTabInfo?.FilterValue == path)
+        {
+            ViewModel.ApplyPlaylist();
+        }
     }
 
     private void AddToMenuBarItemFlyout_Opened(object sender, object e)

@@ -29,11 +29,16 @@ public partial class AppSettings : ObservableObject
 
     [ObservableProperty] public partial SystemTraySettings SystemTraySettings { get; set; } = new();
 
+    [ObservableProperty] public partial WidgetSettings WidgetSettings { get; set; } = new();
+
     [ObservableProperty]
     public partial DiscordSettings DiscordSettings { get; set; } = new();
 
     [ObservableProperty]
     public partial HaloPixelBarSettings HaloPixelBarSettings { get; set; } = new();
+
+    [ObservableProperty]
+    public partial LastFMSettings LastFMSettings { get; set; } = new();
 
     [ObservableProperty]
     public partial FullyObservableCollection<MediaFolder> LocalMediaFolders { get; set; } = [];

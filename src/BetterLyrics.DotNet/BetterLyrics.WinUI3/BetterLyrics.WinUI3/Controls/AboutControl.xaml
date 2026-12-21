@@ -8,6 +8,7 @@
     xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:helpers="using:BetterLyrics.Core.Helpers"
+    xmlns:licenseModels="using:BetterLyrics.WinUI3.Models"
     xmlns:local="using:BetterLyrics.WinUI3.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:media="using:CommunityToolkit.WinUI.Media"
@@ -16,6 +17,29 @@
     xmlns:ui="using:CommunityToolkit.WinUI"
     xmlns:views="using:BetterLyrics.WinUI3.Views"
     mc:Ignorable="d">
+
+    <local:BaseUserControl.Resources>
+        <DataTemplate x:Key="ThirdPartyPackageTemplate" x:DataType="licenseModels:ThirdPartyPackageItem">
+            <StackPanel Padding="0,8" Spacing="2">
+                <TextBlock
+                    FontWeight="SemiBold"
+                    Text="{x:Bind DisplayName}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind License}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    IsTextSelectionEnabled="True"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Project}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind HasProject, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </StackPanel>
+        </DataTemplate>
+    </local:BaseUserControl.Resources>
 
     <Grid>
 
@@ -57,7 +81,7 @@
                             <Image
                                 Width="32"
                                 Height="32"
-                                Source="ms-appx:///Assets/Logo.png" />
+                                Source="{x:Bind AppLogoSource}" />
                             <TextBlock
                                 FontFamily="{StaticResource SloganENFont}"
                                 FontSize="36"
@@ -89,7 +113,7 @@
                     <controls:SettingsExpander
                         Description="© 2025-2026 The BetterLyrics Contributors. All rights reserved. Licensed under GPL-3.0."
                         Header="{x:Bind constants:App.AppName}"
-                        HeaderIcon="{ui:BitmapIcon Source=ms-appx:///Assets/Logo.png}">
+                        HeaderIcon="{x:Bind AppLogoIcon}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock
                                 Margin="0,0,0,4"
@@ -105,7 +129,7 @@
                             </Button>
                         </StackPanel>
                         <controls:SettingsExpander.Items>
-                            <controls:SettingsCard Description="{x:Bind ViewModel.AppSettings.GeneralSettings.LastAppUpateCheckDateTime.ToString(), Mode=OneWay}">
+                            <controls:SettingsCard Description="{x:Bind ViewModel.AppSettings.GeneralSettings.LastAppUpateCheckDateTime.ToString(), Mode=OneWay}" HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons}, Glyph=&#xE895;}">
                                 <controls:SettingsCard.Header>
                                     <TextBlock x:Uid="AboutControlLastCheckTime" />
                                 </controls:SettingsCard.Header>
@@ -124,13 +148,13 @@
                                     Severity="Success"
                                     Visibility="{x:Bind ViewModel.AppUpdateService.AppUpdateStatus, Mode=OneWay, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter=0}" />
                                 <InfoBar
-                                    x:Uid="AboutControlUpdateAvailable"
+                                    x:Uid="AppUpdateAvailable"
                                     IsClosable="False"
                                     IsOpen="True"
                                     Severity="Warning"
                                     Visibility="{x:Bind ViewModel.AppUpdateService.AppUpdateStatus, Mode=OneWay, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter=1}">
                                     <uc:ExternalLinkButton
-                                        x:Uid="AboutControlOpenAppStorePage"
+                                        x:Uid="AppUpdateStoreButton"
                                         Margin="-12,0,0,12"
                                         Command="{x:Bind ViewModel.OpenAppStorePageCommand}" />
                                 </InfoBar>
@@ -232,22 +256,34 @@
                         </StackPanel>
                     </Grid>
 
-                    <controls:SettingsExpander x:Uid="SettingsPageCache" IsExpanded="True">
+                    <controls:SettingsExpander
+                        x:Uid="SettingsPageCache"
+                        HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
+                                                 Glyph=&#xE8B7;}"
+                        IsExpanded="True">
                         <Button x:Uid="SettingsPageOpenFolderButton" Command="{x:Bind ViewModel.OpenCacheFolderCommand}" />
                         <controls:SettingsExpander.Items>
                             <controls:SettingsCard>
-                                <Button x:Uid="SettingsPageClearCache" Command="{x:Bind ViewModel.ClearCacheFilesCommand}" />
+                                <Button x:Uid="SettingsPageClearCache" Click="ClearCacheButton_Click" />
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
                     </controls:SettingsExpander>
 
-                    <controls:SettingsCard x:Uid="SettingsPageSettings">
+                    <controls:SettingsCard x:Uid="SettingsPageSettings" HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons}, Glyph=&#xE713;}">
                         <Button x:Uid="SettingsPageOpenFolderButton" Command="{x:Bind ViewModel.OpenSettingsFolderCommand}" />
                     </controls:SettingsCard>
 
-                    <controls:SettingsExpander x:Uid="SettingsPageSettingsManager" IsExpanded="True">
+                    <controls:SettingsCard x:Uid="AboutControlOpenSource" HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons}, Glyph=&#xE8A5;}">
+                        <Button x:Uid="AboutControlOpenSourceView" Click="OpenSourceLicensesButton_Click" />
+                    </controls:SettingsCard>
+
+                    <controls:SettingsExpander
+                        x:Uid="SettingsPageSettingsManager"
+                        HeaderIcon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
+                                                 Glyph=&#xE81C;}"
+                        IsExpanded="True">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Button x:Uid="SettingsPageImportSettingsButton" Command="{x:Bind ViewModel.ImportSettingsCommand}" />
+                            <Button x:Uid="SettingsPageImportSettingsButton" Click="ImportSettingsButton_Click" />
                             <Button x:Uid="SettingsPageExportSettingsButton" Command="{x:Bind ViewModel.ExportSettingsCommand}" />
                         </StackPanel>
                         <controls:SettingsExpander.ItemsHeader>
@@ -265,6 +301,13 @@
                         Margin="12"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                         Style="{StaticResource CaptionTextBlockStyle}" />
+
+                    <TextBlock
+                        x:Uid="AboutControlNdiTrademark"
+                        Margin="12,0,12,12"
+                        Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        TextWrapping="Wrap" />
 
                 </StackPanel>
             </Grid>
@@ -417,6 +460,15 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <TextBlock
+                            Margin="0,32,0,0"
+                            HorizontalAlignment="Center"
+                            FontSize="14"
+                            Foreground="White"
+                            Text="{x:Bind ViewModel.PurchasedUsersText}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
                         <!--  Special Thanks & Info  -->
                         <StackPanel
                             Margin="0,160,0,120"
@@ -427,7 +479,7 @@
                                 Height="48"
                                 Margin="0,0,0,12"
                                 HorizontalAlignment="Center"
-                                Source="ms-appx:///Assets/Logo.png" />
+                                Source="{x:Bind AppLogoSource}" />
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 FontFamily="{StaticResource SloganENFont}"

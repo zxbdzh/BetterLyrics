@@ -5,6 +5,7 @@ using BetterLyrics.Core.Constants;
 using BetterLyrics.Core.Enums;
 using BetterLyrics.Core.Extensions;
 using BetterLyrics.Core.Helpers;
+using BetterLyrics.Core.Helpers.MediaFieldCorrection;
 using BetterLyrics.Core.Interfaces.Providers;
 using BetterLyrics.Core.Interfaces.Services;
 using BetterLyrics.Core.Messages.AppSettings;
@@ -14,6 +15,7 @@ using BetterLyrics.Core.Messages.Playback;
 using BetterLyrics.Core.Models;
 using BetterLyrics.Core.Models.Entities;
 using BetterLyrics.Core.Models.Http;
+using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Memory;
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.Core.Serialization;
@@ -32,7 +34,8 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
     IRecipient<MediaFolderEnabledChangedMessage>,
     IRecipient<MediaFolderLastSyncTimeChangedMessage>,
     IRecipient<MediaSourceTargetAlbumArtSizeChangedMessage>,
-    IRecipient<OhMyGoMusicServerChangedMessage>
+    IRecipient<OhMyGoMusicServerChangedMessage>,
+    IRecipient<PluginToggleCompletedMessage>
 {
     protected readonly IAlbumArtSearchService _albumArtSearchService;
     protected readonly IAppUIThreadProvider _appUIThreadProvider;
@@ -46,6 +49,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
     protected readonly IMonitorProvider _monitorProvider =
         Ioc.Default.GetRequiredService<IMonitorProvider>();
 
+    private readonly Debouncer _onFieldCorrectionChangedDebouncer = new();
     private readonly Debouncer _onMediaPropsChangedDebouncer = new();
     protected readonly ISettingsService _settingsService;
     private readonly ITranslationService _translationService;
@@ -91,6 +95,12 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
 
     [ObservableProperty]
     public partial SongInfo CurrentSongInfo { get; private set; } = SongInfoExtensions.Placeholder;
+
+    /// <summary>
+    /// 播放器上报的原始歌曲信息（未经字段纠正规则处理），用于设置界面的效果预览。
+    /// </summary>
+    [ObservableProperty]
+    public partial SongInfo? CurrentRawSongInfo { get; private set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsExternalSourceActive))]
@@ -434,6 +444,15 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             case nameof(MediaSourceProviderInfo.MatchingThreshold):
                 UpdateLyrics();
                 break;
+            case nameof(MediaSourceProviderInfo.FieldMappingRules):
+                // 字段纠正规则变化后需要重新纠正当前歌曲（歌名/歌手/专辑都会变）
+                var changedProvider = _settingsService.AppSettings.MediaSourceProvidersInfo
+                    .ElementAtOrDefault(e.CollectionIndex);
+                if (changedProvider == null || changedProvider.Provider != _currentDesiredSession?.SessionId) break;
+
+                _ = _onFieldCorrectionChangedDebouncer.RunAsync(
+                    () => { _ = OnAnyMediaPropertyChangedCoreAsync(_currentDesiredSession); }, 300);
+                break;
         }
     }
 
@@ -557,6 +576,14 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
         if (!IsCurrentDesiredSession(mediaSession)) return;
 
         Interlocked.Increment(ref _mediaRevision);
+
+        // 歌词刷新有 1s 去抖，期间播放位置归零会让旧歌词先滚回第一行再被替换。
+        // 这里立即切到加载占位，避免切歌时继续展示上一首的歌词。
+        _appUIThreadProvider.Execute(() =>
+        {
+            if (!IsCurrentDesiredSession(mediaSession)) return;
+            CurrentLyricsData = LyricsData.GetLoadingPlaceholder(showStatus: false);
+        });
         _ = _onMediaPropsChangedDebouncer.RunAsync(
             () =>
             {
@@ -590,6 +617,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
         var sessionId = mediaSession?.SessionId;
 
         var currentMediaSourceProviderInfo = GetCurrentDesiredMediaSourceProviderInfo();
+
         if (currentMediaSourceProviderInfo?.ResetPositionOffsetOnSongChanged == true)
         {
             currentMediaSourceProviderInfo?.PositionOffset = 0;
@@ -607,19 +635,27 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
         _appliedMediaPropsSnapshot = mediaSession == null ? null : GetMediaPropsSnapshot(mediaSession);
 
         // 处理歌曲信息
-        var fixedTitle = mediaSession?.Title;
-        var fixedArtist = mediaSession?.Artist;
-        var fixedAlbum = mediaSession?.Album;
+        var rawTitle = mediaSession?.Title;
+        var rawArtist = mediaSession?.Artist;
+        var rawAlbum = mediaSession?.Album;
+
+        // 用规则纠正播放器上报的字段（Apple Music 的「歌手 — 专辑」等特性也由规则表达）
+        IEnumerable<MediaFieldMappingRule>? correctionRules = currentMediaSourceProviderInfo?.FieldMappingRules;
+
+        // 配置项尚未写入时（极少见）仍然套用内置默认规则，避免与旧版本行为不一致
+        if (correctionRules == null && PlayerIdHelper.IsAppleMusic(sessionId))
+        {
+            correctionRules = MediaFieldCorrectionPresets.CreateAppleMusicRules();
+        }
+
+        var corrected = MediaFieldCorrectionEngine.Apply(correctionRules, rawTitle, rawArtist, rawAlbum);
+
+        var fixedTitle = corrected.Title;
+        var fixedArtist = corrected.Artist;
+        var fixedAlbum = corrected.Album;
         string? songId = null;
 
-        if (PlayerIdHelper.IsAppleMusic(sessionId))
-        {
-            fixedArtist = mediaSession?.Artist?.Split(" — ").First();
-            fixedAlbum = mediaSession?.Artist?.Split(" — ").Last();
-            fixedAlbum = fixedAlbum?.Replace(" - Single", "");
-            fixedAlbum = fixedAlbum?.Replace(" - EP", "");
-        }
-        else if (PlayerIdHelper.IsNeteaseFamily(sessionId))
+        if (PlayerIdHelper.IsNeteaseFamily(sessionId))
         {
             songId = mediaSession?.Genres?
                 .FirstOrDefault(x => x.StartsWith(ExtendedGenreFiled.NetEaseCloudMusicTrackID))?
@@ -658,6 +694,19 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
         _appUIThreadProvider.Execute(() =>
         {
             if (revision != Volatile.Read(ref _mediaRevision) || !IsCurrentDesiredSession(mediaSession)) return;
+
+            CurrentRawSongInfo =
+                string.IsNullOrEmpty(rawTitle) && string.IsNullOrEmpty(rawArtist) && string.IsNullOrEmpty(rawAlbum)
+                    ? null
+                    : new SongInfo
+                    {
+                        Title = rawTitle ?? "N/A",
+                        Artist = rawArtist ?? "N/A",
+                        Album = rawAlbum ?? "N/A",
+                        DurationMs = mediaSession?.EndTime.TotalMilliseconds ?? 0,
+                        PlayerId = sessionId,
+                        StartedAt = DateTime.Now.ToBinary()
+                    };
             if (string.IsNullOrEmpty(fixedTitle) && string.IsNullOrEmpty(fixedArtist) && string.IsNullOrEmpty(fixedAlbum))
             {
                 CurrentSongInfo = SongInfoExtensions.Placeholder;

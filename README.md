@@ -57,6 +57,7 @@
 - **Any-Scenario Layouts:** Choose your vibe: immersive Full Screen, floating Desktop mode, a discreet Taskbar integration, or a Wallpaper mode that embeds right beneath your icons (Wallpaper Engine friendly).
 - **Precision Matching & AI-Ready:** High-accuracy lyric matching with automatic metadata correction and noise reduction. Built with a modular architecture ready for offline translations and Local LLM integrations.
 - **Community Plugin System:** Expand BetterLyrics endlessly. Add custom lyric sources, transliterations (like Romaji), and translation engines via community-built plugins.
+- **Broadcast-Ready Output:** Send the lyrics window to OBS, vMix, and other screen-control software over Spout or NDI®, ideal for multi-PC stage displays. NDI® output requires the [NDI® runtime](https://ndi.video/tools/).
 - **Artistic Lyrics Cards & Analytics:** Share your favorite lines using 10+ artistic templates (Vinyl, Polaroid, Cyberpunk), and explore your listening habits through a beautiful "Wrapped-style" stats story.
 
 ---
@@ -65,9 +66,9 @@
 
 <div align="center">
 
-| Microsoft Store (Recommended) | Manual Install |
-| :---: | :---: |
-| <a href="https://apps.microsoft.com/detail/9P1WCD1P597R?referrer=appbadge&mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="160" alt="Get it from Microsoft"/></a><br>Unlimited free trial (Same as paid) | [**Latest Release (.zip)**](https://github.com/jayfunc/BetterLyrics/releases/latest)<br>See [Installation Guide](https://betterlyrics.github.io/docs/get-started/install) |
+| Microsoft Store (Recommended) | Manual Install | Dev Build |
+| :---: | :---: | :---: |
+| <a href="https://apps.microsoft.com/detail/9P1WCD1P597R?referrer=appbadge&mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="160" alt="Get it from Microsoft"/></a><br>Unlimited free trial (Same as paid) | [**Latest Release (.zip)**](https://github.com/jayfunc/BetterLyrics/releases/latest)<br>See [Installation Guide](https://betterlyrics.github.io/docs/get-started/install) | [**Latest Dev Build**](https://github.com/jayfunc/BetterLyrics/actions/workflows/build-dev.yml)<br>CI artifact built from `dev`<br>Installs side by side, may be unstable |
 
 **[Docs](https://betterlyrics.github.io) | [Plugin Store](https://betterlyrics.github.io/docs/add-ons/plugins-store) | [Privacy Policy](docs/PRIVACY_POLICY.md) | [Terms of Service](docs/TERMS_OF_SERVICE.md)**
 
@@ -77,61 +78,15 @@
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/assets/screenshots/std.png" width="49%">
-  <img src="docs/assets/screenshots/narrow.png" width="49%">
-</p>
-
-<details>
-<summary><b>Click here to view more screenshots</b></summary>
-<br>
-
-<p align="center">
-  <img src="docs/assets/screenshots/effect.png" width="49%">
-  <img src="docs/assets/screenshots/all-in-one.png" width="49%">
-  <br>
-  <img src="docs/assets/screenshots/fs3.png" width="49%">
-  <img src="docs/assets/screenshots/fs2.png" width="49%">
-  <br>
-  <img src="docs/assets/screenshots/music-gallery.png" width="49%">
-  <img src="docs/assets/screenshots/stats.png" width="49%">
-</p>
-
-</details>
-
-### Lyrics Card
-
-<p align="center">
-  <img src="docs/assets/screenshots/card-feat.png" alt="Lyrics Card Feature">
-</p>
-
-<details>
-<summary><b>Click here to view all card styles</b></summary>
-<br>
-
-#### Classic Design
-<img src="docs/assets/screenshots/card-0.png">
-
-#### Physical
-<img src="docs/assets/screenshots/card-1.png">
-
-#### Digital Retro
-<img src="docs/assets/screenshots/card-2.png">
-
-#### Atmosphere
-<img src="docs/assets/screenshots/card-3.png">
-
-#### Chinese Elegance
-<img src="docs/assets/screenshots/card-4.png">
-
-#### Traces of Time
-<img src="docs/assets/screenshots/card-5.png">
-
-</details>
+<div>
+  <img src="docs/assets/promotion/artwork-01.png" width="100%" style="border-radius: 10px;">
+  <img src="docs/assets/promotion/artwork-02.png" width="100%" style="border-radius: 10px;">
+  <img src="docs/assets/promotion/artwork-03.png" width="100%" style="border-radius: 10px;">
+</div>
 
 ### Demonstration
 
-> Watch our demo video on Bilibili [here](https://www.bilibili.com/video/BV1QRstz1EGt/).
+> Watch our demo video on Bilibili [here](https://www.bilibili.com/video/BV1r7C2zbEoN/).
 
 ---
 
@@ -151,7 +106,7 @@ Join our communities to get support, share your layouts, and stay updated:
 
 We welcome community contributions! Here is how you can help:
 
-- **Help us translate:** Cannot find your language? [Start translating here](https://crowdin.com/project/betterlyrics).
+- **Contribute code:** Fork the repository and open a Pull Request targeting `dev`. [Read the contribution guide](CONTRIBUTING.md).
 - **Develop Plugins:** Want to extend functionality? [Read the Developer Guide](https://betterlyrics.github.io/docs/plugin-dev/intro).
 - **Build from source:** [View build instructions](https://betterlyrics.github.io/docs/get-started/download.html#visual-studio).
 
@@ -204,30 +159,39 @@ Discover what the community and media are saying about BetterLyrics! Check out o
 
 This project is licensed under the **[GNU General Public License v3.0](LICENSE)**.
 
+NDI® is a registered trademark of Vizrt NDI AB.
+
 ### Special Thanks, Credits & Inspiration
 
 #### Contributors
 
 ##### Core Maintainer
 
+<!-- contributors-core:start -->
 | Maintainer | Roles |
 | :--- | :--- |
 | **[jayfunc](https://github.com/jayfunc)** | Core Developer / Project Lead (`C` `I` `Q` `D`) |
+<!-- contributors-core:end -->
 
 ##### Contributors (Alphabetical)
 
+<!-- contributors:start -->
 | Contributor | Contributions |
 | :--- | :--- |
-| [borcolasky](https://crowdin.com/profile/borcolasky) | `I` |
+| borcolasky | `I` |
+| [DrivingGodJ](https://github.com/DrivingGodJ) | `C` |
 | [H-MAli](https://github.com/H-MAli) | `C` |
 | [kusutori](https://github.com/kusutori) | `C` |
 | [OctoBored](https://github.com/OctoBored) | `D` |
+| pascal-00 | `I` |
 | [PiYuanZhouLv](https://github.com/PiYuanZhouLv) | `C` |
 | [Raspberry-Monster](https://github.com/Raspberry-Monster) | `C` |
-| [SuHeAndZl](https://crowdin.com/profile/SuHeAndZl) | `I` `Q` `D` |
+| SuHeAndZl | `I` `Q` `D` |
+| [Xionghaizi001](https://github.com/Xionghaizi001) | `C` |
 | [YUZU384](https://github.com/YUZU384) | `C` |
 | [ZHider](https://github.com/ZHider) | `C` |
 | [zxbmmmmmmmmm](https://github.com/zxbmmmmmmmmm) | `C` |
+<!-- contributors:end -->
 
 > `C` Code ╹ `I` i18n ╹ `Q` QA ╹ `D` Docs
 
@@ -242,6 +206,8 @@ This project is licensed under the **[GNU General Public License v3.0](LICENSE)*
 | [Win2D](https://github.com/microsoft/Win2D) | Hardware-accelerated 2D graphics rendering for WinUI |
 
 *See [dependencies](https://github.com/jayfunc/BetterLyrics/network/dependencies) for the full list.*
+
+Full license and copyright notices for bundled third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 #### References
 
