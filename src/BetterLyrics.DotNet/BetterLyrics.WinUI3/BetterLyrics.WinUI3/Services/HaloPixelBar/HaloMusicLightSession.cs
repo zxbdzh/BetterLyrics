@@ -129,6 +129,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     }
 
     internal Task<HaloMusicLightStopReason> Completion => _completion.Task;
+    internal (HaloMusicLightStopReason Trigger, string Detail)? RestoreFailure { get; private set; }
     internal Task<bool> Ready => _ready.Task;
     internal bool IsStopping => Volatile.Read(ref _stopReason) != 0;
     internal bool IsPaused => Volatile.Read(ref _paused) != 0;
@@ -387,11 +388,13 @@ internal sealed class HaloMusicLightSession : IDisposable
     private bool Restore(HaloLightPreview preview)
     {
         try { preview.Dispose(); return true; }
-        catch
+        catch (Exception error)
         {
-            // 不能把用户点了停止当作恢复成功；遇到不确定写入不重试。
-            if (IsStopping) Interlocked.Exchange(ref _stopReason, (int)HaloMusicLightStopReason.RestoreFailed);
-            else RequestStop(HaloMusicLightStopReason.RestoreFailed);
+            // 给面板报告恢复失败，但保留最初的停止原因和读写阶段，不重发设置。
+            RestoreFailure = ((HaloMusicLightStopReason)Volatile.Read(ref _stopReason),
+                error is System.IO.IOException ? error.Message : error.GetType().Name);
+            RequestStop(HaloMusicLightStopReason.RestoreFailed);
+            Interlocked.Exchange(ref _stopReason, (int)HaloMusicLightStopReason.RestoreFailed);
             return false;
         }
     }

@@ -231,6 +231,27 @@ public class HaloAmbientLightTests
         Assert.Empty(truncated.Writes);
     }
 
+    [Fact]
+    public void UnrelatedRepliesAreBoundedAndBadTargetReplyIsNotSkipped()
+    {
+        var reads = 0;
+        var screen = Protocol.ReadReply(0xEE, timeout =>
+        {
+            Assert.InRange(timeout, 1, 120);
+            reads++;
+            return FixedOnReport;
+        });
+        Assert.Null(screen);
+        Assert.InRange(reads, 1, 8);
+
+        var corrupt = FixedOnReport.ToArray();
+        corrupt[50] ^= 1;
+        reads = 0;
+        var light = Protocol.ReadReply(0x6A, _ => reads++ == 0 ? corrupt : FixedOnReport);
+        Assert.Null(HaloAmbientLightProtocol.ParseReport(light, new object()));
+        Assert.Equal(1, reads);
+    }
+
     private static byte[] CreateFixedOnReport()
     {
         var report = Convert.FromHexString(

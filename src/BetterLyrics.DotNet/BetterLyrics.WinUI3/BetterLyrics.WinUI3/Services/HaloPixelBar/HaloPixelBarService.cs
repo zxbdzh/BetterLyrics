@@ -215,8 +215,9 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
                     if (!CanUseConnection() || (!(_started && Settings.Enable) && preview?.IsRestoring != true))
                         throw new IOException("花再设备已断开或灯光控制权已失效。");
                     var report = device.ReadAmbientLight(out var actualConnectionId);
-                    if (actualConnectionId is null || !ReferenceEquals(actualConnectionId, connectionId) || report is null)
+                    if (actualConnectionId is null || !ReferenceEquals(actualConnectionId, connectionId))
                         throw new IOException("花再设备连接已更换，灯光状态无法确认。");
+                    if (report is null) throw new IOException("未收到匹配的花再灯光回复。");
                     return HaloAmbientLightProtocol.ParseReport(report, actualConnectionId)?.CopyConfiguration()
                         ?? throw new IOException("花再灯光回包无效。");
                 }
@@ -229,7 +230,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
                     // 暂停或停止只放行原配置恢复，积压的动态帧在设备锁内再次拦截。
                     if (!CanWrite()) throw new OperationCanceledException();
                     if (device.Write(packet, connectionId, CanWrite) != true)
-                        throw new IOException("花再灯光写入失败或设备连接失效。");
+                        throw new IOException($"花再灯效 {packet[7]} 写入失败或设备连接失效。");
                 }
             }
 
@@ -251,6 +252,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         }
 
         var reason = await session.Completion.ConfigureAwait(false);
+        if (session.RestoreFailure is { } failure)
+            _logger.LogWarning("花再律动恢复未确认，结束原因 {Reason}，恢复错误 {Detail}", failure.Trigger, failure.Detail);
         process.Dispose();
         session.Dispose();
 

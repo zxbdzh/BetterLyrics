@@ -161,6 +161,25 @@ public class HaloLightPreviewTests
     }
 
     [Fact]
+    public void ManualOffDuringConfirmationStopsBeforeAnyRestoreWrite()
+    {
+        var device = new Speaker();
+        var preview = device.OpenForCurrentSong();
+        preview.Apply(Dim, 0);
+        var previous = device.State.ToArray();
+        device.AfterWrite = () =>
+        {
+            device.State = previous;
+            device.AfterRead = () => device.State[41] = 0;
+        };
+        preview.Apply(Pulse, device.Now = 500);
+        Assert.False(preview.CanControl);
+        preview.Dispose();
+        Assert.Equal(0, device.State[41]);
+        Assert.Equal(2, device.Sent.Count);
+    }
+
+    [Fact]
     public void ManualOffBetweenRestoreStepsPreventsSwitchingBackToBreathing()
     {
         var device = new Speaker();

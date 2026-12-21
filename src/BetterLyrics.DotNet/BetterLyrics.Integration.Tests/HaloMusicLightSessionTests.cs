@@ -33,6 +33,50 @@ public sealed class HaloMusicLightSessionTests
         Assert.All(light.Packets, packet => Assert.Equal(0x13, packet[6]));
     }
 
+    [Theory]
+    [InlineData(false)] // 先到另一条命令的回复
+    [InlineData(true)]  // 第一份灯光回读仍是上次确认的完整配置
+    public async Task DelayedReplyAfterEachWriteDoesNotEndFollowingOrStrandTheSolidPreset(bool previousValue)
+    {
+        var capture = new FakeCapture(44100);
+        var light = new FakeLight();
+        var confirmed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var screen = new byte[64];
+        Convert.FromHexString("2FBBECEE000C0066CCFF00010803FF00FFFFDB").CopyTo(screen, 0);
+        var seenWrites = 0;
+        var previous = light.Snapshot();
+        byte[] Read()
+        {
+            var afterWrite = seenWrites != light.Packets.Count;
+            seenWrites = light.Packets.Count;
+            if (previousValue && afterWrite) return previous;
+
+            var report = new byte[64];
+            Convert.FromHexString("2FBBEC6A002C").CopyTo(report, 0);
+            light.Snapshot().CopyTo(report, 6);
+            report[50] = (byte)report[1..50].Sum(b => (int)b);
+            var reads = 0;
+            var reply = Protocol.ReadReply(0x6A, _ => afterWrite && reads++ == 0 ? screen : report);
+            var snapshot = HaloAmbientLightProtocol.ParseReport(reply, light) ?? throw new IOException();
+            previous = snapshot.CopyConfiguration();
+            if (seenWrites == 1) confirmed.TrySetResult(true);
+            return previous;
+        }
+
+        using var session = CreateSession(capture, light, () => light.Open(Read));
+        session.Start();
+        Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
+        capture.Publish(new float[4096]);
+        await Task.WhenAny(confirmed.Task, session.Completion).WaitAsync(TimeSpan.FromSeconds(3));
+        session.Stop(HaloMusicLightStopReason.UserStopped);
+        var reason = await session.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(reason == HaloMusicLightStopReason.UserStopped,
+            $"{reason}: {Convert.ToHexString(light.Snapshot())}");
+        Assert.True(confirmed.Task.IsCompletedSuccessfully);
+        Assert.Equal(3, light.Attempts);
+        Assert.Equal(Baseline, light.Snapshot());
+    }
+
     [Fact]
     public async Task SlowDeviceCannotAccumulatePlaybackChangesOrReplayThemLater()
     {
@@ -162,7 +206,7 @@ public sealed class HaloMusicLightSessionTests
     public async Task FailedFirstColorWriteDoesNotClaimAConnectionFailureOrRetry()
     {
         var capture = new FakeCapture(44100);
-        var light = new FakeLight { FailWrites = true };
+        var light = new FakeLight { FailAt = 1 };
         using var session = CreateSession(capture, light);
         session.Start();
         Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
@@ -173,20 +217,49 @@ public sealed class HaloMusicLightSessionTests
     }
 
     [Fact]
-    public async Task FailedRestoreIsReportedInsteadOfSuccessfulStop()
+    public async Task LostConfirmationAfterRestoringBreathingDoesNotResendOrClaimSuccess()
     {
         var capture = new FakeCapture(44100);
         var light = new FakeLight();
+        byte[] Read() => light.Restored.Task.IsCompleted ? throw new IOException("read failed") : light.Snapshot();
+        using var session = CreateSession(capture, light, () => light.Open(Read));
+        session.Start();
+        Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
+        capture.Publish(new float[4096]);
+        await light.FirstWrite.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        session.Stop(HaloMusicLightStopReason.UserStopped);
+
+        Assert.Equal(HaloMusicLightStopReason.RestoreFailed, await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal("read failed", session.RestoreFailure?.Detail);
+        Assert.Equal(3, light.Attempts);
+        Assert.Equal(Baseline, light.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(2)] // 恢复原静光预设时写入失败
+    [InlineData(3)] // 已恢复静光预设，切回呼吸时写入失败
+    public async Task FailedRestoreIsReportedInsteadOfSuccessfulStop(int failedWrite)
+    {
+        var capture = new FakeCapture(44100);
+        var light = new FakeLight { FailAt = failedWrite };
         using var session = CreateSession(capture, light);
         session.Start();
         Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
         capture.Publish(new float[4096]);
         await light.FirstWrite.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        light.FailWrites = true;
         session.Stop(HaloMusicLightStopReason.UserStopped);
         Assert.Equal(HaloMusicLightStopReason.RestoreFailed, await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(HaloMusicLightStopReason.UserStopped, session.RestoreFailure?.Trigger);
+        Assert.Equal("USB write failed", session.RestoreFailure?.Detail);
         Assert.True(capture.Disposed);
-        Assert.Single(light.Packets);
+        Assert.Equal(failedWrite, light.Attempts);
+        Assert.Equal(failedWrite - 1, light.Packets.Count);
+        if (failedWrite == 3)
+        {
+            var saved = Baseline.ToArray();
+            saved[1] = 3;
+            Assert.Equal(saved, light.Snapshot());
+        }
     }
 
     [Fact]
@@ -306,7 +379,7 @@ public sealed class HaloMusicLightSessionTests
         private readonly object _sync = new();
         private readonly byte[] _state = Baseline.ToArray();
         internal List<byte[]> Packets { get; } = [];
-        internal volatile bool FailWrites;
+        internal int FailAt { get; init; }
         internal int Attempts { get; private set; }
         internal Action? AfterFirstWrite;
         internal TaskCompletionSource<bool> FirstWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -314,8 +387,8 @@ public sealed class HaloMusicLightSessionTests
         internal TaskCompletionSource<bool> Pulsed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // 与正式灯控走同一入口，避免测试用另一套预算构造。
-        internal HaloLightPreview Open() =>
-            HaloLightPreview.ForCurrentSong(Snapshot, Write, static () => AudioTimeMs);
+        internal HaloLightPreview Open(Func<byte[]>? read = null) =>
+            HaloLightPreview.ForCurrentSong(read ?? Snapshot, Write, static () => AudioTimeMs);
 
         internal byte[] Snapshot()
         {
@@ -332,7 +405,7 @@ public sealed class HaloMusicLightSessionTests
             lock (_sync)
             {
                 Attempts++;
-                if (FailWrites) throw new IOException("USB write failed");
+                if (Attempts == FailAt) throw new IOException("USB write failed");
                 Packets.Add(packet.ToArray());
                 _state[1] = packet[7];
                 Array.Copy(packet, 8, _state, 3 + 6 * (_state[1] - 1), 5);

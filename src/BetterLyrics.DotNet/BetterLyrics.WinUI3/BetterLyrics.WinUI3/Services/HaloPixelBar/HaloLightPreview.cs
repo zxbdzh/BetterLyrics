@@ -120,7 +120,9 @@ internal sealed class HaloLightPreview : IDisposable
         _pending = target;
         _write(packet);
         if (!StillOwned()) return false;
-        if (_last != target) throw new IOException("花再灯光设置未生效。");
+        // 仅当 44 字节仍与写前完全一致时再查一次，不重发。其他配置（含手动关灯）已在上面让控。
+        if (_last != target && !StillOwned()) return false;
+        if (_last != target) throw new IOException($"花再灯效 {mode} 两次回读仍为写入前的设置。");
         _pending = null;
         return true;
     }

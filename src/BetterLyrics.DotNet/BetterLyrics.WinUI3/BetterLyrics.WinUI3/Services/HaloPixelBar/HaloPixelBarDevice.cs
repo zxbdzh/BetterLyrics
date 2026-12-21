@@ -119,10 +119,13 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
                 if (_stream == null || !_stream.Device.TryOpen(out var query)) return null;
                 using (query)
                 {
-                    query.ReadTimeout = 120;
                     query.WriteTimeout = 120;
                     query.Write(request);
-                    return query.Read();
+                    return Protocol.ReadReply(request[3], timeout =>
+                    {
+                        query.ReadTimeout = timeout;
+                        return query.Read();
+                    });
                 }
             }
             catch (Exception error) when (error is System.IO.IOException or TimeoutException

@@ -96,6 +96,23 @@ public static class Protocol
         return packet;
     }
 
+    internal static byte[]? ReadReply(byte command, Func<int, byte[]> read)
+    {
+        // 屏幕和灯光共用一个接口。只发一次查询，跳过其他命令的回复，不重置超时。
+        var deadline = Environment.TickCount64 + 120;
+        for (var i = 0; i < 8; i++)
+        {
+            var remaining = deadline - Environment.TickCount64;
+            if (remaining <= 0) break;
+            var report = read((int)remaining);
+            if (report.Length != PacketLen || report[0] != 0x2F || report[1] != 0xBB || report[2] != 0xEC)
+                return null;
+            // 同命令的首份回复必须交给对应解析器校验，不能跳过坏包继续认领控制权。
+            if (report[3] == command) return report;
+        }
+        return null;
+    }
+
     public readonly record struct ScreenState(byte Mode, byte Category, byte Style);
 
     // A106 的 0xEE 查询只取画面类型和样式，不读取歌名或文字内容。
