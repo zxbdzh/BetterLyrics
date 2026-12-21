@@ -1,6 +1,5 @@
 using BetterLyrics.Core.Implementations.Services;
 using Xunit;
-using Assert = Xunit.Assert;
 
 namespace BetterLyrics.Core.Tests;
 

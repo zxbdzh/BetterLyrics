@@ -2,7 +2,6 @@ using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Settings;
 using System.Text.Json;
 using Xunit;
-using Assert = Xunit.Assert;
 
 namespace BetterLyrics.Core.Tests;
 

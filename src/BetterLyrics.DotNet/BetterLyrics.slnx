@@ -26,5 +26,10 @@
         <Platform Solution="*|x64" Project="Any CPU" />
         <Platform Solution="*|x86" Project="Any CPU" />
     </Project>
+    <Project Path="BetterLyrics.Integration.Tests/BetterLyrics.Integration.Tests.csproj">
+        <Platform Solution="*|ARM64" Project="Any CPU" />
+        <Platform Solution="*|x64" Project="Any CPU" />
+        <Platform Solution="*|x86" Project="Any CPU" />
+    </Project>
     <Project Path="BetterLyrics.Sdk/BetterLyrics.Sdk.csproj" Id="3ef420c2-f617-4ad4-9f40-483e9b7fe27c" />
 </Solution>

@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Net;
 using System.Text;
 using Xunit;
-using Assert = Xunit.Assert;
 
 namespace BetterLyrics.Core.Tests;
 

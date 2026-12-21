@@ -119,10 +119,13 @@ jobs:
       - name: Run core and Halo regression tests
         shell: pwsh
         run: |
-          dotnet test "$env:SOURCE_DIR\BetterLyrics.Core.Tests\BetterLyrics.Core.Tests.csproj" `
-            --configuration Release --logger "trx;LogFileName=regressions.trx" `
-            --results-directory "$env:GITHUB_WORKSPACE\artifacts\tests"
-          if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed.' }
+          # 两套测试各自初始化进程级 Ioc.Default，必须分进程执行。
+          foreach ($suite in 'BetterLyrics.Core.Tests', 'BetterLyrics.Integration.Tests') {
+            dotnet test "$env:SOURCE_DIR\$suite\$suite.csproj" `
+              --configuration Release --logger "trx;LogFileName=$suite.trx" `
+              --results-directory "$env:GITHUB_WORKSPACE\artifacts\tests"
+            if ($LASTEXITCODE -ne 0) { throw "$suite failed." }
+          }
 
       - name: Build signed x64 MSIX
         shell: pwsh
