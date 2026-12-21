@@ -485,16 +485,16 @@ public class HaloPixelBarTests
         var settings = new HaloPixelBarSettings { ClockStyle = 11, ClockHome = new() { Enabled = true } };
         using var engine = new DisplayEngine(device, settings);
         var display = new HaloPlaybackDisplay(engine, settings);
-        display.Home.SetPhrases(["休息"]);
+        display.Home.SetPhrases(["第一条", "休息"]);
         display.Update(0, 0, false, localTime: Daytime);
         display.Run(HaloClockAction.Next, 100);
         display.Update(0, 100, false, localTime: Daytime);
         display.Run(HaloClockAction.Pin, 200);
-        Assert.Equal("21:08  休息", DecodeText(device.Packets.Last()));
+        Assert.Equal("21:08  周五 12/20    休息", DecodeText(device.Packets.Last()));
         display.Update(0, 300, false, locked: true);
         Assert.Equal(PatternReportEncoder.Encode(11), device.Packets.Last());
         display.Update(0, 400, false, localTime: Daytime.AddMinutes(1));
-        Assert.Equal("21:09  休息", DecodeText(device.Packets.Last()));
+        Assert.Equal("21:09  周五 12/20    休息", DecodeText(device.Packets.Last()));
         engine.Dispose();
         Assert.Equal(PatternReportEncoder.Encode(11), device.Packets.Last());
     }
@@ -549,16 +549,16 @@ public class HaloPixelBarTests
         var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
         using var engine = new DisplayEngine(device, settings);
         var display = new HaloPlaybackDisplay(engine, settings);
-        display.Home.SetPhrases(["起身喝水"]);
+        display.Home.SetPhrases(["第一条", "起身喝水"]);
         display.Update(0, 0, false, localTime: Daytime);
         display.Run(HaloClockAction.Next, 100);
         display.Update(0, 100, false, localTime: Daytime);
         display.Run(HaloClockAction.Pin, 200);
-        Assert.Equal("21:08  起身喝水", DecodeText(device.Packets.Last()));
+        Assert.Equal("21:08  周五 12/20    起身喝水", DecodeText(device.Packets.Last()));
         display.Update(7000, 8000, true, localTime: Daytime);
         Assert.False(display.CanRun(HaloClockAction.Next));
         display.Update(7000, 9000, false, localTime: Daytime.AddHours(1));
-        Assert.Equal("22:08  起身喝水", DecodeText(device.Packets.Last()));
+        Assert.Equal("22:08  周五 12/20    起身喝水", DecodeText(device.Packets.Last()));
         Assert.Single(device.Packets, p => p[3] == 0xef);
         device.Screen = new(1, 0, 1);
         Assert.False(engine.CheckScreen(force: true));
@@ -598,15 +598,18 @@ public class HaloPixelBarTests
         var home = new HaloClockHome { Computer = (18, 62) };
         home.SetPhrases(HaloClockHome.Lines("  喝水\r\n\n走动  "));
         string At(long now) => home.Render(settings.Day, Daytime, now);
-        Assert.Equal("21:08  周五 12/20", At(0));
-        Assert.Equal(At(0), At(29999));
-        Assert.Equal("21:08  CPU 18% 内存 62%", At(30000));
-        Assert.Equal("21:08  周五 12/20", At(35000));
-        Assert.Equal("21:08  喝水", At(65000));
-        home.Next(65100);
+        const string prefix = "21:08  周五 12/20    ";
+        Assert.Equal(prefix + "CPU 18%", At(0));
+        Assert.Equal(prefix + "CPU 18%", At(4999));
+        Assert.Equal(prefix + "内存 62%", At(5000));
+        Assert.Equal(prefix + "喝水", At(10000));
+        home.Next(10100);
+        Assert.Equal(prefix + "走动", At(10100));
+        Assert.Equal(prefix + "CPU 18%", At(15100));
         home.Pin();
-        var night = Daytime.Date.AddHours(22);
-        Assert.Equal("22:00  走动", home.Render(settings.Night, night, 3600000));
+        home.Computer = (8, 36);
+        var night = Daytime.Date.AddDays(1).AddHours(22);
+        Assert.Equal("22:00  周六 12/21    CPU 8%", home.Render(settings.Night, night, 3600000));
         home.Auto();
         Assert.Equal("22:00", home.Render(settings.Night, night, 3600001));
         Assert.False(home.CanAdvance);
@@ -627,8 +630,41 @@ public class HaloPixelBarTests
         Assert.False(HaloClockHome.Fits("两\t行"));
         var home = new HaloClockHome();
         home.SetPhrases(["休息"]);
-        home.Render(clock.Day, Daytime, 1000);
-        Assert.Equal("21:08  休息", home.Render(clock.Day, Daytime, 31000));
+        Assert.Equal("21:08  周五 12/20    休息", home.Render(clock.Day, Daytime, 1000));
+        Assert.False(home.CanAdvance);
+        home.Computer = (100, 100);
+        Assert.True(home.CanAdvance);
+        Assert.Equal("21:08  周五 12/20    CPU 100%", home.Render(clock.Day, Daytime, 6000));
+        home.Computer = null;
+        Assert.Equal("21:08  周五 12/20    休息", home.Render(clock.Day, Daytime, 6001));
+        home.SetPhrases([]);
+        Assert.Equal("21:08  周五 12/20", home.Render(clock.Day, Daytime, 6002));
+        Assert.False(home.CanAdvance);
+        home.Computer = (0, 100);
+        Assert.Equal("21:08  周五 12/20    CPU 0%", home.Render(clock.Day, Daytime, 6003));
+    }
+
+    [Theory]
+    [InlineData("天青色等烟雨而我在等你呀!")]
+    [InlineData("1234567890🌿a很长的短句")]
+    [InlineData("€€€€€€€€€€€€€€€€")]
+    public void DatedClockPagesKeepTheWholePhraseWithinTheDeviceLimits(string phrase)
+    {
+        var home = new HaloClockHome();
+        home.SetPhrases([phrase]);
+        var theme = new HaloClockTheme(Date: true, Phrases: true);
+        const string prefix = "21:08  周五 12/20    ";
+        var combined = "";
+        for (var page = 0; combined.Length < phrase.Length && page < 3; page++)
+        {
+            var frame = home.Render(theme, Daytime, page * 5000);
+            Assert.StartsWith(prefix, frame);
+            Assert.True(Protocol.DisplayWidth(frame) <= 32);
+            Assert.True(Protocol.FitsSinglePacket(frame));
+            combined += frame[prefix.Length..];
+        }
+        Assert.Equal(phrase, combined);
+        Assert.Equal("21:08  " + phrase, home.Render(theme with { Date = false }, Daytime, 20000));
     }
 
     [Fact]

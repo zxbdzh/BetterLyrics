@@ -71,7 +71,7 @@
                                         </Viewbox>
                                     </Border>
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                               TextWrapping="Wrap" Text="主画面 30 秒，穿插信息 5 秒。预览使用示例数据，不发到音响。Herdr 暂无可靠来源，不显示实际提醒。" />
+                                               TextWrapping="Wrap" Text="时间和勾选的日期常显，右侧每 5 秒轮换 CPU、内存和短句。预览数据不发到音响，Herdr 提醒仅供预览。" />
                                 </StackPanel>
                             </controls:SettingsCard>
                             <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
@@ -106,7 +106,7 @@
                             </controls:SettingsCard>
                             <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
                                 <StackPanel Spacing="6">
-                                    <TextBox Header="本机短句" PlaceholderText="一行一条，每条约 12 个汉字" AcceptsReturn="True"
+                                    <TextBox Header="本机短句" PlaceholderText="一行一条，最多约 12 个汉字。显示日期时长句分段轮换" AcceptsReturn="True"
                                              TextWrapping="Wrap" MinHeight="76" MaxHeight="152" MaxLength="2048"
                                              Text="{x:Bind ViewModel.ClockPhrases, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -1,5 +1,6 @@
 using BetterLyrics.Core.Models.Settings;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -12,9 +13,8 @@ internal sealed class HaloClockHome
     public const int MaxPhraseLength = 2048;
     private HaloClockTheme? _theme;
     private int _page;
-    private int _next = 1;
     private long _until;
-    private string[] _phrases = [];
+    private string[] _phrases = [], _datedPhrases = [];
     private int _pending;
     private long _expires;
     private long _noticeUntil;
@@ -23,7 +23,16 @@ internal sealed class HaloClockHome
     public bool Pinned { get; private set; }
     public (int Cpu, int Memory)? Computer { get; set; }
     public bool NeedsComputer => _theme?.Computer == true;
-    public bool CanAdvance => _theme != null && FindPage(1) != 0;
+    private bool HasComputer => NeedsComputer && Computer.HasValue;
+    private string[] Phrases => _theme?.Date == true ? _datedPhrases : _phrases;
+    public bool CanAdvance
+    {
+        get
+        {
+            var next = NextPage();
+            return next != 0 && next != _page;
+        }
+    }
 
     public static string[] Lines(string text) => text.Split(['\r', '\n'],
         StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -34,6 +43,7 @@ internal sealed class HaloClockHome
     public void SetPhrases(string[] lines)
     {
         _phrases = lines.Where(Fits).ToArray();
+        _datedPhrases = _phrases.SelectMany(SplitForDate).ToArray();
         Auto();
     }
 
@@ -41,7 +51,6 @@ internal sealed class HaloClockHome
     {
         Pinned = false;
         _theme = null;
-        _next = 1;
         _page = 0;
     }
 
@@ -50,46 +59,61 @@ internal sealed class HaloClockHome
     public void Next(long now)
     {
         if (_theme == null) return;
-        Select(FindPage(_page + 1), now);
+        _page = NextPage();
+        _until = now + 5000;
     }
 
-    // 0 为时钟，1 为电脑状态，后面每一页对应一条独立短句。固定只固定页，不冻结数据。
-    private int FindPage(int from)
+    // 0 只在没有信息时兜底。1、2 分别为 CPU、内存，短句从 3 开始，采样暂缺不会改变固定页的含义。
+    private int NextPage()
     {
-        if (from <= 1 && NeedsComputer && Computer != null) return 1;
-        var phrase = Math.Max(2, from);
-        return _theme?.Phrases == true && phrase - 2 < _phrases.Length ? phrase : 0;
-    }
-
-    private void Select(int page, long now)
-    {
-        _page = page;
-        _until = now + (page == 0 ? 30_000 : 5000);
-        if (page != 0) _next = page + 1;
+        var first = HasComputer ? 1 : 3;
+        var last = 2 + (_theme?.Phrases == true ? Phrases.Length : 0);
+        if (first > last) return 0;
+        return _page < first || _page >= last ? first : _page + 1;
     }
 
     public string Render(HaloClockTheme theme, DateTime local, long now)
     {
         if (!Pinned && (_theme != theme || now >= _until + 30_000))
         {
-            Auto();
             _theme = theme;
-            Select(0, now);
+            _page = 0;
         }
-        else if (!Pinned && now >= _until)
-        {
-            var page = _page == 0 ? FindPage(_next) : 0;
-            if (_page == 0 && page == 0) page = FindPage(1);
-            Select(page, now);
-        }
+        if (!Pinned && (now >= _until || _page == 0 || _page <= 2 && !HasComputer)) Next(now);
+
         var right = _page switch
         {
-            1 when Computer is { } load => $"CPU {load.Cpu}% 内存 {load.Memory}%",
-            >= 2 => _phrases[_page - 2],
-            _ when _theme?.Date == true => "周" + "日一二三四五六"[(int)local.DayOfWeek] + local.ToString(" MM/dd", CultureInfo.InvariantCulture),
+            1 when Computer is { } cpu => $"CPU {cpu.Cpu}%",
+            2 when Computer is { } memory => $"内存 {memory.Memory}%",
+            >= 3 => Phrases[_page - 3],
             _ => ""
         };
-        return Format(local, right);
+        return _theme?.Date == true ? WithDate(local, right) : Format(local, right);
+    }
+
+    private static string WithDate(DateTime local, string right)
+    {
+        var date = "周" + "日一二三四五六"[(int)local.DayOfWeek] + local.ToString(" MM/dd", CultureInfo.InvariantCulture);
+        return Format(local, right.Length == 0 ? date : date + "    " + right);
+    }
+
+    // 日期占位后，旧短句仍须完整可读。仅在短句变化时分页，同时核对屏宽和 UTF-8 报文上限。
+    private static IEnumerable<string> SplitForDate(string phrase)
+    {
+        var part = "";
+        foreach (var rune in phrase.EnumerateRunes())
+        {
+            var next = part + rune.ToString();
+            var frame = WithDate(default, next);
+            if (Protocol.DisplayWidth(frame) <= 32 && Protocol.FitsSinglePacket(frame))
+            {
+                part = next;
+                continue;
+            }
+            if (!string.IsNullOrWhiteSpace(part)) yield return part;
+            part = rune.ToString();
+        }
+        if (!string.IsNullOrWhiteSpace(part)) yield return part;
     }
 
     // 仅接受已确认的有效数，不根据终端 blocked 状态猜测。来源未接通时不产生任何通知。
