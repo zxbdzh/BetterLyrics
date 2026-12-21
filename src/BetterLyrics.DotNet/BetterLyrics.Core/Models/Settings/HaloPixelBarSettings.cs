@@ -6,6 +6,8 @@ public partial class HaloPixelBarSettings : ObservableObject
 {
     [ObservableProperty] public partial bool Enable { get; set; }
     [ObservableProperty] public partial int ClockStyle { get; set; }
+    // 新首页只在明确启用后替代内置钟。固定页和短句不随设置导出。
+    [ObservableProperty] public partial HaloClockSettings ClockHome { get; set; } = new();
     [ObservableProperty] public partial int LyricMode { get; set; }
     [ObservableProperty] public partial bool AutoScroll { get; set; } = true;
     [ObservableProperty] public partial int ScrollThreshold { get; set; } = 30;
@@ -18,4 +20,25 @@ public partial class HaloPixelBarSettings : ObservableObject
     [ObservableProperty] public partial bool ShowCountdown { get; set; } = true;
     [ObservableProperty] public partial bool AlternateSplit { get; set; }
     [ObservableProperty] public partial int AlternateInterval { get; set; } = 3000;
+}
+
+public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bool Phrases = false, bool Reminders = false);
+
+// 整份替换：编辑和预览期间不触发保存，也不会将未确认的内容发到音响。
+public sealed record HaloClockSettings
+{
+    public bool Enabled { get; init; }
+    public TimeSpan DayStart { get; init; } = TimeSpan.FromHours(8);
+    public TimeSpan NightStart { get; init; } = TimeSpan.FromHours(22);
+    public HaloClockTheme Day { get; init; } = new(true, true, true, true);
+    public HaloClockTheme Night { get; init; } = new();
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsValid => Day != null && Night != null && DayStart != NightStart &&
+        DayStart >= TimeSpan.Zero && DayStart < TimeSpan.FromDays(1) &&
+        NightStart >= TimeSpan.Zero && NightStart < TimeSpan.FromDays(1);
+
+    public HaloClockTheme At(TimeSpan time) => (DayStart < NightStart
+        ? time >= DayStart && time < NightStart
+        : time >= DayStart || time < NightStart) ? Day : Night;
 }

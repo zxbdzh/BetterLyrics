@@ -35,6 +35,10 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     private Timer? _syncTimer;
     private Timer? _reconnectTimer;
     private HaloPlaybackDisplay? _display;
+    private readonly HaloDesktopStatus _desktop = new();
+    private long _checkLockAt;
+    private bool _locked = true;
+    private const string PhrasesKey = "HaloClockPhrases";
     private double _localPositionMs;
     // 记录上一次上报的播放位置，用来区分真正的回拖和本地插值超前后的普通校时。
     private double _lastReportedPositionMs = -1;
@@ -387,11 +391,60 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         });
     }
 
+    // 本机设置在应用导出的 LocalFolder 之外，短句不进入 JSON、备份包或日志。
+    internal static string? ReadClockPhrases()
+    {
+        try
+        {
+            var values = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+            return values.TryGetValue(PhrasesKey, out var value) ? value as string : "";
+        }
+        catch (Exception) { return null; }
+    }
+
+    internal bool SaveClock(HaloClockSettings clock, string phrases)
+    {
+        if (!clock.IsValid || phrases.Length > HaloClockHome.MaxPhraseLength) return false;
+        var lines = HaloClockHome.Lines(phrases);
+        if (Array.Exists(lines, line => !HaloClockHome.Fits(line))) return false;
+        try { Windows.Storage.ApplicationData.Current.LocalSettings.Values[PhrasesKey] = phrases; }
+        catch (Exception) { return false; }
+        lock (_sync)
+        {
+            _display?.Home.SetPhrases(lines);
+            Settings.ClockHome = clock;
+            return true;
+        }
+    }
+
+    internal (bool Visible, bool Next, bool Pin, bool Auto, bool Resume) ClockActions
+    {
+        get
+        {
+            lock (_sync)
+            {
+                var visible = Settings.Enable && (Settings.ClockHome is { Enabled: true, IsValid: true } || HasYielded);
+                if (!visible || _locked || _display == null || !IsDeviceConnected)
+                    return (visible, false, false, false, false);
+                return (true, _display.CanRun(HaloClockAction.Next), _display.CanRun(HaloClockAction.Pin),
+                    _display.CanRun(HaloClockAction.Auto), _display.CanRun(HaloClockAction.Resume));
+            }
+        }
+    }
+
+    internal void RunClockAction(HaloClockAction action) => Execute(() =>
+    {
+        if (!Settings.Enable || _display == null || !IsDeviceConnected || HaloDesktopStatus.IsLocked()) return;
+        _display.Run(action, Environment.TickCount64);
+        SendCurrentLine(false);
+    });
+
     public bool PreviewSpectrum(int style)
     {
         lock (_sync)
         {
-            if (!_started || !Settings.Enable || _display == null || _musicLightSession is not null) return false;
+            if (!_started || !Settings.Enable || _display == null || _musicLightSession is not null ||
+                HaloDesktopStatus.IsLocked()) return false;
             return _display.PreviewSpectrum(style, Environment.TickCount64);
         }
     }
@@ -471,6 +524,12 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
                 return;
             }
             _engine?.UpdateSettings(Settings);
+            // 改首页不打断歌词和暂停留词，下一次时钟刷新再应用草稿。
+            if (propertyName == nameof(HaloPixelBarSettings.ClockHome))
+            {
+                _display?.Home.Auto();
+                return;
+            }
             _display?.Reset();
             SendCurrentLine(true);
         }
@@ -486,6 +545,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         _device = new HaloPixelBarDevice();
         _engine = new DisplayEngine(_device, Settings);
         _display = new HaloPlaybackDisplay(_engine, Settings);
+        _display.Home.SetPhrases(HaloClockHome.Lines(ReadClockPhrases() ?? ""));
+        _checkLockAt = 0;
         _device.Open();
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
         _lastReportedPositionMs = _localPositionMs;
@@ -593,7 +654,19 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     {
         if (!Settings.Enable || _display == null) return;
         var positionMs = _localPositionMs + (_gsmtcService.CurrentMediaSourceProviderInfo?.PositionOffset ?? 0);
-        _display.Update(positionMs, Environment.TickCount64, _isPlaying, force, rewind);
+        var now = Environment.TickCount64;
+        if (now >= _checkLockAt)
+        {
+            _locked = HaloDesktopStatus.IsLocked();
+            _checkLockAt = now + 500;
+        }
+        var local = DateTime.Now;
+        var home = _display.Home;
+        var needComputer = !_locked && !_isPlaying && !HasYielded && IsDeviceConnected &&
+            Settings.ClockHome is { Enabled: true, IsValid: true } clock &&
+            (home.Pinned ? home.NeedsComputer : clock.At(local.TimeOfDay).Computer);
+        home.Computer = needComputer ? _desktop.Sample(now) : null;
+        _display.Update(positionMs, now, _isPlaying, force, rewind, local, _locked);
     }
 
     private void Execute(Action action)
@@ -632,6 +705,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
             {
                 var device = _device;
                 StopCurrentSongMusicLight(HaloMusicLightStopReason.ServiceStopped);
+                // 退出只等灯光会话，不能把回钟留给进程结束前未必能运行的续体。USB 仍留给灯光恢复。
+                _engine?.Dispose();
                 _ = StopDeviceAfterMusicLightAsync(session, device);
             }
             else

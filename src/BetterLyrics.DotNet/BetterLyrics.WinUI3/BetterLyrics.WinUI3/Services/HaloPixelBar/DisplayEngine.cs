@@ -31,16 +31,25 @@ public sealed class DisplayEngine : IDisposable
     public bool IsPreviewing => _preview.HasValue;
     public bool HasYielded { get; private set; }
     private bool _disposed;
+    private Protocol.ScreenState? _expected;
+    private bool _watchScreen;
+    private long _checkAt;
 
     public DisplayEngine(IHaloPixelBarDevice device, HaloPixelBarSettings settings)
     {
         _device = device;
         _settings = settings;
+        _watchScreen = settings.ClockHome is { Enabled: true, IsValid: true };
     }
 
     public void UpdateSettings(HaloPixelBarSettings settings)
     {
-        lock (_sync) _settings = settings;
+        lock (_sync)
+        {
+            _settings = settings;
+            // 关闭首页时也要最后核对一次，不能覆盖用户刚换上的画面。
+            _watchScreen |= settings.ClockHome is { Enabled: true, IsValid: true };
+        }
     }
 
     public void SendLyric(string text, double anchorMs, double lineDurationMs,
@@ -57,14 +66,14 @@ public sealed class DisplayEngine : IDisposable
                 lock (_sync)
                 {
                     // 暂停、切歌和退出后，旧回调不能重新覆盖设备上的时钟。
-                    if (_disposed || generation != _generation) return;
+                    if (_disposed || HasYielded || generation != _generation) return;
                     Flush(text, anchorMs, lineDurationMs, charTimings, playbackRate, lineStartMs, rewind, layout);
                 }
             }, null, 30, Timeout.Infinite);
         }
     }
 
-    public void ShowText(string text, Protocol.Layout? layout = null)
+    public void ShowText(string text, Protocol.Layout? layout = null, bool fixedLine = false)
     {
         lock (_sync)
         {
@@ -80,12 +89,12 @@ public sealed class DisplayEngine : IDisposable
             _showingClock = false;
             _lastText = text.Trim();
             _lastLineStartMs = double.NaN;
-            if (Protocol.DisplayWidth(_lastText) > _settings.ScrollThreshold ||
+            if (Protocol.DisplayWidth(_lastText) > (fixedLine ? 32 : _settings.ScrollThreshold) ||
                 !Protocol.FitsSinglePacket(_lastText))
                 StartMarquee(_lastText, 0, 0, null);
             else
             {
-                WriteLayout(layout ?? GetStaticLayout());
+                if (!WriteLayout(layout ?? GetStaticLayout())) return;
                 WriteText(_lastText);
             }
         }
@@ -98,12 +107,13 @@ public sealed class DisplayEngine : IDisposable
             if (_disposed || IsPreviewing || HasYielded || !_device.IsConnected ||
                 style is < SceneReportEncoder.MinSpectrumStyle or > SceneReportEncoder.MaxSpectrumStyle)
                 return false;
-            if (_device.ReadScreen() is not { Mode: 1 or 2, Category: 0 }) return false;
+            if (_watchScreen ? !CheckScreen(force: true) : _device.ReadScreen() is not { Mode: 1 or 2, Category: 0 }) return false;
 
             var packet = SceneReportEncoder.EncodeSpectrum(style);
-            if (!_device.Write(packet)) return false;
+            if (!WritePacket(packet)) return false;
             Reset();
             _preview = new Protocol.ScreenState(packet[11], packet[12], packet[13]);
+            _expected = _preview;
             _previewUntil = now + 5000;
             return true;
         }
@@ -116,8 +126,9 @@ public sealed class DisplayEngine : IDisposable
             if (_preview is { } expected)
             {
                 if (now.HasValue && now.Value < _previewUntil) return false;
-                // 接管或读回失败后禁止重发，直至用户主动重新启用。
+                // 接管或读回失败后禁止重发，直至用户主动恢复控制。
                 HasYielded = _device.ReadScreen() != expected;
+                _checkAt = Environment.TickCount64 + 1000;
                 _preview = null;
             }
 
@@ -135,7 +146,7 @@ public sealed class DisplayEngine : IDisposable
         if (_disposed || !_showingClock || IsPreviewing || HasYielded || !_device.IsConnected) return false;
         var style = CurrentClockStyle;
         if (style == _displayedClockStyle) return false;
-        if (!_device.Write(BuildClockPacket(style))) return false;
+        if (!WriteScreen(BuildClockPacket(style))) return false;
         _displayedClockStyle = style;
         return true;
     }
@@ -173,7 +184,7 @@ public sealed class DisplayEngine : IDisposable
             }
 
             var style = CurrentClockStyle;
-            if (EnsureOpen() && _device.Write(BuildClockPacket(style)))
+            if (WriteScreen(BuildClockPacket(style)))
             {
                 _showingClock = true;
                 _displayedClockStyle = style;
@@ -235,7 +246,7 @@ public sealed class DisplayEngine : IDisposable
             else if (_settings.AutoScroll) StartMarquee(text, lineStartMs, durationMs, timings);
             else
             {
-                WriteLayout(GetStaticLayout());
+                if (!WriteLayout(GetStaticLayout())) return;
                 WriteText(text);
             }
         }
@@ -245,14 +256,14 @@ public sealed class DisplayEngine : IDisposable
             StartTypewriter(text, CalculateTypewriterSpeed(text, durationMs), layout: layout);
         else
         {
-            WriteLayout(layout ?? GetStaticLayout());
+            if (!WriteLayout(layout ?? GetStaticLayout())) return;
             WriteText(text);
         }
     }
 
     private void StartTypewriter(string text, int speedMs, Action? onComplete = null, Protocol.Layout? layout = null)
     {
-        WriteLayout(layout ?? GetStaticLayout());
+        if (!WriteLayout(layout ?? GetStaticLayout())) return;
         var runes = text.EnumerateRunes().ToArray();
         var index = 0;
         var charEnd = 0;
@@ -274,7 +285,7 @@ public sealed class DisplayEngine : IDisposable
 
     private void StartTypewriterSync(string text, List<CharTiming> timings, Protocol.Layout? layout)
     {
-        WriteLayout(layout ?? GetStaticLayout());
+        if (!WriteLayout(layout ?? GetStaticLayout())) return;
         var lastVisibleCount = 0;
         StartEffect(() =>
         {
@@ -300,7 +311,7 @@ public sealed class DisplayEngine : IDisposable
     private void StartMarquee(string text, double lineStartMs, double durationMs,
         List<CharTiming>? timings)
     {
-        WriteLayout(GetStaticLayout());
+        if (!WriteLayout(GetStaticLayout())) return;
         var runes = text.EnumerateRunes().ToArray();
         var threshold = Math.Max(4, _settings.ScrollThreshold);
         var lastStart = runes.Length;
@@ -447,7 +458,7 @@ public sealed class DisplayEngine : IDisposable
                     }, interval));
             else
             {
-                WriteLayout(GetStaticLayout());
+                if (!WriteLayout(GetStaticLayout())) return;
                 WriteText(segment);
             }
         }
@@ -470,7 +481,7 @@ public sealed class DisplayEngine : IDisposable
         {
             lock (_sync)
             {
-                if (_disposed || generation != _effectGeneration) return;
+                if (_disposed || HasYielded || generation != _effectGeneration) return;
                 var nextDelay = tick();
                 if (nextDelay.HasValue && generation == _effectGeneration)
                     _effectTimer?.Change(nextDelay.Value, Timeout.Infinite);
@@ -497,12 +508,77 @@ public sealed class DisplayEngine : IDisposable
     private void WriteText(string text)
     {
         // 排队中的歌词可能还没发送首字，暂停时不能把前奏倒数当成已显示的歌词。
-        if (EnsureOpen() && _device.Write(Protocol.BuildTextPacket(text)))
+        if (EnsureOpen() && CheckScreen() && WritePacket(Protocol.BuildTextPacket(text)))
             _hasLyricText = !double.IsNaN(_lastLineStartMs);
     }
 
-    private bool WriteLayout(Protocol.Layout layout) => EnsureOpen() && _device.Write(Protocol.BuildLayoutPacket(layout));
-    private bool EnsureOpen() => _device.IsConnected || _device.Open();
+    private bool WriteLayout(Protocol.Layout layout) => WriteScreen(Protocol.BuildLayoutPacket(layout));
+    private bool EnsureOpen() => !_disposed && !HasYielded && (_device.IsConnected || !_watchScreen && _device.Open());
+
+    // 一个布局包和紧随其后的文字共用一次核对；逐字动画不逐字查询 USB。
+    private bool WriteScreen(byte[] packet)
+    {
+        if (!EnsureOpen() || !CheckScreen(force: true)) return false;
+        var target = new Protocol.ScreenState(packet[11], packet[12], packet[13]);
+        // 固定布局下只更新内容，避免每次刷新进度都重新切换画面。
+        if (_watchScreen && target.Mode == 2 && _expected == target) return true;
+        if (!WritePacket(packet)) return false;
+        _expected = target;
+        if (target.Mode == 1 && _settings.ClockHome is not { Enabled: true, IsValid: true }) _watchScreen = false;
+        _checkAt = Environment.TickCount64 + 1000;
+        return true;
+    }
+
+    private bool WritePacket(byte[] packet)
+    {
+        if (_device.Write(packet)) return true;
+        if (_watchScreen)
+        {
+            HasYielded = true;
+            Reset();
+        }
+        return false;
+    }
+
+    internal bool CheckScreen(bool force = false)
+    {
+        lock (_sync)
+        {
+            if (_disposed || HasYielded) return false;
+            if (!_watchScreen || IsPreviewing || !force && Environment.TickCount64 < _checkAt) return true;
+            // 尚未连接过设备时等待首次接入，不把离线启动误报成手动接管。
+            if (!_device.IsConnected && _expected == null) return false;
+            var actual = _device.ReadScreen();
+            // 沿用音响样式的 FF 是指令占位值，首次读到具体时钟编号后锁定该编号。
+            var valid = _expected switch
+            {
+                null => actual is { Mode: 1, Category: 0, Style: <= 10 },
+                { Mode: 1, Category: 0, Style: 0xff } => actual is { Mode: 1, Category: 0, Style: <= 10 },
+                _ => actual == _expected
+            };
+            if (!valid)
+            {
+                HasYielded = true;
+                Reset();
+                return false;
+            }
+            _expected = actual;
+            _checkAt = Environment.TickCount64 + 2000;
+            return true;
+        }
+    }
+
+    internal bool ResumeControl()
+    {
+        lock (_sync)
+        {
+            if (_disposed || !HasYielded || !_device.IsConnected || _device.ReadScreen() is not { } actual) return false;
+            Reset();
+            _expected = actual;
+            HasYielded = false;
+            return true;
+        }
+    }
 
     private void CancelPending()
     {

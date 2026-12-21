@@ -81,8 +81,14 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
 
     public Protocol.ScreenState? ReadScreen()
     {
-        var report = ReadReport(Protocol.BuildScreenQuery());
-        return report is null ? null : Protocol.ParseScreen(report);
+        lock (_sync)
+        {
+            var report = ReadReport(Protocol.BuildScreenQuery());
+            if (report != null) return Protocol.ParseScreen(report);
+            // 断开后主流仍可能非空。让重连计时器换新连接，屏幕控制仍需用户恢复。
+            Close();
+            return null;
+        }
     }
 
     public byte[]? ReadAmbientLight(out object? connectionId)

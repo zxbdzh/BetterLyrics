@@ -408,6 +408,287 @@ public class HaloPixelBarTests
     }
 
     [Fact]
+    public void ClockUpgradeKeepsBuiltInStyleAndPersistsOnlyExplicitChoices()
+    {
+        var json = BetterLyrics.Core.Serialization.SourceGenerationContext.Default.HaloPixelBarSettings;
+        var settings = System.Text.Json.JsonSerializer.Deserialize("{\"Enable\":true,\"ClockStyle\":11}", json)!;
+        Assert.False(settings.ClockHome.Enabled);
+        settings.ClockHome = new() { Enabled = true, NightStart = TimeSpan.FromHours(21), Night = new(Date: true) };
+        var saved = System.Text.Json.JsonSerializer.Serialize(settings, json);
+        var restored = System.Text.Json.JsonSerializer.Deserialize(saved, json)!;
+        Assert.Equal(11, restored.ClockStyle);
+        Assert.Equal(settings.ClockHome, restored.ClockHome);
+        Assert.DoesNotContain("IsValid", saved);
+    }
+
+    [Fact]
+    public async Task EnablingHomeWhileSingingAndDisablingDuringPauseKeepsTheOriginalHold()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockStyle = 2 };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([new() { PrimaryText = "还在唱" }]));
+        display.Update(100, 100, true, localTime: Daytime);
+        await device.WaitForTextAsync("还在唱");
+        var count = device.Packets.Count;
+
+        settings.ClockHome = new() { Enabled = true };
+        engine.UpdateSettings(settings);
+        display.Update(500, 500, true, localTime: Daytime);
+        display.Update(600, 600, false, localTime: Daytime);
+        settings.ClockHome = settings.ClockHome with { Enabled = false };
+        engine.UpdateSettings(settings);
+        display.Update(600, 10599, false, localTime: Daytime);
+        Assert.Equal(count, device.Packets.Count);
+        display.Update(600, 10600, false, localTime: Daytime);
+        Assert.Equal(PatternReportEncoder.Encode(2), device.Packets.Last());
+    }
+
+    [Fact]
+    public void LockEndsSpectrumAndUnlockSkipsAheadInsteadOfReplayingThePreview()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "夜航", DurationMs = 270000 });
+        display.Update(2000, 2000, true, localTime: Daytime);
+        Assert.True(display.PreviewSpectrum(2, 2100));
+        display.Update(2200, 2200, true, locked: true);
+        Assert.False(engine.IsPreviewing);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        var count = device.Packets.Count;
+        display.Update(64000, 64000, true, locked: true);
+        Assert.Equal(count, device.Packets.Count);
+        display.Update(65000, 65000, true, localTime: Daytime.AddMinutes(1));
+        Assert.Equal("21:09  01:05/04:30", DecodeText(device.Packets.Last()));
+    }
+
+    [Fact]
+    public void LockAndExitReplaceAPinnedPhraseWithTheSelectedBuiltInClock()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockStyle = 11, ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Home.SetPhrases(["休息"]);
+        display.Update(0, 0, false, localTime: Daytime);
+        display.Run(HaloClockAction.Next, 100);
+        display.Update(0, 100, false, localTime: Daytime);
+        display.Run(HaloClockAction.Pin, 200);
+        Assert.Equal("21:08  休息", DecodeText(device.Packets.Last()));
+        display.Update(0, 300, false, locked: true);
+        Assert.Equal(PatternReportEncoder.Encode(11), device.Packets.Last());
+        display.Update(0, 400, false, localTime: Daytime.AddMinutes(1));
+        Assert.Equal("21:09  休息", DecodeText(device.Packets.Last()));
+        engine.Dispose();
+        Assert.Equal(PatternReportEncoder.Encode(11), device.Packets.Last());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void HomeNeverTakesBackAnUnconfirmedScreenEvenOnExit(bool manual)
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Update(0, 0, false, localTime: Daytime);
+        Assert.Equal(new Protocol.ScreenState(2, 0, 0), device.Screen);
+        var count = device.Packets.Count;
+        device.Screen = manual ? new(2, 0, 1) : null;
+        display.Update(0, 60000, false, localTime: Daytime.AddMinutes(1));
+        Assert.True(engine.HasYielded);
+        display.Home.Auto();
+        display.Update(0, 60100, false, locked: true);
+        engine.Dispose();
+        Assert.Equal(count, device.Packets.Count);
+    }
+
+    [Fact]
+    public void ResumeRequiresReadableScreenAndPicksCurrentPlaybackInsteadOfOldCaption()
+    {
+        using var device = new RecordingDevice { Screen = new(1, 8, 1) };
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Update(0, 0, false, localTime: Daytime);
+        Assert.True(engine.HasYielded);
+        device.Screen = null;
+        Assert.False(engine.ResumeControl());
+        Assert.Empty(device.Packets);
+        device.Screen = new(1, 8, 1);
+        Assert.True(engine.ResumeControl());
+        display.Reset();
+        display.Update(93000, 5000, true, localTime: Daytime);
+        Assert.Equal("21:08  01:33", DecodeText(device.Packets.Last()));
+        device.Screen = new(1, 0, 3);
+        Assert.False(engine.CheckScreen(force: true));
+        Assert.True(engine.HasYielded);
+    }
+
+    [Fact]
+    public void FixedPageSurvivesPlaybackButAutoDoesNotResumeAChangedScreen()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Home.SetPhrases(["起身喝水"]);
+        display.Update(0, 0, false, localTime: Daytime);
+        display.Run(HaloClockAction.Next, 100);
+        display.Update(0, 100, false, localTime: Daytime);
+        display.Run(HaloClockAction.Pin, 200);
+        Assert.Equal("21:08  起身喝水", DecodeText(device.Packets.Last()));
+        display.Update(7000, 8000, true, localTime: Daytime);
+        Assert.False(display.CanRun(HaloClockAction.Next));
+        display.Update(7000, 9000, false, localTime: Daytime.AddHours(1));
+        Assert.Equal("22:08  起身喝水", DecodeText(device.Packets.Last()));
+        Assert.Single(device.Packets, p => p[3] == 0xef);
+        device.Screen = new(1, 0, 1);
+        Assert.False(engine.CheckScreen(force: true));
+        display.Run(HaloClockAction.Auto, 9500);
+        Assert.True(display.Home.Pinned);
+        Assert.True(display.CanRun(HaloClockAction.Resume));
+        display.Run(HaloClockAction.Resume, 9600);
+        display.Run(HaloClockAction.Auto, 9700);
+        display.Update(7000, 9700, false, localTime: Daytime.AddHours(1));
+        Assert.Equal("22:08", DecodeText(device.Packets.Last()));
+    }
+
+    [Fact]
+    public void OfflineStartWaitsForConnectionAndLayoutFailureStopsAllWrites()
+    {
+        using var device = new RecordingDevice { IsConnected = false };
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Update(0, 0, false, localTime: Daytime);
+        Assert.False(engine.HasYielded);
+        device.IsConnected = true;
+        device.FailWrite = true;
+        display.Update(0, 200, false, localTime: Daytime);
+        Assert.True(engine.HasYielded);
+        device.FailWrite = false;
+        display.Update(0, 900, false, locked: true);
+        Assert.Empty(device.Packets);
+    }
+    private static readonly DateTime Daytime = new(2024, 12, 20, 21, 8, 0);
+
+    [Fact]
+    public void HomeAlternatesAndPinFreezesThePageButNotTheTime()
+    {
+        var settings = new HaloClockSettings();
+        Assert.False(settings.Enabled);
+        var home = new HaloClockHome { Computer = (18, 62) };
+        home.SetPhrases(HaloClockHome.Lines("  喝水\r\n\n走动  "));
+        string At(long now) => home.Render(settings.Day, Daytime, now);
+        Assert.Equal("21:08  周五 12/20", At(0));
+        Assert.Equal(At(0), At(29999));
+        Assert.Equal("21:08  CPU 18% 内存 62%", At(30000));
+        Assert.Equal("21:08  周五 12/20", At(35000));
+        Assert.Equal("21:08  喝水", At(65000));
+        home.Next(65100);
+        home.Pin();
+        var night = Daytime.Date.AddHours(22);
+        Assert.Equal("22:00  走动", home.Render(settings.Night, night, 3600000));
+        home.Auto();
+        Assert.Equal("22:00", home.Render(settings.Night, night, 3600001));
+        Assert.False(home.CanAdvance);
+    }
+
+    [Fact]
+    public void HomeSkipsMissingStatusAndRejectsInvalidSchedulesOrWidePhrases()
+    {
+        var clock = new HaloClockSettings { DayStart = TimeSpan.FromHours(21), NightStart = TimeSpan.FromHours(7) };
+        Assert.Equal(clock.Day, clock.At(clock.DayStart));
+        Assert.Equal(clock.Day, clock.At(TimeSpan.Zero));
+        Assert.Equal(clock.Night, clock.At(clock.NightStart));
+        Assert.False((clock with { DayStart = clock.NightStart }).IsValid);
+        Assert.False((clock with { DayStart = TimeSpan.FromHours(24) }).IsValid);
+        Assert.True(HaloClockHome.Fits(new string('花', 12) + "!"));
+        Assert.False(HaloClockHome.Fits(new string('花', 13)));
+        Assert.False(HaloClockHome.Fits(new string('é', 25)));
+        Assert.False(HaloClockHome.Fits("两\t行"));
+        var home = new HaloClockHome();
+        home.SetPhrases(["休息"]);
+        home.Render(clock.Day, Daytime, 1000);
+        Assert.Equal("21:08  休息", home.Render(clock.Day, Daytime, 31000));
+    }
+
+    [Fact]
+    public void HomeOnlyShowsValidCountsOnceInAFullGap()
+    {
+        var home = new HaloClockHome();
+        home.SetPending(2, 20000);
+        Assert.Null(home.Notice(Daytime, 100, true, 4999));
+        Assert.Equal("21:08  待处理 2", home.Notice(Daytime, 1000, true, 5000));
+        home.SetPending(2, 30000);
+        Assert.Null(home.Notice(Daytime, 6000, true, 12000));
+        home.SetPending(3, 30000);
+        Assert.Null(home.Notice(Daytime, 7000, false, 6000));
+        Assert.Null(home.Notice(Daytime, 8000, true, 6000));
+        home.SetPending(1, 13000);
+        Assert.Null(home.Notice(Daytime, 8100, true, 10000));
+    }
+
+    [Fact]
+    public void InstrumentalUsesFixedWidthHomeAndSeeksWithoutReplayingIntermediateFrames()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true }, ScrollThreshold = 8 };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "夜航", DurationMs = 270000 });
+        void Play(int ms, bool seek = false) => display.Update(ms, ms, true, force: seek, localTime: Daytime);
+        Play(0);
+        Play(2000);
+        Play(6999);
+        Play(7000);
+        Play(9000, true);
+        display.Update(3000, 10000, true, rewind: true, localTime: Daytime);
+        display.SetSong(new() { Title = "清晨" });
+        Play(135000);
+        Assert.Equal(["夜航", "21:08  00:02/04:30", "21:08  00:07/04:30", "21:08  00:09/04:30",
+            "21:08  00:03/04:30", "21:08  02:15"], device.Packets.Where(IsTextPacket).Select(DecodeText));
+    }
+
+    [Fact]
+    public async Task HomeYieldsToCountdownAndLyricsAndOnlyHoldsActualLyrics()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "夜航" });
+        display.SetLyrics(new([
+            new() { PrimaryText = "出发", StartMs = 5500, SourceEndMs = 8000 },
+            new() { PrimaryText = "靠岸", StartMs = 14000 }
+        ]));
+        foreach (var ms in new[] { 0, 2100, 2500, 5500 }) display.Update(ms, ms, true, localTime: Daytime);
+        await device.WaitForTextAsync("出发");
+        display.Home.SetPending(1, 50000);
+        display.Update(8000, 8000, true, localTime: Daytime);
+        display.Update(11000, 11000, true, localTime: Daytime);
+        display.Update(14000, 14000, true, localTime: Daytime);
+        await device.WaitForTextAsync("靠岸");
+        display.Update(14500, 14500, false, localTime: Daytime);
+        display.Update(14500, 24499, false, localTime: Daytime);
+        Assert.Equal(["夜航", "3", "出发", "21:08  00:08", "3", "靠岸"], device.Packets.Where(IsTextPacket).Select(DecodeText));
+        display.Update(14500, 24500, false, localTime: Daytime);
+        Assert.Equal("21:08  待处理 1", DecodeText(device.Packets.Last()));
+        display.Update(14500, 24600, false, locked: true);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        display.Update(14500, 24700, false, localTime: Daytime);
+        Assert.Equal("21:08  周五 12/20", DecodeText(device.Packets.Last()));
+        var count = device.Packets.Count;
+        display.Update(14500, 24800, false, localTime: Daytime.AddSeconds(1));
+        Assert.Equal(count, device.Packets.Count);
+    }
+
+    [Fact]
     public async Task IntroAndBreakFollowPositionWithoutReplayingCountdown()
     {
         using var device = new RecordingDevice();
@@ -715,7 +996,8 @@ public class HaloPixelBarTests
     {
         private readonly SemaphoreSlim _packetSignal = new(0);
         public ConcurrentQueue<byte[]> Packets { get; } = new();
-        public bool IsConnected => true;
+        public bool IsConnected { get; set; } = true;
+        public bool FailWrite { get; set; }
         public Protocol.ScreenState? Screen { get; set; } = new(1, 0, 0);
         public Protocol.ScreenState? ReadScreen() => Screen;
         public byte[]? ReadAmbientLight(out object? connectionId)
@@ -728,6 +1010,9 @@ public class HaloPixelBarTests
 
         public bool Write(byte[] packet)
         {
+            if (FailWrite) return false;
+            if (packet[3] == 0xef)
+                Screen = new(packet[11], packet[12], packet[13] == 0xff ? (byte)0 : packet[13]);
             Packets.Enqueue(packet);
             _packetSignal.Release();
             return true;

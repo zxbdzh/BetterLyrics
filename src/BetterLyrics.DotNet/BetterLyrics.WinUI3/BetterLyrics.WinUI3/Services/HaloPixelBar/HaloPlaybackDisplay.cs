@@ -22,6 +22,34 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private string? _caption;
     private bool _showingLyric;
     private long? _holdUntil;
+    private double _progressAt = double.NaN;
+    private bool _fixedLine;
+    public HaloClockHome Home { get; } = new();
+    public bool ShowingHome { get; private set; }
+    private bool Custom => settings.ClockHome is { Enabled: true, IsValid: true };
+
+    public bool CanRun(HaloClockAction action) => action switch
+    {
+        HaloClockAction.Resume => engine.HasYielded,
+        HaloClockAction.Auto => Custom && Home.Pinned && !engine.HasYielded,
+        HaloClockAction.Pin => Custom && ShowingHome && !Home.Pinned && !engine.HasYielded,
+        HaloClockAction.Next => Custom && ShowingHome && Home.CanAdvance && !engine.HasYielded,
+        _ => false
+    };
+
+    public void Run(HaloClockAction action, long now)
+    {
+        if (!CanRun(action)) return;
+        switch (action)
+        {
+            case HaloClockAction.Next: Home.Next(now); break;
+            case HaloClockAction.Pin: Home.Pin(); break;
+            case HaloClockAction.Auto: Home.Auto(); break;
+            case HaloClockAction.Resume:
+                if (engine.ResumeControl()) Reset();
+                break;
+        }
+    }
 
     public void SetSong(SongInfo? song)
     {
@@ -29,6 +57,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         _heading = _title.Length == 0 || string.IsNullOrWhiteSpace(song?.Artist)
             ? _title : $"{_title} - {song.Artist}";
         _durationMs = song?.DurationMs ?? 0;
+        Home.ClearNotice();
         SetLyrics(null);
     }
 
@@ -87,6 +116,8 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         _caption = null;
         _showingLyric = false;
         _holdUntil = null;
+        _progressAt = double.NaN;
+        ShowingHome = false;
         engine.Reset();
     }
 
@@ -98,15 +129,35 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         return true;
     }
 
-    public void Update(double positionMs, long now, bool playing, bool force = false, bool rewind = false)
+    public void Update(double positionMs, long now, bool playing, bool force = false, bool rewind = false,
+        DateTime? localTime = null, bool locked = false)
     {
-        if (!engine.EndPreview(now)) return;
+        if (locked)
+        {
+            Home.SetPending(0, 0);
+            if (engine.EndPreview() && engine.CheckScreen() && _caption != "")
+            {
+                Reset();
+                ShowCaption("");
+            }
+            return;
+        }
+        if (!engine.EndPreview(now) || !engine.CheckScreen()) return;
+        var local = localTime ?? DateTime.Now;
+        ShowingHome = false;
         if (!playing)
         {
             if (_showingLyric && _holdUntil == null && engine.HoldLyric())
                 _holdUntil = now + 10_000;
             if (_holdUntil > now) return;
-            ShowCaption("");
+            if (Custom)
+            {
+                var theme = settings.ClockHome.At(local.TimeOfDay);
+                var notice = Home.Notice(local, now, theme.Reminders, double.PositiveInfinity);
+                ShowingHome = notice == null;
+                ShowCaption(notice ?? Home.Render(theme, local, now), fixedLine: true);
+            }
+            else ShowCaption("");
             return;
         }
         if (_holdUntil.HasValue || rewind) Reset();
@@ -121,19 +172,23 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         {
             if (settings.ShowCountdown && next >= 3000 && remaining <= 3000)
                 ShowCaption(Countdown(remaining.Value));
-            else if (_furthestMs < 2000) ShowCaption(_heading);
+            else if (_furthestMs < 2000 || Custom && next < 6000) ShowCaption(_heading);
+            else if (Custom) ShowProgress(local, now, force, remaining);
             else ShowCaption(next.HasValue && settings.ShowCountdown ? "前奏" : _title);
             return;
         }
 
         var cue = _cues[_index];
-        if (settings.ShowCountdown && cue.EndMs is int end && _furthestMs >= end && next - end >= 6000)
+        if ((settings.ShowCountdown || Custom) && cue.EndMs is int end && _furthestMs >= end && next - end >= 6000)
         {
-            ShowCaption(remaining <= 3000 ? Countdown(remaining.Value) : "间奏");
+            if (settings.ShowCountdown && remaining <= 3000) ShowCaption(Countdown(remaining.Value));
+            else if (Custom) ShowProgress(local, now, force, remaining);
+            else ShowCaption("间奏");
             return;
         }
         if (_showingLyric && previous == _index && !force) return;
         _caption = null;
+        _progressAt = double.NaN;
         _showingLyric = true;
         var line = cue.Line;
         var text = settings.LyricMode switch
@@ -153,12 +208,30 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
     private static string Countdown(double remaining) => remaining > 2000 ? "3" : remaining > 1000 ? "2" : "1";
 
-    private void ShowCaption(string text)
+    private void ShowProgress(DateTime local, long now, bool force, double? remaining)
     {
-        if (text == _caption) return;
+        var gapMs = remaining.HasValue ? remaining.Value - (settings.ShowCountdown ? 3000 : 0)
+            : _durationMs > 0 ? _durationMs - _furthestMs : double.PositiveInfinity;
+        var notice = Home.Notice(local, now, settings.ClockHome.At(local.TimeOfDay).Reminders, gapMs);
+        if (notice != null)
+        {
+            ShowCaption(notice, fixedLine: true);
+            return;
+        }
+        // 按上次真正展示的位置限频；拖动时不等下一个五秒刻度，也不回放中间进度。
+        if (double.IsNaN(_progressAt) || _furthestMs - _progressAt >= 5000 || force)
+            _progressAt = _furthestMs;
+        ShowCaption(HaloClockHome.Progress(local, _progressAt, _durationMs), fixedLine: true, progress: true);
+    }
+
+    private void ShowCaption(string text, bool fixedLine = false, bool progress = false)
+    {
+        if (!progress) _progressAt = double.NaN;
+        if (text == _caption && fixedLine == _fixedLine) return;
+        _fixedLine = fixedLine;
         _caption = text;
         _showingLyric = false;
         if (text.Length == 0) engine.ShowClock();
-        else engine.ShowText(text, Protocol.Layout.Center);
+        else engine.ShowText(text, fixedLine ? Protocol.Layout.Left : Protocol.Layout.Center, fixedLine);
     }
 }
