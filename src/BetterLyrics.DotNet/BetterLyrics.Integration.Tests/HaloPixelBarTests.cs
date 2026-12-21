@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Models;
 using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
@@ -194,6 +195,18 @@ public class HaloPixelBarTests
         bool isPlaying, double lastReportedMs, double positionMs, bool expected)
     {
         Assert.Equal(expected, HaloSyncPolicy.IsCredibleRewind(isPlaying, lastReportedMs, positionMs));
+    }
+
+    [Theory]
+    [InlineData(250000, 4500, 251000, true)]  // 曲尾重播后第一次采样已到 4.5 秒
+    [InlineData(125000, 4500, 251000, false)] // 从中段回拖，不结束单曲律动
+    [InlineData(250000, 6000, 251000, false)]
+    [InlineData(3900, 200, 4000, true)]
+    [InlineData(3900, 1500, 4000, false)]
+    [InlineData(250000, 0, 0, false)]
+    public void OnlyEndToStartRewindsEndMusicLight(double lastMs, double positionMs, double durationMs, bool ended)
+    {
+        Assert.Equal(ended, HaloSyncPolicy.IsEndToStart(lastMs, positionMs, durationMs));
     }
 
     [Fact]
@@ -632,6 +645,28 @@ public class HaloPixelBarTests
         Assert.Null(home.Notice(Daytime, 8000, true, 6000));
         home.SetPending(1, 13000);
         Assert.Null(home.Notice(Daytime, 8100, true, 10000));
+    }
+
+    [Fact]
+    public void SameSongMetadataPatchUpdatesHeadingAndDurationWithoutRestartingProgress()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        var song = new SongInfo { Title = "夜航" };
+        display.SetSong(song);
+        void Play(int ms) => display.Update(ms, ms, true, localTime: Daytime);
+        Play(0);
+        song.Title = "夜航曲";
+        song.Artist = "乐队";
+        Play(500);
+        Play(2000);
+        song.DurationMs = 270000;
+        Play(3500);
+        Play(7000);
+        Assert.Equal(["夜航", "夜航曲 - 乐队", "21:08  00:02", "21:08  00:02/04:30", "21:08  00:07/04:30"],
+            device.Packets.Where(IsTextPacket).Select(DecodeText));
     }
 
     [Fact]

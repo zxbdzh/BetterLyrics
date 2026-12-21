@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Helpers;
 using System;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
@@ -15,6 +16,11 @@ public static class HaloSyncPolicy
     // 只有播放中、且本次上报相对上一次上报后退超过死区，才算可信回拖。
     public static bool IsCredibleRewind(bool isPlaying, double lastReportedMs, double positionMs) =>
         isPlaying && lastReportedMs >= 0 && lastReportedMs - positionMs >= CorrectionDeadZoneMs;
+
+    // 只在确认回拖后核对曲尾。复用播放器的重播窗口，稀疏采样可能错过开头第一秒。
+    public static bool IsEndToStart(double lastReportedMs, double positionMs, double durationMs) =>
+        durationMs > 0 && lastReportedMs >= durationMs - 2000 &&
+        positionMs <= PlaybackPositionTracker.GetReplayWindow(TimeSpan.FromMilliseconds(durationMs)).TotalMilliseconds;
 
     // 播放中的普通校时偏差超过死区才需要对齐时钟；暂停时始终同步位置，供重新选行使用。
     public static bool NeedsClockCorrection(bool isPlaying, bool isRewind, double localMs, double positionMs) =>

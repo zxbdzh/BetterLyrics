@@ -14,9 +14,10 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private sealed record Cue(LyricsLine Line, Protocol.Layout? Layout, int? EndMs);
 
     private readonly List<Cue> _cues = [];
-    private string _title = "";
-    private string _heading = "";
-    private double _durationMs;
+    // 同一首歌会原地补全歌手和时长，不会再发切歌消息；保留引用，避免刷新元数据时重播歌词。
+    private SongInfo? _song;
+    private string Title => _song?.Title?.Trim() ?? "";
+    private double DurationMs => _song?.DurationMs ?? 0;
     private int _index = -1;
     private double _furthestMs = double.NegativeInfinity;
     private string? _caption;
@@ -53,10 +54,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
     public void SetSong(SongInfo? song)
     {
-        _title = song == SongInfoExtensions.Placeholder ? "" : song?.Title?.Trim() ?? "";
-        _heading = _title.Length == 0 || string.IsNullOrWhiteSpace(song?.Artist)
-            ? _title : $"{_title} - {song.Artist}";
-        _durationMs = song?.DurationMs ?? 0;
+        _song = song == SongInfoExtensions.Placeholder ? null : song;
         Home.ClearNotice();
         SetLyrics(null);
     }
@@ -172,9 +170,14 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         {
             if (settings.ShowCountdown && next >= 3000 && remaining <= 3000)
                 ShowCaption(Countdown(remaining.Value));
-            else if (_furthestMs < 2000 || Custom && next < 6000) ShowCaption(_heading);
+            else if (_furthestMs < 2000 || Custom && next < 6000)
+            {
+                var title = Title;
+                var artist = _song?.Artist;
+                ShowCaption(title.Length == 0 || string.IsNullOrWhiteSpace(artist) ? title : $"{title} - {artist}");
+            }
             else if (Custom) ShowProgress(local, now, force, remaining);
-            else ShowCaption(next.HasValue && settings.ShowCountdown ? "前奏" : _title);
+            else ShowCaption(next.HasValue && settings.ShowCountdown ? "前奏" : Title);
             return;
         }
 
@@ -197,7 +200,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             2 when !string.IsNullOrWhiteSpace(line.TertiaryText) => line.TertiaryText,
             _ => line.PrimaryText
         };
-        var duration = next.HasValue ? next.Value - line.StartMs : Math.Max(_durationMs - line.StartMs, 5000);
+        var duration = next.HasValue ? next.Value - line.StartMs : Math.Max(DurationMs - line.StartMs, 5000);
         List<CharTiming>? timings = null;
         if (settings.LyricMode == 0 && line.IsPrimaryHasRealSyllableInfo && line.PrimaryChars.Count > 0)
             timings = line.PrimaryChars.Select(c => new CharTiming(c.Text, c.StartMs, c.DurationMs)).ToList();
@@ -210,8 +213,9 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
     private void ShowProgress(DateTime local, long now, bool force, double? remaining)
     {
+        var durationMs = DurationMs;
         var gapMs = remaining.HasValue ? remaining.Value - (settings.ShowCountdown ? 3000 : 0)
-            : _durationMs > 0 ? _durationMs - _furthestMs : double.PositiveInfinity;
+            : durationMs > 0 ? durationMs - _furthestMs : double.PositiveInfinity;
         var notice = Home.Notice(local, now, settings.ClockHome.At(local.TimeOfDay).Reminders, gapMs);
         if (notice != null)
         {
@@ -221,7 +225,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         // 按上次真正展示的位置限频；拖动时不等下一个五秒刻度，也不回放中间进度。
         if (double.IsNaN(_progressAt) || _furthestMs - _progressAt >= 5000 || force)
             _progressAt = _furthestMs;
-        ShowCaption(HaloClockHome.Progress(local, _progressAt, _durationMs), fixedLine: true, progress: true);
+        ShowCaption(HaloClockHome.Progress(local, _progressAt, durationMs), fixedLine: true, progress: true);
     }
 
     private void ShowCaption(string text, bool fixedLine = false, bool progress = false)

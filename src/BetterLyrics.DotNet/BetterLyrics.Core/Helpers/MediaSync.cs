@@ -222,14 +222,18 @@ public sealed class PlaybackPositionTracker
 
     private TimeSpan _lastPosition;
 
-    public bool Update(TimeSpan position, TimeSpan duration)
+    public static TimeSpan GetReplayWindow(TimeSpan duration)
     {
         // 歌曲结尾回到开头时，时间轴首次采样可能已经落在开头后 1~5 秒，窗口按时长自适应
         var replayWindowSeconds = duration > TimeSpan.Zero
             ? Math.Clamp(duration.TotalSeconds * 0.1, 1, 5)
             : 5;
-        var replayWindow = TimeSpan.FromSeconds(replayWindowSeconds);
+        return TimeSpan.FromSeconds(replayWindowSeconds);
+    }
 
+    public bool Update(TimeSpan position, TimeSpan duration)
+    {
+        var replayWindow = GetReplayWindow(duration);
         var isReplay = position <= replayWindow &&
                        _lastPosition > replayWindow &&
                        _lastPosition - position >= MinBackwardJump;

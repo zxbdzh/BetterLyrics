@@ -640,8 +640,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         // 外部播放器只上报进度：只有相对上一次上报明显后退才算可信回拖；
         // 其余差异只是本地插值超前/落后，对齐时钟即可，不能触发整行动画重播。
         var rewound = HaloSyncPolicy.IsCredibleRewind(_isPlaying, _lastReportedPositionMs, positionMs);
-        if (_musicLightSong is { DurationMs: > 0 } song && rewound && positionMs <= 1000 &&
-            _lastReportedPositionMs >= song.DurationMs - 2000)
+        if (rewound && _musicLightSong is { } song &&
+            HaloSyncPolicy.IsEndToStart(_lastReportedPositionMs, positionMs, song.DurationMs))
             StopCurrentSongMusicLight(HaloMusicLightStopReason.PlaybackEnded);
         _lastReportedPositionMs = positionMs;
         if (!HaloSyncPolicy.NeedsClockCorrection(_isPlaying, rewound, _localPositionMs, positionMs)) return;
