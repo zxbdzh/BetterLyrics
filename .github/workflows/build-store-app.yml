@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       without_lastfm:
-        description: 不启用 Last.fm，无需其 API 密钥
+        description: 不内置 Last.fm 密钥，允许用户自行配置
         required: true
         type: boolean
         default: false
@@ -235,13 +235,15 @@ jobs:
           $tag = "v$env:VERSION-halo.$env:GITHUB_RUN_NUMBER"
           $assets = @(Get-ChildItem -LiteralPath $env:RELEASE_DIR -File | ForEach-Object FullName)
           $notes = @"
-          - 修复花再 Halo PixelBar 在播放进度校正后整行重置、重复打字或滚动的问题。
-          - 长句滚动跟随播放进度，滚到句尾停住，不再回到开头重播。
-          - 拖动进度条真正回拖时仍会重新定位，普通时间校正只对齐时钟，不影响已显示内容。
-          - 原有交替显示、逐字显示、对齐方式和延迟补偿设置保持不变。
+          同步上游 1.3.566.0 和后续播放修复，保留 Oh MyGo Music 与花再 Halo PixelBar 联动。
+
+          - 切歌时隔离上一首的封面与歌词，减少重复播放通知造成的刷新，改善单曲循环识别。
+          - 支持翻译插件、歌词后处理、Windows 11 小组件，以及歌词窗口截图、录制和 NDI 输出。
+          - 花再设置新增时钟、氛围灯和手动单曲律动。单曲律动只跟随 Oh MyGo Music，切歌后结束。
+          - 本次为 Windows x64 试用版，花再设备联动仍待真机验收。
           "@
           if ($env:WITHOUT_LASTFM -eq 'true') {
-            $notes += "`n- 此安装包未启用 Last.fm 登录与听歌记录，不需要配置 Last.fm API 密钥。"
+            $notes += "`n- 此包不内置 Last.fm 密钥。需要时可在设置中填写自己的密钥。"
           }
           gh release create $tag @assets --target $env:GITHUB_SHA --title $tag --notes $notes --prerelease
           if ($LASTEXITCODE -ne 0) { throw 'GitHub prerelease creation failed.' }
