@@ -54,6 +54,131 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         AppSettings = settingsService.AppSettings;
         _haloPixelBarService = haloPixelBarService;
+        var clock = Settings.ClockHome is { IsValid: true } saved ? saved : new HaloClockSettings();
+        DayStart = clock.DayStart;
+        NightStart = clock.NightStart;
+        (DayDate, DayComputer, DayPhrases, DayReminders) = clock.Day;
+        (NightDate, NightComputer, NightPhrases, NightReminders) = clock.Night;
+        _savedPhrases = HaloPixelBarService.ReadClockPhrases();
+        ClockPhrases = _savedPhrases ?? "";
+        PreviewPeriod = ReferenceEquals(clock.At(DateTime.Now.TimeOfDay), clock.Night) ? 1 : 0;
+        RefreshClockPreview();
+    }
+
+    // 编辑始终在本机副本上进行。预览只借用排版和选页逻辑，不创建音响连接。
+    private readonly HaloClockHome _previewHome = new() { Computer = (18, 62) };
+    private string? _savedPhrases;
+    private bool _validDraft;
+    private (HaloClockSettings Clock, string Phrases, int Period)? _previewDraft;
+    [ObservableProperty] public partial TimeSpan DayStart { get; set; }
+    [ObservableProperty] public partial bool DayDate { get; set; }
+    [ObservableProperty] public partial bool DayComputer { get; set; }
+    [ObservableProperty] public partial bool DayPhrases { get; set; }
+    [ObservableProperty] public partial bool DayReminders { get; set; }
+    [ObservableProperty] public partial TimeSpan NightStart { get; set; }
+    [ObservableProperty] public partial bool NightDate { get; set; }
+    [ObservableProperty] public partial bool NightComputer { get; set; }
+    [ObservableProperty] public partial bool NightPhrases { get; set; }
+    [ObservableProperty] public partial bool NightReminders { get; set; }
+    [ObservableProperty] public partial bool ClockExpanded { get; set; }
+    [ObservableProperty] public partial int PreviewPeriod { get; set; }
+    [ObservableProperty] public partial string ClockPhrases { get; set; } = "";
+    [ObservableProperty] public partial string ClockPreview { get; set; } = "";
+    [ObservableProperty] public partial string ClockHint { get; set; } = "";
+    [ObservableProperty] public partial string ClockStatus { get; set; } = "";
+    [ObservableProperty] public partial string SaveClockLabel { get; set; } = "保存并启用";
+    [ObservableProperty] public partial bool CanPreviewNext { get; set; }
+    [ObservableProperty] public partial bool CanSaveClock { get; set; }
+    [ObservableProperty] public partial bool ClockEnabled { get; set; }
+    [ObservableProperty] public partial bool CanNextPage { get; set; }
+    [ObservableProperty] public partial bool CanPinPage { get; set; }
+    [ObservableProperty] public partial bool CanAutoPage { get; set; }
+    [ObservableProperty] public partial bool CanResumeScreen { get; set; }
+
+    private HaloClockSettings Draft => new()
+    {
+        Enabled = true, DayStart = DayStart, NightStart = NightStart,
+        Day = new(DayDate, DayComputer, DayPhrases, DayReminders),
+        Night = new(NightDate, NightComputer, NightPhrases, NightReminders)
+    };
+
+    partial void OnClockExpandedChanged(bool value)
+    {
+        if (value) RefreshClockPreview();
+    }
+
+    private void RefreshClockPreview()
+    {
+        var clock = Draft;
+        if (_previewDraft != (clock, ClockPhrases, PreviewPeriod))
+        {
+            var lines = HaloClockHome.Lines(ClockPhrases);
+            var wide = Array.FindIndex(lines, line => !HaloClockHome.Fits(line));
+            ClockHint = _savedPhrases == null ? "无法读取本机短句，请重新打开设置。"
+                : !clock.IsValid ? "白天和夜间的开始时间不能相同。"
+                : ClockPhrases.Length > HaloClockHome.MaxPhraseLength ? "短句总计不能超过 2048 个字符。"
+                : wide >= 0 ? $"请缩短第 {wide + 1} 条短句，或移除制表符。每条约 12 个汉字。" : "";
+            _validDraft = ClockHint.Length == 0;
+            _previewDraft = (clock, ClockPhrases, PreviewPeriod);
+            _previewHome.SetPhrases(lines);
+        }
+        CanSaveClock = _validDraft && (clock != Settings.ClockHome || ClockPhrases != _savedPhrases);
+        if (!clock.IsValid || PreviewPeriod is 2 or 3)
+        {
+            if (PreviewPeriod == 3) _previewHome.SetPending(2, 10000);
+            ClockPreview = !clock.IsValid ? "—" : PreviewPeriod == 2
+                ? HaloClockHome.Progress(DateTime.Now, 135000, 270000)
+                : _previewHome.Notice(DateTime.Now, 0, true, 5000) ?? "—";
+            CanPreviewNext = false;
+            return;
+        }
+        var local = DateTime.Now;
+        var night = PreviewPeriod == 1;
+        var theme = night ? clock.Night : clock.Day;
+        if (!ReferenceEquals(clock.At(local.TimeOfDay), theme)) local = local.Date + (night ? NightStart : DayStart);
+        ClockPreview = _previewHome.Render(theme, local, Environment.TickCount64);
+        CanPreviewNext = _previewHome.CanAdvance;
+    }
+
+    [RelayCommand]
+    private void PreviewNextPage()
+    {
+        RefreshClockPreview();
+        _previewHome.Next(Environment.TickCount64);
+        RefreshClockPreview();
+    }
+
+    [RelayCommand]
+    private void SaveClock()
+    {
+        RefreshClockPreview();
+        if (!CanSaveClock) return;
+        if (!_haloPixelBarService.SaveClock(Draft, ClockPhrases))
+        {
+            ClockHint = "未能保存本机短句，请检查后重试。";
+            return;
+        }
+        ClockHint = "";
+        _savedPhrases = ClockPhrases;
+        RefreshClockPreview();
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void UseBuiltInClock()
+    {
+        if (Settings.ClockHome is { Enabled: true } clock) Settings.ClockHome = clock with { Enabled = false };
+        RefreshClockPreview();
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void ChangePage(string action)
+    {
+        if (!Enum.TryParse<HaloClockAction>(action, out var command)) return;
+        _haloPixelBarService.RunClockAction(command);
+        _previewFailed = false;
+        RefreshStatus();
     }
 
     public void StartStatusPolling()
@@ -71,12 +196,23 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         // USB 请求正在持有服务锁时，不让界面计时器同步等待回包。
         if (_lightRequest == null) RefreshStatus();
+        if (ClockExpanded) RefreshClockPreview();
     }
 
     private void RefreshStatus()
     {
         var connected = _haloPixelBarService.IsDeviceConnected;
         var yielded = _haloPixelBarService.HasYielded;
+        var actions = _haloPixelBarService.ClockActions;
+        CanNextPage = actions.Next;
+        CanPinPage = actions.Pin;
+        CanAutoPage = actions.Auto;
+        CanResumeScreen = actions.Resume;
+        ClockEnabled = Settings.ClockHome is { Enabled: true, IsValid: true };
+        SaveClockLabel = ClockEnabled ? "保存更改" : "保存并启用";
+        ClockStatus = !ClockEnabled ? "未启用 · 可先在本机预览"
+            : !connected ? "已启用 · 等待连接音响" : yielded ? "已暂停更新 · 请恢复控制"
+            : actions.Auto ? "已固定当前页 · 播放时仍显示歌词" : "已启用 · 按时段自动切换";
         _previewing = _haloPixelBarService.IsPreviewing;
         if (!connected) _previewFailed = false;
         var music = _haloPixelBarService.MusicLightStatus;
@@ -120,8 +256,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         CanSwitchLight = CanReadLight && _light != null;
         CanEditLight = CanReadLight && _light?.IsOn == true;
         PreviewButtonText = _previewing ? "结束预览" : "预览 5 秒";
-        DeviceStatusText = yielded ? "画面已变更或无法确认，请重新启用歌词"
-            : !connected ? "未连接"
+        DeviceStatusText = !connected ? "未连接"
+            : yielded ? "画面已变更或无法确认，已停止更新"
             : _previewFailed ? "无法确认当前画面，未开始预览" : "已连接";
     }
 
@@ -155,7 +291,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         HaloMusicLightStopReason.UnsupportedAudioFormat => "播放器音频格式不支持，不会改用系统混音",
         HaloMusicLightStopReason.UnsupportedLightState => "灯光不是已开灯的呼吸模式，需先在氛围灯里读取并设为呼吸",
         HaloMusicLightStopReason.PreviewActive => "频谱预览中，请先结束预览",
-        HaloMusicLightStopReason.ControlYielded => "灯光控制权已让出，请重新启用歌词",
+        HaloMusicLightStopReason.ControlYielded => "请先恢复屏幕控制",
         HaloMusicLightStopReason.SettingsDisabled => "花再音响歌词未启用",
         HaloMusicLightStopReason.SongChanged => "已切歌",
         HaloMusicLightStopReason.SourceChanged => "播放来源已更换",

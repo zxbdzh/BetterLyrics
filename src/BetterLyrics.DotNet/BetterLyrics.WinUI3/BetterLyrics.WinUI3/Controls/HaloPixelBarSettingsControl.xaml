@@ -15,9 +15,13 @@
                 <StackPanel Spacing="{StaticResource SettingsCardSpacing}"
                     Visibility="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.Enable, Mode=OneWay}">
                     <controls:SettingsCard Header="设备状态">
-                        <TextBlock Text="{x:Bind ViewModel.DeviceStatusText, Mode=OneWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.DeviceStatusText, Mode=OneWay}" />
+                            <Button Content="恢复控制" Visibility="{x:Bind ViewModel.CanResumeScreen, Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.ChangePageCommand}" CommandParameter="Resume" />
+                        </StackPanel>
                     </controls:SettingsCard>
-                    <controls:SettingsCard Header="时钟样式" Description="播放歌词时更改，下次显示时钟时生效">
+                    <controls:SettingsCard Header="内置时钟样式" Description="锁屏或关闭自定义首页时使用，更改不打断歌词">
                         <ComboBox AutomationProperties.Name="时钟样式"
                                   SelectedIndex="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.ClockStyle, Mode=TwoWay}">
                             <ComboBoxItem Content="沿用音响设置" />
@@ -34,6 +38,91 @@
                             <ComboBoxItem Content="样式 11" />
                         </ComboBox>
                     </controls:SettingsCard>
+                    <controls:SettingsExpander Header="自定义时钟页" Description="{x:Bind ViewModel.ClockStatus, Mode=OneWay}"
+                                               IsExpanded="{x:Bind ViewModel.ClockExpanded, Mode=TwoWay}">
+                        <controls:SettingsExpander.Items>
+                            <controls:SettingsCard Header="音响翻页" Visibility="{x:Bind ViewModel.ClockEnabled, Mode=OneWay}">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                    <Button Content="下一页" Command="{x:Bind ViewModel.ChangePageCommand}" CommandParameter="Next"
+                                            IsEnabled="{x:Bind ViewModel.CanNextPage, Mode=OneWay}" />
+                                    <Button Content="固定当前页" Command="{x:Bind ViewModel.ChangePageCommand}" CommandParameter="Pin"
+                                            IsEnabled="{x:Bind ViewModel.CanPinPage, Mode=OneWay}" />
+                                    <Button Content="恢复自动" Command="{x:Bind ViewModel.ChangePageCommand}" CommandParameter="Auto"
+                                            IsEnabled="{x:Bind ViewModel.CanAutoPage, Mode=OneWay}" />
+                                </controls:WrapPanel>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                                <StackPanel Spacing="8">
+                                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                        <TextBlock Text="本机预览" VerticalAlignment="Center" />
+                                        <controls:Segmented AutomationProperties.Name="预览场景"
+                                                            SelectedIndex="{x:Bind ViewModel.PreviewPeriod, Mode=TwoWay}">
+                                            <controls:SegmentedItem Content="白天" />
+                                            <controls:SegmentedItem Content="夜间" />
+                                            <controls:SegmentedItem Content="进度" />
+                                            <controls:SegmentedItem Content="提醒" />
+                                        </controls:Segmented>
+                                        <Button Content="预览下一页" Command="{x:Bind ViewModel.PreviewNextPageCommand}"
+                                                IsEnabled="{x:Bind ViewModel.CanPreviewNext, Mode=OneWay}" />
+                                    </controls:WrapPanel>
+                                    <Border Background="{ThemeResource LayerFillColorDefaultBrush}" CornerRadius="4" Padding="12,8">
+                                        <Viewbox Stretch="Uniform" MaxHeight="26" HorizontalAlignment="Left">
+                                            <TextBlock Text="{x:Bind ViewModel.ClockPreview, Mode=OneWay}" FontFamily="Consolas" FontSize="18" />
+                                        </Viewbox>
+                                    </Border>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextWrapping="Wrap" Text="主画面 30 秒，穿插信息 5 秒。预览使用示例数据，不发到音响。Herdr 暂无可靠来源，不显示实际提醒。" />
+                                </StackPanel>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6">
+                                    <TextBlock Text="白天从" VerticalAlignment="Center" />
+                                    <TimePicker ClockIdentifier="24HourClock" AutomationProperties.Name="白天开始时间"
+                                                Time="{x:Bind ViewModel.DayStart, Mode=TwoWay}" />
+                                    <CheckBox Content="日期" MinWidth="0" AutomationProperties.Name="白天日期"
+                                              IsChecked="{x:Bind ViewModel.DayDate, Mode=TwoWay}" />
+                                    <CheckBox Content="电脑状态" MinWidth="0" AutomationProperties.Name="白天电脑状态"
+                                              IsChecked="{x:Bind ViewModel.DayComputer, Mode=TwoWay}" />
+                                    <CheckBox Content="短句" MinWidth="0" AutomationProperties.Name="白天短句"
+                                              IsChecked="{x:Bind ViewModel.DayPhrases, Mode=TwoWay}" />
+                                    <CheckBox Content="待处理" MinWidth="0" AutomationProperties.Name="白天待处理"
+                                              IsChecked="{x:Bind ViewModel.DayReminders, Mode=TwoWay}" />
+                                </controls:WrapPanel>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6">
+                                    <TextBlock Text="夜间从" VerticalAlignment="Center" />
+                                    <TimePicker ClockIdentifier="24HourClock" AutomationProperties.Name="夜间开始时间"
+                                                Time="{x:Bind ViewModel.NightStart, Mode=TwoWay}" />
+                                    <CheckBox Content="日期" MinWidth="0" AutomationProperties.Name="夜间日期"
+                                              IsChecked="{x:Bind ViewModel.NightDate, Mode=TwoWay}" />
+                                    <CheckBox Content="电脑状态" MinWidth="0" AutomationProperties.Name="夜间电脑状态"
+                                              IsChecked="{x:Bind ViewModel.NightComputer, Mode=TwoWay}" />
+                                    <CheckBox Content="短句" MinWidth="0" AutomationProperties.Name="夜间短句"
+                                              IsChecked="{x:Bind ViewModel.NightPhrases, Mode=TwoWay}" />
+                                    <CheckBox Content="待处理" MinWidth="0" AutomationProperties.Name="夜间待处理"
+                                              IsChecked="{x:Bind ViewModel.NightReminders, Mode=TwoWay}" />
+                                </controls:WrapPanel>
+                            </controls:SettingsCard>
+                            <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                                <StackPanel Spacing="6">
+                                    <TextBox Header="本机短句" PlaceholderText="一行一条，每条约 12 个汉字" AcceptsReturn="True"
+                                             TextWrapping="Wrap" MinHeight="76" MaxHeight="152" MaxLength="2048"
+                                             Text="{x:Bind ViewModel.ClockPhrases, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextWrapping="Wrap" Text="只保存在本机。意外断线时，时间和短句可能停在屏上，请勿填写隐私信息。" />
+                                    <TextBlock Text="{x:Bind ViewModel.ClockHint, Mode=OneWay}" TextWrapping="Wrap"
+                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                        <Button Content="{x:Bind ViewModel.SaveClockLabel, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}"
+                                                IsEnabled="{x:Bind ViewModel.CanSaveClock, Mode=OneWay}" Command="{x:Bind ViewModel.SaveClockCommand}" />
+                                        <Button Content="改用内置时钟" Visibility="{x:Bind ViewModel.ClockEnabled, Mode=OneWay}"
+                                                Command="{x:Bind ViewModel.UseBuiltInClockCommand}" />
+                                    </controls:WrapPanel>
+                                </StackPanel>
+                            </controls:SettingsCard>
+                        </controls:SettingsExpander.Items>
+                    </controls:SettingsExpander>
                     <controls:SettingsExpander Header="氛围灯" Description="{x:Bind ViewModel.LightStatus, Mode=OneWay}"
                                                IsExpanded="{x:Bind ViewModel.LightExpanded, Mode=TwoWay}">
                         <controls:SettingsExpander.Items>

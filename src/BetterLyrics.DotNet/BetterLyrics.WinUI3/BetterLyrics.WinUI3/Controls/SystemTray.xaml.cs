@@ -1,5 +1,6 @@
 using BetterLyrics.Core.Interfaces.Providers;
 using BetterLyrics.Core.ViewModels;
+using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -31,6 +32,23 @@ public sealed partial class SystemTray : UserControl
         {
             ViewModel.UpdateSystemTrayIcon();
         });
+    }
+
+    private void OnTrayOpening(object sender, object args)
+    {
+        var actions = Ioc.Default.GetRequiredService<HaloPixelBarService>().ClockActions;
+        ClockMenu.Visibility = actions.Visible ? Visibility.Visible : Visibility.Collapsed;
+        NextPageItem.IsEnabled = actions.Next;
+        PinPageItem.IsEnabled = actions.Pin;
+        AutoPageItem.IsEnabled = actions.Auto;
+        ResumeScreenItem.Visibility = actions.Resume ? Visibility.Visible : Visibility.Collapsed;
+        ClockMenu.IsEnabled = actions.Next || actions.Pin || actions.Auto || actions.Resume;
+    }
+
+    private void OnClockClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuFlyoutItem { Tag: string name } && System.Enum.TryParse<HaloClockAction>(name, out var action))
+            Ioc.Default.GetRequiredService<HaloPixelBarService>().RunClockAction(action);
     }
 
     private void TrayIcon_Loaded(object sender, RoutedEventArgs e)
