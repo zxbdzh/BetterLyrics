@@ -49,7 +49,9 @@ with BetterLyrics; it is installed separately by the user.
 | H.GeneratedIcons.System.Drawing | 2.4.1 | MIT | Authors: havendv | https://github.com/HavenDV/H.NotifyIcon |
 | H.NotifyIcon | 2.4.1 | MIT | Authors: havendv | https://github.com/HavenDV/H.NotifyIcon |
 | H.NotifyIcon.WinUI | 2.4.1 | MIT | Authors: havendv | https://github.com/HavenDV/H.NotifyIcon |
+| HidSharp | 2.1.0 | See license reference | Copyright 2010-2019 James Bellinger | http://www.zer7.com/software/hidsharp |
 | Hqub.Last.fm | 2.5.1 | MIT | Copyright h-qub.ru © 2014-2025 | https://github.com/avatar29A/Last.fm |
+| Ical.Net | 5.2.4 | MIT | Copyright 2007-2026 ical-org | https://github.com/ical-org/ical.net |
 | Impressionist.Next.Jayfunc | 1.0.0 | MIT | Copyright (c) 2024 Storyteller Studios and contributors |  |
 | Interop.UIAutomationClient | 10.19041.0 | File: LICENSE.txt | Copyright (c) 2020 | https://github.com/Roemer/UIAutomation-Interop |
 | LiteDB | 5.0.21 | MIT | MIT | https://www.litedb.org/ |
@@ -97,6 +99,7 @@ with BetterLyrics; it is installed separately by the user.
 | NAudio.WinMM | 3.3.0 | MIT | © Mark Heath 2026 | https://naudio.github.io/NAudio/ |
 | Newtonsoft.Json | 13.0.3 | MIT | Copyright © James Newton-King 2008 | https://www.newtonsoft.com/json |
 | NLanguageTag | 4.1.2 | MIT | MIT Copyright © 2026 Anatoliy Koperin <a.koperin@gmail.com> | https://github.com/ExM/NLanguageTag |
+| NodaTime | 3.2.2 | Apache-2.0 | Authors: Jon Skeet | https://nodatime.org/ |
 | Panlingo.LanguageIdentification.CLD3 | 0.8.1 | MIT | © 2026 Alexander Gluschenko; © 2016 Google, Inc. |  |
 | Panlingo.LanguageIdentification.CLD3.Native | 0.8.1 | MIT | © 2026 Alexander Gluschenko; © 2016 Google, Inc. |  |
 | Serilog | 4.4.2 | Apache-2.0 | Copyright © Serilog Contributors | https://serilog.net/ |
@@ -158,6 +161,8 @@ with BetterLyrics; it is installed separately by the user.
 
 - http://www.microsoft.com/web/webpi/eula/eula_win2d_10012014.htm
   - Packages: Microsoft.Graphics.Win2D
+- http://www.zer7.com/files/oss/hidsharp/LICENSE.txt
+  - Packages: HidSharp
 - https://aka.ms/WinSDKLicenseURL
   - Packages: Microsoft.Windows.SDK.BuildTools
 - https://www.microsoft.com/en-us/download/details.aspx?id=15251
@@ -2282,7 +2287,7 @@ the FAQ for more information on the distribution of modified source versions.
 
 ### License text: Apache-2.0
 
-Packages: csharp-pinyin, Dapper, FFmpegInteropX, FFmpegInteropX.Desktop.Lib, Lyricify.Lyrics.Helper.Jayfunc, Serilog, Serilog.Extensions.Logging, Serilog.Sinks.File, SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.config.e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3
+Packages: csharp-pinyin, Dapper, FFmpegInteropX, FFmpegInteropX.Desktop.Lib, Lyricify.Lyrics.Helper.Jayfunc, NodaTime, Serilog, Serilog.Extensions.Logging, Serilog.Sinks.File, SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.config.e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3
 
 ```text
 Apache License
@@ -2856,7 +2861,7 @@ The GNU General Public License does not permit incorporating your program into p
 
 ### License text: MIT
 
-Packages: 3v.EvtSource, CommunityToolkit.Common, CommunityToolkit.Labs.WinUI.Controls.OpacityMaskView, CommunityToolkit.Labs.WinUI.Shimmer, CommunityToolkit.Mvvm, CommunityToolkit.WinUI.Animations, CommunityToolkit.WinUI.Behaviors, CommunityToolkit.WinUI.Controls.ColorPicker, CommunityToolkit.WinUI.Controls.Primitives, CommunityToolkit.WinUI.Controls.Segmented, CommunityToolkit.WinUI.Controls.SettingsControls, CommunityToolkit.WinUI.Controls.Sizers, CommunityToolkit.WinUI.Converters, CommunityToolkit.WinUI.Extensions, CommunityToolkit.WinUI.Helpers, CommunityToolkit.WinUI.Media, CommunityToolkit.WinUI.Triggers, ComputeSharp.Core, ComputeSharp.D2D1, ComputeSharp.D2D1.WinUI, DiscordRichPresence, Dubya.WindowsMediaController.Jayfunc, F23.StringSimilarity, FFmpegInteropX.Desktop.FFmpeg, FluentFTP, H.GeneratedIcons.System.Drawing, H.NotifyIcon, H.NotifyIcon.WinUI, Hqub.Last.fm, Impressionist.Next.Jayfunc, LiteDB, Microsoft.Data.Sqlite, Microsoft.Data.Sqlite.Core, Microsoft.Extensions.Configuration, Microsoft.Extensions.Configuration.Abstractions, Microsoft.Extensions.Configuration.Binder, Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.DependencyInjection.Abstractions, Microsoft.Extensions.Diagnostics, Microsoft.Extensions.Diagnostics.Abstractions, Microsoft.Extensions.Http, Microsoft.Extensions.Logging, Microsoft.Extensions.Logging.Abstractions, Microsoft.Extensions.Options, Microsoft.Extensions.Options.ConfigurationExtensions, Microsoft.Extensions.Primitives, Microsoft.VisualStudio.Threading.Analyzers, Microsoft.Win32.SystemEvents, Microsoft.Xaml.Behaviors.WinUI.Managed, MimeMapping, NAudio, NAudio.Core, NAudio.Midi, NAudio.Wasapi, NAudio.WinMM, Newtonsoft.Json, NLanguageTag, Panlingo.LanguageIdentification.CLD3, Panlingo.LanguageIdentification.CLD3.Native, SharpGen.Runtime, SharpGen.Runtime.COM, SharpZipLib, SpoutDx.Net.Interop.MultiPlatform, System.CodeDom, System.Configuration.ConfigurationManager, System.Diagnostics.DiagnosticSource, System.Diagnostics.EventLog, System.Diagnostics.PerformanceCounter, System.Drawing.Common, System.IO.Hashing, System.Management, System.Numerics.Tensors, System.Security.Cryptography.ProtectedData, System.Security.Permissions, System.Windows.Extensions, TextCopy, Vanara.Core, Vanara.PInvoke.ComCtl32, Vanara.PInvoke.Cryptography, Vanara.PInvoke.DwmApi, Vanara.PInvoke.Gdi32, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.PInvoke.Rpc, Vanara.PInvoke.SearchApi, Vanara.PInvoke.Security, Vanara.PInvoke.Shell32, Vanara.PInvoke.ShlwApi, Vanara.PInvoke.User32, Vanara.Windows.Extensions, Vanara.Windows.Shell, Vanara.Windows.Shell.Common, Vortice.Direct3D11, Vortice.DirectX, Vortice.DXGI, Vortice.Mathematics, Vortice.MediaFoundation, WanaKana-net, WebDav.Client, WinUIEx, z440.atl.core
+Packages: 3v.EvtSource, CommunityToolkit.Common, CommunityToolkit.Labs.WinUI.Controls.OpacityMaskView, CommunityToolkit.Labs.WinUI.Shimmer, CommunityToolkit.Mvvm, CommunityToolkit.WinUI.Animations, CommunityToolkit.WinUI.Behaviors, CommunityToolkit.WinUI.Controls.ColorPicker, CommunityToolkit.WinUI.Controls.Primitives, CommunityToolkit.WinUI.Controls.Segmented, CommunityToolkit.WinUI.Controls.SettingsControls, CommunityToolkit.WinUI.Controls.Sizers, CommunityToolkit.WinUI.Converters, CommunityToolkit.WinUI.Extensions, CommunityToolkit.WinUI.Helpers, CommunityToolkit.WinUI.Media, CommunityToolkit.WinUI.Triggers, ComputeSharp.Core, ComputeSharp.D2D1, ComputeSharp.D2D1.WinUI, DiscordRichPresence, Dubya.WindowsMediaController.Jayfunc, F23.StringSimilarity, FFmpegInteropX.Desktop.FFmpeg, FluentFTP, H.GeneratedIcons.System.Drawing, H.NotifyIcon, H.NotifyIcon.WinUI, Hqub.Last.fm, Ical.Net, Impressionist.Next.Jayfunc, LiteDB, Microsoft.Data.Sqlite, Microsoft.Data.Sqlite.Core, Microsoft.Extensions.Configuration, Microsoft.Extensions.Configuration.Abstractions, Microsoft.Extensions.Configuration.Binder, Microsoft.Extensions.DependencyInjection, Microsoft.Extensions.DependencyInjection.Abstractions, Microsoft.Extensions.Diagnostics, Microsoft.Extensions.Diagnostics.Abstractions, Microsoft.Extensions.Http, Microsoft.Extensions.Logging, Microsoft.Extensions.Logging.Abstractions, Microsoft.Extensions.Options, Microsoft.Extensions.Options.ConfigurationExtensions, Microsoft.Extensions.Primitives, Microsoft.VisualStudio.Threading.Analyzers, Microsoft.Win32.SystemEvents, Microsoft.Xaml.Behaviors.WinUI.Managed, MimeMapping, NAudio, NAudio.Core, NAudio.Midi, NAudio.Wasapi, NAudio.WinMM, Newtonsoft.Json, NLanguageTag, Panlingo.LanguageIdentification.CLD3, Panlingo.LanguageIdentification.CLD3.Native, SharpGen.Runtime, SharpGen.Runtime.COM, SharpZipLib, SpoutDx.Net.Interop.MultiPlatform, System.CodeDom, System.Configuration.ConfigurationManager, System.Diagnostics.DiagnosticSource, System.Diagnostics.EventLog, System.Diagnostics.PerformanceCounter, System.Drawing.Common, System.IO.Hashing, System.Management, System.Numerics.Tensors, System.Security.Cryptography.ProtectedData, System.Security.Permissions, System.Windows.Extensions, TextCopy, Vanara.Core, Vanara.PInvoke.ComCtl32, Vanara.PInvoke.Cryptography, Vanara.PInvoke.DwmApi, Vanara.PInvoke.Gdi32, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.PInvoke.Rpc, Vanara.PInvoke.SearchApi, Vanara.PInvoke.Security, Vanara.PInvoke.Shell32, Vanara.PInvoke.ShlwApi, Vanara.PInvoke.User32, Vanara.Windows.Extensions, Vanara.Windows.Shell, Vanara.Windows.Shell.Common, Vortice.Direct3D11, Vortice.DirectX, Vortice.DXGI, Vortice.Mathematics, Vortice.MediaFoundation, WanaKana-net, WebDav.Client, WinUIEx, z440.atl.core
 
 ```text
 MIT License

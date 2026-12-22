@@ -42,6 +42,7 @@ public class HaloInfoTests
         const string report = """{"current":{"time":9000,"temperature_2m":12,"weather_code":2},"hourly":{"time":[7200,10800,14400,18000,21600],"precipitation_probability":[85,10,50,23,90]}}""";
         Assert.Equal(50, HaloWeather.Parse(report).Rain);
         Assert.Null(HaloWeather.Parse(report.Replace(",50,", ",null,")).Rain);
+        Assert.Null(HaloWeather.Parse(report.Replace("14400", "10800")).Rain);
     }
 
     [Theory]
@@ -69,6 +70,10 @@ public class HaloInfoTests
     public void UnsupportedPowerAndLegacySettingsDoNotOptIn()
     {
         Assert.Null(HaloSensors.Power("鼠标", 255, false));
+        Assert.Equal("鼠标 45% 充电", HaloSensors.Peripheral(["Input.Mouse"], (byte)45, (byte)60, (byte)1));
+        Assert.Equal("耳机 26%", HaloSensors.Peripheral(["Audio.Headset"], (byte)255, (byte)26, null));
+        Assert.Equal("手柄 80%", HaloSensors.Peripheral(["Gaming.Gamepad"], (byte)80, null, false));
+        Assert.Null(HaloSensors.Peripheral(["Computer"], (byte)45, null, true));
         Assert.Equal("鼠标 32% 充电", HaloSensors.Power("鼠标",32,true));
         Assert.Equal("1M", HaloSensors.Rate(1048576));
         var old = HaloDeskOptions.Decode("{\"Battery\":true}");
@@ -107,10 +112,114 @@ public class HaloInfoTests
     }
 
     [Fact]
-    public void CalendarStopsAfterOneExtraByteEvenWithoutLengthCheck()
+    public async Task CalendarStopsAfterOneExtraByteEvenWithoutLengthCheck()
     {
         using var file = new MemoryStream(new byte[900000]);
-        Assert.Throws<InvalidDataException>(() => HaloMeeting.Read(file, Morning, true));
+        await Assert.ThrowsAsync<InvalidDataException>(() => HaloMeeting.ReadAsync(file, Morning, true, default));
         Assert.Equal(524289, file.Position);
+    }
+
+    [Fact]
+    public void DailyRangeExpiresAtDestinationMidnightAndIgnoresInvalidTemperatures()
+    {
+        const string report = """{"current":{"time":86399,"temperature_2m":12,"weather_code":2},"daily":{"time":[0,86400],"temperature_2m_min":[-4.4],"temperature_2m_max":[17.7]}}""";
+        var result = HaloWeather.Parse(report);
+        Assert.Equal("今日 -4~18°C", result.Range);
+        Assert.Equal(86400, result.RangeUntil);
+        Assert.Null(HaloWeather.Parse(report.Replace("86399", "86400")).Range);
+        Assert.Null(HaloWeather.Parse(report.Replace("17.7", "null")).Range);
+        Assert.Null(HaloWeather.Parse(report.Replace("17.7", "-10")).Range);
+        Assert.Null(new HaloDeskPages(null, null, null, null, null).Range);
+    }
+
+    [Fact]
+    public void SameKindPeripheralsKeepSeparateReadingsAndPinsAcrossReordering()
+    {
+        var sensors = new HaloSensors();
+        var home = new HaloClockHome();
+        var theme = new HaloClockTheme { Desk = true };
+        home.Desk = new(null, null, null, null, null, Meters:
+            [sensors.Numbered("A", "鼠标 44%"), sensors.Numbered("B", "鼠标 87%")]);
+        Assert.Contains("鼠标1 44%", home.Render(theme, Morning, 100));
+        home.Next(110);
+        Assert.Contains("鼠标2 87%", home.Render(theme, Morning, 110));
+        home.Pin();
+        home.Desk = home.Desk with { Meters = [sensors.Numbered("B", "鼠标 86%"), sensors.Numbered("A", "鼠标 43%")] };
+        Assert.Contains("鼠标2 86%", home.Render(theme, Morning, 120));
+        home.Desk = home.Desk with { Meters = [sensors.Numbered("A", "鼠标 43%")] };
+        Assert.DoesNotContain("鼠标", home.Render(theme, Morning, 130));
+    }
+
+    [Fact]
+    public void TemperatureRangeObeysTheWeatherSwitchAndRotatesOnce()
+    {
+        var home = new HaloClockHome { Desk = new(null, "阴 13°C", null, null, null, Range: "今日 9~14°C") };
+        var theme = new HaloClockTheme { Desk = true };
+        Assert.Contains("阴", home.Render(theme, Morning, 100));
+        home.Next(110);
+        Assert.Contains("今日", home.Render(theme, Morning, 110));
+        home.Next(120);
+        Assert.Contains("阴", home.Render(theme, Morning, 120));
+        Assert.Equal("09:00", home.Render(theme with { Hidden = 1 << 2 }, Morning, 130));
+    }
+
+    [Fact]
+    public void MeterOrderHidesByCategoryAndPreservesDeviceOrderAndConsent()
+    {
+        var old = HaloDeskOptions.Decode("{\"Hardware\":true}");
+        Assert.Null(old.MeterPlan);
+        var plan = new HaloMeterPlan().Change(0, "Hide", out _).Change(2, "Up", out var index);
+        Assert.Equal(1, index);
+        var saved = old with { MeterPlan = plan };
+        Assert.Equal(saved, HaloDeskOptions.Decode(saved.Encode()));
+        Assert.False(saved.Peripherals);
+        Assert.False(saved.Game);
+        var result = plan.Arrange([(HaloMeter.Battery,"鼠标2 15%"), (HaloMeter.Network,"下 1M 上2M/s"),
+            (HaloMeter.Disk,"读 3M 写1M/s"), (HaloMeter.Battery,"鼠标1 45%"), (HaloMeter.Gpu,"GPU 20%")]);
+        Assert.Equal(new[] { "GPU 20%", "读 3M 写1M/s", "鼠标2 15%", "鼠标1 45%" }, result);
+        Assert.False((saved with { MeterPlan = new("012345677") }).Valid());
+        Assert.False((saved with { MeterPlan = new(Hidden: 512) }).Valid());
+        Assert.Equal(new HaloMeterPlan(), plan.Change(-1, "Reset", out _));
+    }
+
+    [Fact]
+    public void ReorderedMetersAdvanceRelativeToTheVisibleDeviceAndNeverPinPlayerSlots()
+    {
+        var home = new HaloClockHome { Desk = new(null, null, null, null, null, Meters: ["鼠标1 33%", "鼠标2 18%"]) };
+        var theme = new HaloClockTheme { Desk = true };
+        home.Render(theme, Morning, 0);
+        home.Next(1);
+        home.Pin();
+        home.Desk = home.Desk with { Meters = ["鼠标2 17%"] };
+        Assert.False(home.CanAdvance);
+        home.Desk = home.Desk with { Meters = ["鼠标2 17%", "键盘1 77%", "XInput1 低"] };
+        Assert.True(home.CanAdvance);
+        home.Next(2);
+        Assert.Contains("键盘", home.Render(theme, Morning, 3));
+        Assert.True(home.Pinned);
+        home.Next(4);
+        Assert.Contains("XInput1", home.Render(theme, Morning, 5));
+        Assert.False(home.Pinned);
+        home.Pin();
+        Assert.False(home.Pinned);
+        home.Next(6);
+        Assert.True(home.CanPin);
+        Assert.Contains("鼠标2", home.Render(theme, Morning, 7));
+    }
+
+    [Fact]
+    public async Task CalendarBudgetsApplyBeforeFilteringAndCancellationPreventsPublication()
+    {
+        var dense = Calendar.Replace("DAILY;COUNT=3", "HOURLY;BYMINUTE=0,10,30");
+        Assert.Throws<InvalidDataException>(() => HaloMeeting.Import(dense, Morning, false));
+        Assert.Throws<InvalidDataException>(() => HaloMeeting.Import(Calendar.Replace("COUNT=3", "COUNT=999999"), Morning, false));
+        string cancelled = Calendar.Replace("SUMMARY:保密信息", "STATUS:CANCELLED").Replace("DAILY;COUNT=3", "HOURLY;BYMINUTE=0,30");
+        Assert.Throws<InvalidDataException>(() => HaloMeeting.Import(cancelled, Morning, false));
+        var tooMany = "RDATE:" + string.Join(",\r\n ", Enumerable.Repeat("20261222T100000", 1025));
+        Assert.Throws<InvalidDataException>(() => HaloMeeting.Import(Calendar.Replace("EXDATE:20261223T110000", tooMany), Morning, false));
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Calendar));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => HaloMeeting.ReadAsync(stream, Morning, true, new(true)));
+        Assert.Equal(0, stream.Position);
+        Assert.Equal(30, HaloMeeting.Import(Calendar.Replace(";COUNT=3", ""), Morning, true).Length);
     }
 }

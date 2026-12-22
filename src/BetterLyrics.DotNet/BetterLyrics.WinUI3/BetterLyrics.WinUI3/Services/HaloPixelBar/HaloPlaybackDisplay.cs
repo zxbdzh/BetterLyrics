@@ -33,7 +33,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     {
         HaloClockAction.Resume => engine.HasYielded,
         HaloClockAction.Auto => Custom && Home.Pinned && !engine.HasYielded,
-        HaloClockAction.Pin => Custom && ShowingHome && !Home.Pinned && !engine.HasYielded,
+        HaloClockAction.Pin => Custom && ShowingHome && Home.CanPin && !Home.Pinned && !engine.HasYielded,
         HaloClockAction.Next => Custom && ShowingHome && Home.CanAdvance && !engine.HasYielded,
         _ => false
     };

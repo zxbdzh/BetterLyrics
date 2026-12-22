@@ -110,6 +110,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PreviewSize))]
     public partial HaloScreenFrame PreviewFrame { get; set; } = new("", Protocol.Layout.Left);
     [ObservableProperty] public partial string PreviewHint { get; set; } = "";
+    [ObservableProperty] public partial bool CanToggleRotation { get; set; }
+    [ObservableProperty] public partial bool ShowRotation { get; set; }
     [ObservableProperty] public partial string RotationLabel { get; set; } = "暂停轮播";
     public string PreviewSize => PreviewFrame.Pixels != null ? "256 × 32" : $"{PreviewFrame.Cells} / {Protocol.LineCells} 格";
     [ObservableProperty] public partial string ClockHint { get; set; } = "";
@@ -230,7 +232,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         RenderPreviewFrame(_simulator, now);
         RotationInfo = InRotation ? _simulator.Home.RotationSummary() : "";
         CanPreviewNext = !FastPreview && _simulator.Home.CanAdvance;
-        RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : "暂停轮播";
+        ShowRotation = CanPreviewNext || !FastPreview && _simulator.Home.Pinned;
+        CanToggleRotation = _simulator.Home.Pinned || _simulator.Home.CanPin;
+        RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : CanToggleRotation ? "暂停轮播" : "手柄槽位不可固定";
         PreviewHint = (HaloPreviewScene)PreviewPeriod switch
         {
             HaloPreviewScene.Desk when _simulator.Home.Desk.Timer != null => "计时中不轮播 · 锁屏和歌词优先",
@@ -550,6 +554,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     public void StopStatusPolling()
     {
         FindCityCommand.Cancel();
+        ImportAgendaCommand.Cancel();
+        AgendaTitles = false;
         AudioInfo = AudioIdle;
         SelectPixels(HaloPreviewScene.Day);
         IsLab = false;

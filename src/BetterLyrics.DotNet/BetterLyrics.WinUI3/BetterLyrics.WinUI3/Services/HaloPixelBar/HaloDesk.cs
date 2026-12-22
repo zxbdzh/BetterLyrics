@@ -17,9 +17,10 @@ internal sealed record HaloPlace(string Label, double Latitude, double Longitude
 
 internal sealed record HaloDeskOptions(HaloPlace? Place = null, DateOnly? Anniversary = null,
     string Label = "", bool Annual = false, bool Uptime = false, bool Battery = false,
-    bool Hardware = false, bool Peripherals = false, bool Game = false, bool Rain = false, int Template = 0)
+    bool Hardware = false, bool Peripherals = false, bool Game = false, bool Rain = false, int Template = 0, bool TemperatureRange = false,
+    HaloMeterPlan? MeterPlan = null)
 {
-    public bool Valid() => Template is >= 0 and <= 2 && Place?.Valid() != false && Label != null && Label.Length <= 8 &&
+    public bool Valid() => MeterPlan?.Valid() != false && Template is >= 0 and <= 2 && Place?.Valid() != false && Label != null && Label.Length <= 8 &&
         Protocol.DisplayWidth(Label) <= 6 && HaloClockHome.Fits(Label);
 
     public string Encode() => JsonSerializer.Serialize(this, HaloDeskJson.Default.HaloDeskOptions);
@@ -77,10 +78,10 @@ internal readonly record struct HaloTimer(long Start, long? Pause, long Duration
 }
 
 internal readonly record struct HaloDeskPages(string? Timer, string? Weather, string? Event, string? Uptime, string? Battery,
-    string? Agenda = null, string? Rain = null, string[]? Meters = null, int Template = 0)
+    string? Agenda = null, string? Rain = null, string[]? Meters = null, int Template = 0, string? Range = null)
 {
     public string? Page(int index) => index switch { 3 => Weather, 4 => Event, 5 => Uptime, 6 => Battery,
-        8 => Agenda, 9 => Rain, >= 10 when Meters != null && index - 10 < Meters.Length => Meters[index - 10], _ => null };
+        7 => Range, 8 => Agenda, 9 => Rain, >= 10 when Meters != null && index - 10 < Meters.Length => Meters[index - 10], _ => null };
 }
 
 // 音响后台和设置窗口共享同一份计时与天气，不依赖窗口定时器。网络操作不占用设备锁。
@@ -206,7 +207,8 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
                 _options.Battery && _battery is >= 0 and <= 100 ? $"电量 {_battery}%" : null,
                 HaloMeeting.Next(_meetings, local),
                 _options.Rain && _weather?.Fresh(utc) == true && _weather.Rain is int chance ? $"3h 降水 {chance}%" : null,
-                _sensors.Sample(now, _options), _options.Template);
+                _sensors.Sample(now, _options), _options.Template,
+                _options.TemperatureRange && _weather?.Fresh(utc) == true && utc < _weather.RangeUntil ? _weather.Range : null);
         }
     }
 }

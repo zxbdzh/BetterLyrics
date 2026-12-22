@@ -40,36 +40,59 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial bool ShowHardware { get; set; }
     [ObservableProperty] public partial bool ShowPeripherals { get; set; }
     [ObservableProperty] public partial bool ShowGame { get; set; }
+    [ObservableProperty] public partial bool ShowTemperatureRange { get; set; }
     [ObservableProperty] public partial bool ShowRain { get; set; }
     [ObservableProperty] public partial int DeskTemplate { get; set; }
     [ObservableProperty] public partial bool AgendaTitles { get; set; }
     [ObservableProperty] public partial string AgendaStatus { get; set; } = "";
     [ObservableProperty] public partial string MeterStatus { get; set; } = "";
 
+    private Task<HaloMeeting[]>? _importingAgenda;
     [RelayCommand]
-    private async Task ImportAgendaAsync(string action)
+    private async Task ImportAgendaAsync(string action, CancellationToken token)
     {
         if (action == "Clear") { Desk.Agenda([]); AgendaStatus = "已清除日程。"; return; }
         var generation = _generation;
+        if (_importingAgenda is { IsCompleted: false }) { AgendaStatus = "正在结束上次导入，请稍后重试。"; return; }
         var titles = AgendaTitles;
         try
         {
             var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
             var (_, path) = await picker.PickSingleFileAsync([".ics"], WindowType.SettingsWindow);
             if (path == null || generation != _generation) return;
-            var items = await Task.Run(() =>
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var stop = timeout.Token;
+            _importingAgenda = Task.Run(async () =>
             {
-                using var input = File.OpenRead(path);
-                return HaloMeeting.Read(input, DateTime.Now, titles);
-            });
-            if (generation != _generation) return;
+                await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
+                return await HaloMeeting.ReadAsync(input, DateTime.Now, titles, stop).ConfigureAwait(false);
+            }, stop);
+            var items = await _importingAgenda.WaitAsync(stop);
+            if (stop.IsCancellationRequested || generation != _generation) return;
+            _importingAgenda = null;
             Desk.Agenda(items);
             AgendaStatus = $"本次会话 · {items.Length} 项 · " + (titles ? "显示标题" : "已隐藏标题");
             PreviewPeriod = (int)HaloPreviewScene.Desk;
             _simulator?.Home.Auto();
             RefreshClockPreview();
         }
+        catch (OperationCanceledException) { if (generation == _generation) AgendaStatus = "日程导入超时或取消，原日程不变。"; }
         catch (Exception) { if (generation == _generation) AgendaStatus = "未能读取日历，请检查文件大小、时区和重复规则。原日程不变。"; }
+    }
+
+    private HaloMeterPlan _meterPlan = new();
+    [ObservableProperty] public partial int MeterIndex { get; set; }
+    public string[] MeterItems => _meterPlan.Order.Select(c =>
+        HaloMeterPlan.Labels[c - '0'] + (_meterPlan.Includes((HaloMeter)(c - '0')) ? "" : " · 已隐藏")).ToArray();
+
+    [RelayCommand]
+    private void ArrangeMeter(string action)
+    {
+        _meterPlan = _meterPlan.Change(MeterIndex, action, out int selected);
+        OnPropertyChanged(nameof(MeterItems));
+        MeterIndex = selected;
+        DeskInfo = "点「保存桌面信息」应用新的监测顺序和显隐。";
     }
 
     private void LoadDesk()
@@ -85,7 +108,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         ShowPeripherals = saved.Peripherals;
         ShowGame = saved.Game;
         ShowRain = saved.Rain;
+        ShowTemperatureRange = saved.TemperatureRange;
         DeskTemplate = saved.Template;
+        _meterPlan = saved.MeterPlan ?? new();
         AgendaStatus = $"本次会话 · {Desk.Meetings} 项";
     }
 
@@ -126,7 +151,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
         var options = new HaloDeskOptions(CityIndex == 0 ? null : _places[CityIndex - 1],
             EventDate is { } date ? DateOnly.FromDateTime(date.Date) : null,
-            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery, ShowHardware, ShowPeripherals, ShowGame, ShowRain, Math.Max(0, DeskTemplate));
+            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery, ShowHardware, ShowPeripherals, ShowGame, ShowRain, Math.Max(0, DeskTemplate), ShowTemperatureRange, _meterPlan);
         if (!options.Valid()) { DeskInfo = "纪念日名称最多 3 个汉字或 6 个半角字符。"; return; }
         if (!_haloPixelBarService.SaveDesk(options)) { DeskInfo = "未能写入本机设置。"; return; }
         CityHint = "";

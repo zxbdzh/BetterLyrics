@@ -58,9 +58,9 @@
                                 <ComboBoxItem Content="8 秒 · 已过去 4 秒的数据" />
                                 <ComboBoxItem Content="6 秒 · 关闭倒数" />
                             </ComboBox>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.CanPreviewNext, Mode=OneWay}">
-                                <Button Content="预览下一页" Command="{x:Bind ViewModel.PreviewNextPageCommand}" />
-                                <Button Content="{x:Bind ViewModel.RotationLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleRotationCommand}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.ShowRotation, Mode=OneWay}">
+                                <Button Content="预览下一页" IsEnabled="{x:Bind ViewModel.CanPreviewNext, Mode=OneWay}" Command="{x:Bind ViewModel.PreviewNextPageCommand}" />
+                                <Button Content="{x:Bind ViewModel.RotationLabel, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanToggleRotation, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleRotationCommand}" />
                             </StackPanel>
                             <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
                                                 Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
@@ -599,6 +599,7 @@
                                         <Button Content="清除日期" Click="ClearAnniversary" />
                                     </controls:WrapPanel>
                                     <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <CheckBox MinWidth="0" Content="今日高低温" IsChecked="{x:Bind ViewModel.ShowTemperatureRange, Mode=TwoWay}" />
                                         <CheckBox MinWidth="0" Content="未来 3 小时最高降水概率" IsChecked="{x:Bind ViewModel.ShowRain, Mode=TwoWay}" />
                                         <CheckBox MinWidth="0" Content="硬件与网速" IsChecked="{x:Bind ViewModel.ShowHardware, Mode=TwoWay}" />
                                         <CheckBox MinWidth="0" Content="外设电量" IsChecked="{x:Bind ViewModel.ShowPeripherals, Mode=TwoWay}" />
@@ -607,6 +608,18 @@
                                     </controls:WrapPanel>
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="每 15 秒按需读取本机指标。温度和帧率需已有监测源。外设读取系统报告，不扫描附近设备。" />
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.MeterStatus, Mode=OneWay}" />
+                                    <Expander Header="监测项目与顺序" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="先勾选上方数据来源，再选择要移动或隐藏的项目。保存桌面信息后生效。" />
+                                            <ListView MaxHeight="218" SelectionMode="Single" ItemsSource="{x:Bind ViewModel.MeterItems, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.MeterIndex, Mode=TwoWay}" AutomationProperties.Name="监测顺序" />
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <Button Content="上移" Command="{x:Bind ViewModel.ArrangeMeterCommand}" CommandParameter="Up"  />
+                                                <Button Content="下移" Command="{x:Bind ViewModel.ArrangeMeterCommand}" CommandParameter="Down"  />
+                                                <Button Content="显示或隐藏" Command="{x:Bind ViewModel.ArrangeMeterCommand}" CommandParameter="Hide"  />
+                                                <Button Content="重置顺序和显隐" Command="{x:Bind ViewModel.ArrangeMeterCommand}" CommandParameter="Reset"  />
+                                            </controls:WrapPanel>
+                                        </StackPanel>
+                                    </Expander>
                                     <Expander Header="导入本地日程" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                         <StackPanel Spacing="8">
                                             <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="导入后直接加入桌面轮播。仅保留本次会话未来 31 天的日程，每天显示下一项。限 512 KB，标题开关在导入时生效。" />

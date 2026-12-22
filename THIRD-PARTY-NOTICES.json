@@ -246,11 +246,25 @@
       "project": "https://github.com/HavenDV/H.NotifyIcon"
     },
     {
+      "id": "HidSharp",
+      "version": "2.1.0",
+      "license": "See license reference",
+      "copyright": "Copyright 2010-2019 James Bellinger",
+      "project": "http://www.zer7.com/software/hidsharp"
+    },
+    {
       "id": "Hqub.Last.fm",
       "version": "2.5.1",
       "license": "MIT",
       "copyright": "Copyright h-qub.ru © 2014-2025",
       "project": "https://github.com/avatar29A/Last.fm"
+    },
+    {
+      "id": "Ical.Net",
+      "version": "5.2.4",
+      "license": "MIT",
+      "copyright": "Copyright 2007-2026 ical-org",
+      "project": "https://github.com/ical-org/ical.net"
     },
     {
       "id": "Impressionist.Next.Jayfunc",
@@ -580,6 +594,13 @@
       "license": "MIT",
       "copyright": "MIT Copyright © 2026 Anatoliy Koperin <a.koperin@gmail.com>",
       "project": "https://github.com/ExM/NLanguageTag"
+    },
+    {
+      "id": "NodaTime",
+      "version": "3.2.2",
+      "license": "Apache-2.0",
+      "copyright": "Authors: Jon Skeet",
+      "project": "https://nodatime.org/"
     },
     {
       "id": "Panlingo.LanguageIdentification.CLD3",

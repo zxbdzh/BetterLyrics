@@ -38,7 +38,7 @@ internal sealed class HaloClockHome
         {
             if (Desk.Timer != null) return false;
             var next = NextPage();
-            return next != 0 && next != _page;
+            return next != 0 && next != CurrentPage;
         }
     }
 
@@ -63,13 +63,16 @@ internal sealed class HaloClockHome
         _page = 0;
     }
 
-    public void Pin() => Pinned = _theme != null;
+    // XInput 只暴露可复用的玩家槽位，换手柄后不能据此恢复同一台设备。
+    public bool CanPin => _theme != null && _meter?.StartsWith("XInput", StringComparison.Ordinal) != true;
+    public void Pin() => Pinned = CanPin;
 
     public void Next(long now)
     {
         if (_theme == null) return;
         _page = NextPage();
         _meter = _page >= Details + 10 ? Desk.Page(_page - Details)?.Split(' ')[0] : null;
+        if (!CanPin) Pinned = false;
         _until = now + _theme.RotationSeconds * 1000L;
     }
 
@@ -99,6 +102,7 @@ internal sealed class HaloClockHome
         }
         if (!NeedsDesk) yield break;
         if (Desk.Template != 2 && Desk.Agenda != null) yield return Details + 8;
+        if (Desk.Range != null && _theme.Visible(3)) yield return Details + 7;
         if (Desk.Rain != null && _theme.Visible(3)) yield return Details + 9;
         for (int i = 0; i < (Desk.Meters?.Length ?? 0); i++) yield return Details + 10 + i;
     }
@@ -106,15 +110,28 @@ internal sealed class HaloClockHome
     private string? _meter;
     private string? Extra(int id) => id < Details + 10 ? Desk.Page(id - Details) :
         Desk.Meters?.FirstOrDefault(value => value.Split(' ')[0] == _meter);
+    // 监测项随采样增减。翻页和判断末页都从当前标识的新位置开始。
+    private int CurrentPage
+    {
+        get
+        {
+            if (_page < Details + 10) return _page;
+            if (Desk.Meters is not { } pages) return 0;
+            int index = Array.FindIndex(pages, p => p.Split(' ')[0] == _meter);
+            return index < 0 ? 0 : Details + 10 + index;
+        }
+    }
+
     private int NextPage()
     {
+        int current = CurrentPage;
         var first = 0;
         bool found = false;
         foreach (int id in Pages())
         {
             if (first == 0) first = id;
             if (found) return id;
-            found = id == _page;
+            found = id == current;
         }
         // 旧数据失效也要从原槽位向后找，而不是跳到自定义顺序的开头。
         if (!found && _page is >= 1 and <= 6 && _theme != null)
@@ -143,7 +160,7 @@ internal sealed class HaloClockHome
                 skipped.Add(slot switch { 3 => "天气未启用或已过期", 4 => "无纪念日", 5 => "开机时长未启用", _ => "电量未启用或无电池" });
         }
         var next = NextPage();
-        string label = next switch { Details + 8 => "日程", Details + 9 => "降水", >= Details + 10 => "监测", 0 => "", _ => Labels[Math.Min(7, next) - 1] };
+        string label = next switch { Details + 7 => "高低温", Details + 8 => "日程", Details + 9 => "降水", >= Details + 10 => "监测", 0 => "", _ => Labels[Math.Min(7, next) - 1] };
         var text = pages < 2 ? "常显" : $"{pages} 页 · 一轮 {pages * RotationSeconds} 秒 · 下一页 {label}";
         if (Pinned) text = "已固定 · " + text;
         return skipped.Count == 0 ? text : text + " · 跳过：" + string.Join("、", skipped);
