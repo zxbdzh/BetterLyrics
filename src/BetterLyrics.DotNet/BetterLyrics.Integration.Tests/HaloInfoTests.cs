@@ -50,7 +50,7 @@ public class HaloInfoTests
     [InlineData(4)]
     public void ExtendedPagesPreserveWidthsAndPinnedIdentity(int face)
     {
-        var home = new HaloClockHome { Computer = (100,100), Desk = new(null,null,null,null,null,"全天 日程","3h 降水 30%",["GPU 33%", "显存 4G"],1) };
+        var home = new HaloClockHome { Computer = (100,100), Desk = new(null,null,null,null,null,"全天 日程","3h 降水 30%",[new(HaloMeter.Gpu, "GPU 33%"), new(HaloMeter.Memory, "显存 4G")],1) };
         var theme = new HaloClockTheme(Date:true, Computer:true) { Face = face, Desk = true };
         foreach (var caption in new[]{"CPU 100% 内存 100%", "全天", "降水", "GPU 33%"})
         {
@@ -62,7 +62,7 @@ public class HaloInfoTests
             home.Next(100);
         }
         home.Pin();
-        home.Desk = home.Desk with { Meters = ["显存 8G"] };
+        home.Desk = home.Desk with { Meters = [new(HaloMeter.Memory, "显存 8G")] };
         Assert.DoesNotContain("显存", home.Render(theme, Morning, 200));
     }
 
@@ -150,14 +150,14 @@ public class HaloInfoTests
         var home = new HaloClockHome();
         var theme = new HaloClockTheme { Desk = true };
         home.Desk = new(null, null, null, null, null, Meters:
-            [sensors.Numbered("A", "鼠标 44%"), sensors.Numbered("B", "鼠标 87%")]);
+            [new(HaloMeter.Battery, sensors.Numbered("A", "鼠标 44%")), new(HaloMeter.Battery, sensors.Numbered("B", "鼠标 87%"))]);
         Assert.Contains("鼠标1 44%", home.Render(theme, Morning, 100));
         home.Next(110);
         Assert.Contains("鼠标2 87%", home.Render(theme, Morning, 110));
         home.Pin();
-        home.Desk = home.Desk with { Meters = [sensors.Numbered("B", "鼠标 86%"), sensors.Numbered("A", "鼠标 43%")] };
+        home.Desk = home.Desk with { Meters = [new(HaloMeter.Battery, sensors.Numbered("B", "鼠标 86%")), new(HaloMeter.Battery, sensors.Numbered("A", "鼠标 43%"))] };
         Assert.Contains("鼠标2 86%", home.Render(theme, Morning, 120));
-        home.Desk = home.Desk with { Meters = [sensors.Numbered("A", "鼠标 43%")] };
+        home.Desk = home.Desk with { Meters = [new(HaloMeter.Battery, sensors.Numbered("A", "鼠标 43%"))] };
         Assert.DoesNotContain("鼠标", home.Render(theme, Morning, 130));
     }
 
@@ -187,7 +187,7 @@ public class HaloInfoTests
         Assert.False(saved.Game);
         var result = plan.Arrange([(HaloMeter.Battery,"鼠标2 15%"), (HaloMeter.Network,"下 1M 上2M/s"),
             (HaloMeter.Disk,"读 3M 写1M/s"), (HaloMeter.Battery,"鼠标1 45%"), (HaloMeter.Gpu,"GPU 20%")]);
-        Assert.Equal(new[] { "GPU 20%", "读 3M 写1M/s", "鼠标2 15%", "鼠标1 45%" }, result);
+        Assert.Equal(new[] { "GPU 20%", "读 3M 写1M/s", "鼠标2 15%", "鼠标1 45%" }, result.Select(r => r.Page));
         Assert.False((saved with { MeterPlan = new("012345677") }).Valid());
         Assert.False((saved with { MeterPlan = new(Hidden: 512) }).Valid());
         Assert.Equal(new HaloMeterPlan(), plan.Change(-1, "Reset", out _));
@@ -196,14 +196,14 @@ public class HaloInfoTests
     [Fact]
     public void ReorderedMetersAdvanceRelativeToTheVisibleDeviceAndNeverPinPlayerSlots()
     {
-        var home = new HaloClockHome { Desk = new(null, null, null, null, null, Meters: ["鼠标1 33%", "鼠标2 18%"]) };
+        var home = new HaloClockHome { Desk = new(null, null, null, null, null, Meters: [new(HaloMeter.Battery, "鼠标1 33%"), new(HaloMeter.Battery, "鼠标2 18%")]) };
         var theme = new HaloClockTheme { Desk = true };
         home.Render(theme, Morning, 0);
         home.Next(1);
         home.Pin();
-        home.Desk = home.Desk with { Meters = ["鼠标2 17%"] };
+        home.Desk = home.Desk with { Meters = [new(HaloMeter.Battery, "鼠标2 17%")] };
         Assert.False(home.CanAdvance);
-        home.Desk = home.Desk with { Meters = ["鼠标2 17%", "键盘1 77%", "XInput1 低"] };
+        home.Desk = home.Desk with { Meters = [new(HaloMeter.Battery, "鼠标2 17%"), new(HaloMeter.Battery, "键盘1 77%"), new(HaloMeter.Controller, "XInput1 低")] };
         Assert.True(home.CanAdvance);
         home.Next(2);
         Assert.Contains("键盘", home.Render(theme, Morning, 3));
@@ -276,5 +276,116 @@ public class HaloInfoTests
         Assert.NotEqual(day.Tint, night.Tint);
         using var invalid = new HaloScreenSimulator(new(), clock with { DayStart = clock.NightStart }, [], HaloPreviewScene.PixelClock, 0) { PixelFace = 2 };
         Assert.Equal("09:00 白天", invalid.Render(Morning, 0).Text);
+    }
+
+    [Fact]
+    public void CustomPairPersistsOnlyValidChoicesAndDoesNotEnableSources()
+    {
+        var original = HaloDeskOptions.Decode("{\"Template\":1}");
+        Assert.Equal(1, original.Template);
+        Assert.Null(original.Pair);
+        var options = original with { Template = 3, Pair = new(HaloDeskField.Gpu, HaloDeskField.Agenda) };
+        var decoded = HaloDeskOptions.Decode(options.Encode());
+        Assert.Equal(options, decoded);
+        Assert.False(decoded.Hardware || decoded.Peripherals || decoded.Game);
+        Assert.False((options with { Pair = null }).Valid());
+        Assert.False((options with { Pair = new(HaloDeskField.Cpu, HaloDeskField.Cpu) }).Valid());
+        Assert.False((options with { Pair = new((HaloDeskField)16, HaloDeskField.Cpu) }).Valid());
+        Assert.Equal(Enum.GetValues<HaloDeskField>().Length, HaloDeskPair.Labels.Length);
+    }
+
+    [Theory]
+    [InlineData(false, "09:00")]
+    [InlineData(true, "09:00  周二 12/22")]
+    public void PinnedPairDoesNotSubstituteAnotherFieldWhenReadingsChange(bool date, string fallback)
+    {
+        var theme = new HaloClockTheme(Date: date) { Desk = true };
+        var home = new HaloClockHome { Desk = new(null, null, null, null, null, Agenda: "全天 日程",
+            Meters: [new(HaloMeter.Gpu, "GPU 12%"), new(HaloMeter.Fps, "FPS 70")],
+            Template: 3, Pair: new(HaloDeskField.Gpu, HaloDeskField.Agenda)) };
+        Assert.EndsWith("GPU 12%  全天 日程", home.Render(theme, Morning, 0));
+        Assert.Contains("2 页", home.RotationSummary());
+        home.Pin();
+        home.Desk = home.Desk with { Meters = [new(HaloMeter.Fps, "FPS 15"), new(HaloMeter.Gpu, "GPU 4%")] };
+        Assert.EndsWith("GPU 4%  全天 日程", home.Render(theme, Morning, 1));
+        home.Desk = home.Desk with { Meters = [new(HaloMeter.Fps, "FPS 15")] };
+        Assert.Equal(fallback, home.Render(theme, Morning, 2));
+        home.Desk = home.Desk with { Pair = new(HaloDeskField.Agenda, HaloDeskField.Fps) };
+        Assert.Equal(fallback, home.Render(theme, Morning, 3));
+        Assert.True(home.CanAdvance);
+        home.Next(4);
+        Assert.EndsWith("全天 日程  FPS 15", home.Render(theme, Morning, 4));
+        Assert.False(home.CanAdvance);
+    }
+
+    [Fact]
+    public void PairSplitsAndRejoinsWithoutClippingOrRepeatingEitherHalf()
+    {
+        var theme = new HaloClockTheme { Desk = true, Face = 2 };
+        var home = new HaloClockHome { Desk = new(null, "晴 5°C", null, null, null, Agenda: "全天 日程",
+            Template: 3, Pair: new(HaloDeskField.Agenda, HaloDeskField.Weather)) };
+        Assert.Equal("09:00AM  全天 日程  晴 5°C", home.Render(theme, Morning, 0));
+        Assert.False(home.CanAdvance);
+        home.Desk = home.Desk with { Agenda = "进行中 海边散步吧" };
+        Assert.Equal("09:00AM  晴 5°C", home.Render(theme, Morning, 1));
+        Assert.True(home.CanAdvance);
+        home.Next(2);
+        var longPage = home.Render(theme, Morning, 2);
+        Assert.Equal("09:00AM  进行中 海边散步吧", longPage);
+        Assert.True(Protocol.FitsSinglePacket(longPage));
+        Assert.InRange(Protocol.DisplayWidth(longPage), 1, Protocol.LineCells);
+        home.Desk = home.Desk with { Agenda = "全天 日程" };
+        Assert.EndsWith("全天 日程  晴 5°C", home.Render(theme, Morning, 3));
+        Assert.False(home.CanAdvance);
+        Assert.Equal("09:00AM  全天 日程", home.Render(theme with { Hidden = 4 }, Morning, 4));
+        Assert.Equal("09:00AM", home.Render(theme with { Desk = false }, Morning, 5));
+    }
+
+    [Fact]
+    public void DesktopSimulatorUsesSampleCpuWhileDayAndNightKeepTheirOwnConsent()
+    {
+        var settings = new HaloPixelBarSettings();
+        var pages = new HaloDeskPages(null, null, null, null, "电量 42%", Template: 3,
+            Pair: new(HaloDeskField.Battery, HaloDeskField.Cpu));
+        using var screen = new HaloScreenSimulator(settings, new(), [], HaloPreviewScene.Desk, 0);
+        screen.Home.Desk = pages;
+        Assert.EndsWith("电量 42%  CPU 18%", screen.Render(Morning, 0).Text);
+        var home = new HaloClockHome { Computer = (45, 68), Desk = pages };
+        var theme = new HaloClockTheme { Desk = true };
+        Assert.Equal("09:00  电量 42%", home.Render(theme, Morning, 0));
+        Assert.DoesNotContain("CPU", home.Render(theme with { Computer = true, Hidden = 1 }, Morning, 1));
+        Assert.EndsWith("电量 42%  CPU 45%", home.Render(theme with { Computer = true }, Morning, 2));
+        Assert.False(settings.Enable || settings.ClockHome.Enabled);
+    }
+
+    [Theory]
+    [InlineData(0, "09:00", "全天 晨会A")]
+    [InlineData(2, "09:00AM", "全天 会A")]
+    public void CustomPairReservesTheSelectedDateEvenAtTheWidthLimit(int face, string clock, string agenda)
+    {
+        var theme = new HaloClockTheme(Date: true) { Desk = true, Face = face };
+        var home = new HaloClockHome { Desk = new(null, "晴 5°C", null, null, null, Agenda: agenda,
+            Template: 3, Pair: new(HaloDeskField.Agenda, HaloDeskField.Weather)) };
+        var exact = home.Render(theme, Morning, 0);
+        Assert.Equal($"{clock}  12/22  {agenda}  晴 5°C", exact);
+        Assert.Equal(Protocol.LineCells, Protocol.DisplayWidth(exact));
+        Assert.True(Protocol.FitsSinglePacket(exact));
+        home.Pin();
+        home.Desk = home.Desk with { Weather = "晴 15°C" };
+        Assert.Equal($"{clock}  周二 12/22", home.Render(theme, Morning, 1));
+        home.Desk = home.Desk with { Weather = "晴 5°C" };
+        Assert.Equal(exact, home.Render(theme, Morning, 2));
+        home.Auto();
+        home.Desk = home.Desk with { Weather = "晴 15°C" };
+        var first = home.Render(theme, Morning, 3);
+        Assert.Contains("12/22", first);
+        Assert.EndsWith("晴 15°C", first);
+        Assert.True(home.CanAdvance);
+        home.Next(4);
+        var second = home.Render(theme, Morning, 4);
+        Assert.Contains("12/22", second);
+        Assert.EndsWith(agenda, second);
+        Assert.DoesNotContain("晴", second);
+        Assert.EndsWith($"{agenda}  晴 15°C", home.Render(theme with { Date = false }, Morning, 5));
     }
 }

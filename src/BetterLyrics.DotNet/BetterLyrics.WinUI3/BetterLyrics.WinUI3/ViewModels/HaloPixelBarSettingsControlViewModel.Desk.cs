@@ -42,7 +42,12 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial bool ShowGame { get; set; }
     [ObservableProperty] public partial bool ShowTemperatureRange { get; set; }
     [ObservableProperty] public partial bool ShowRain { get; set; }
-    [ObservableProperty] public partial int DeskTemplate { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CustomDesk))]
+    public partial int DeskTemplate { get; set; }
+    public bool CustomDesk => DeskTemplate == 3;
+    public string[] DeskFields => HaloDeskPair.Labels;
+    [ObservableProperty] public partial int DeskLeft { get; set; }
+    [ObservableProperty] public partial int DeskRight { get; set; } = 1;
     [ObservableProperty] public partial bool AgendaTitles { get; set; }
     [ObservableProperty] public partial string AgendaStatus { get; set; } = "";
     [ObservableProperty] public partial string MeterStatus { get; set; } = "";
@@ -109,6 +114,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         ShowGame = saved.Game;
         ShowRain = saved.Rain;
         ShowTemperatureRange = saved.TemperatureRange;
+        DeskLeft = (int)(saved.Pair?.Left ?? HaloDeskField.Cpu);
+        DeskRight = (int)(saved.Pair?.Right ?? HaloDeskField.Memory);
         DeskTemplate = saved.Template;
         _meterPlan = saved.MeterPlan ?? new();
         AgendaStatus = $"本次会话 · {Desk.Meetings} 项";
@@ -149,9 +156,11 @@ public partial class HaloPixelBarSettingsControlViewModel
             DeskInfo = "请先选定城市或关闭天气。";
             return;
         }
+        var pair = new HaloDeskPair((HaloDeskField)DeskLeft, (HaloDeskField)DeskRight);
+        if (CustomDesk && !pair.Valid()) { DeskInfo = "请选择两个不同的信息项。"; return; }
         var options = new HaloDeskOptions(CityIndex == 0 ? null : _places[CityIndex - 1],
             EventDate is { } date ? DateOnly.FromDateTime(date.Date) : null,
-            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery, ShowHardware, ShowPeripherals, ShowGame, ShowRain, Math.Max(0, DeskTemplate), ShowTemperatureRange, _meterPlan);
+            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery, ShowHardware, ShowPeripherals, ShowGame, ShowRain, Math.Max(0, DeskTemplate), ShowTemperatureRange, _meterPlan, pair.Valid() ? pair : null);
         if (!options.Valid()) { DeskInfo = "纪念日名称最多 3 个汉字或 6 个半角字符。"; return; }
         if (!_haloPixelBarService.SaveDesk(options)) { DeskInfo = "未能写入本机设置。"; return; }
         CityHint = "";
@@ -202,6 +211,6 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (include || DeskExpanded) _ = Desk.RefreshAsync(now);
         WeatherInfo = Desk.WeatherStatus(utc);
         screen.Home.Desk = Desk.Snapshot(DateTime.Now, now, utc, include, HaloDesktopStatus.Battery);
-        MeterStatus = screen.Home.Desk.Meters is { Length: > 0 } pages ? string.Join(" · ", pages) : "在桌面信息页显示可用读数；无来源自动跳过。";
+        MeterStatus = screen.Home.Desk.Meters is { Length: > 0 } pages ? string.Join(" · ", pages.Select(p => p.Page)) : "在桌面信息页显示可用读数；无来源自动跳过。";
     }
 }

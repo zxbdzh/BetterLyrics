@@ -241,6 +241,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.PixelClock when PixelFace == 2 => "山景随日夜时段切换，时段无效时使用默认时间。仅在电脑上显示。",
             HaloPreviewScene.PixelClock => "使用电脑本地时间，仅在模拟器显示。不会改变日夜轮播或音响内置时钟。",
             HaloPreviewScene.Desk when _simulator.Home.Desk.Timer != null => "计时中不轮播 · 锁屏和歌词优先",
+            HaloPreviewScene.Desk when _simulator.Home.NeedsComputer => "CPU 和内存为示例值。日夜轮播需在对应时段勾选电脑状态和桌面信息。",
             HaloPreviewScene.Desk => PreviewFrame.Cells == 5 ? "请在「桌面信息」中选择并保存内容" : "本机桌面信息 · 可在日夜时钟中启用",
             _ when IsPixelPreview => PixelHint,
             HaloPreviewScene.LightLab when ShowBands && CurrentRun?.HasVoice == true => "前三行显示低、中、高频相对能量，第四行显示独立人声轨强度。",

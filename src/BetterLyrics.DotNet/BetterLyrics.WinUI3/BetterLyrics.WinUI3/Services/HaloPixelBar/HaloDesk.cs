@@ -15,12 +15,28 @@ internal sealed record HaloPlace(string Label, double Latitude, double Longitude
     public override string ToString() => Label;
 }
 
+// 枚举值保存在本机设置中，顺序与自选合页的两个列表一致。
+internal enum HaloDeskField
+{
+    Cpu, Memory, Weather, Event, Uptime, Battery, Range, Agenda, Rain,
+    Network, Disk, Gpu, VideoMemory, Fps, CpuTemperature, GpuTemperature
+}
+
+internal sealed record HaloDeskPair(HaloDeskField Left, HaloDeskField Right)
+{
+    public static readonly string[] Labels = ["CPU", "内存", "天气", "纪念日", "开机时长", "电脑电量", "今日高低温", "日程", "降水概率",
+        .. HaloMeterPlan.Labels[..(int)HaloMeter.Controller]];
+    public bool Valid() => Enum.IsDefined(Left) && Enum.IsDefined(Right) && Left != Right;
+    public bool UsesComputer => Left is HaloDeskField.Cpu or HaloDeskField.Memory || Right is HaloDeskField.Cpu or HaloDeskField.Memory;
+}
+
 internal sealed record HaloDeskOptions(HaloPlace? Place = null, DateOnly? Anniversary = null,
     string Label = "", bool Annual = false, bool Uptime = false, bool Battery = false,
     bool Hardware = false, bool Peripherals = false, bool Game = false, bool Rain = false, int Template = 0, bool TemperatureRange = false,
-    HaloMeterPlan? MeterPlan = null)
+    HaloMeterPlan? MeterPlan = null, HaloDeskPair? Pair = null)
 {
-    public bool Valid() => MeterPlan?.Valid() != false && Template is >= 0 and <= 2 && Place?.Valid() != false && Label != null && Label.Length <= 8 &&
+    public bool Valid() => MeterPlan?.Valid() != false && Template is >= 0 and <= 3 &&
+        (Template == 3 ? Pair?.Valid() == true : Pair?.Valid() != false) && Place?.Valid() != false && Label != null && Label.Length <= 8 &&
         Protocol.DisplayWidth(Label) <= 6 && HaloClockHome.Fits(Label);
 
     public string Encode() => JsonSerializer.Serialize(this, HaloDeskJson.Default.HaloDeskOptions);
@@ -78,10 +94,10 @@ internal readonly record struct HaloTimer(long Start, long? Pause, long Duration
 }
 
 internal readonly record struct HaloDeskPages(string? Timer, string? Weather, string? Event, string? Uptime, string? Battery,
-    string? Agenda = null, string? Rain = null, string[]? Meters = null, int Template = 0, string? Range = null)
+    string? Agenda = null, string? Rain = null, HaloReading[]? Meters = null, int Template = 0, string? Range = null, HaloDeskPair? Pair = null)
 {
     public string? Page(int index) => index switch { 3 => Weather, 4 => Event, 5 => Uptime, 6 => Battery,
-        7 => Range, 8 => Agenda, 9 => Rain, >= 10 when Meters != null && index - 10 < Meters.Length => Meters[index - 10], _ => null };
+        7 => Range, 8 => Agenda, 9 => Rain, >= 10 when Meters != null && index - 10 < Meters.Length => Meters[index - 10].Page, _ => null };
 }
 
 // 音响后台和设置窗口共享同一份计时与天气，不依赖窗口定时器。网络操作不占用设备锁。
@@ -208,7 +224,7 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
                 HaloMeeting.Next(_meetings, local),
                 _options.Rain && _weather?.Fresh(utc) == true && _weather.Rain is int chance ? $"3h 降水 {chance}%" : null,
                 _sensors.Sample(now, _options), _options.Template,
-                _options.TemperatureRange && _weather?.Fresh(utc) == true && utc < _weather.RangeUntil ? _weather.Range : null);
+                _options.TemperatureRange && _weather?.Fresh(utc) == true && utc < _weather.RangeUntil ? _weather.Range : null, _options.Pair);
         }
     }
 }

@@ -625,8 +625,15 @@
                                         <CheckBox MinWidth="0" Content="硬件与网速" IsChecked="{x:Bind ViewModel.ShowHardware, Mode=TwoWay}" />
                                         <CheckBox MinWidth="0" Content="外设电量" IsChecked="{x:Bind ViewModel.ShowPeripherals, Mode=TwoWay}" />
                                         <CheckBox MinWidth="0" Content="游戏帧率" IsChecked="{x:Bind ViewModel.ShowGame, Mode=TwoWay}" />
-                                        <ComboBox Header="信息组合" Width="190" SelectedIndex="{x:Bind ViewModel.DeskTemplate, Mode=TwoWay}"><x:String>分项轮换</x:String><x:String>CPU 与内存合页</x:String><x:String>今日日程优先</x:String></ComboBox>
+                                        <ComboBox Header="信息组合" Width="190" SelectedIndex="{x:Bind ViewModel.DeskTemplate, Mode=TwoWay}"><x:String>分项轮换</x:String><x:String>CPU 与内存合页</x:String><x:String>今日日程优先</x:String><x:String>自选合页</x:String></ComboBox>
                                     </controls:WrapPanel>
+                                    <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.CustomDesk, Mode=OneWay}">
+                                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                            <ComboBox Header="左侧信息" Width="160" ItemsSource="{x:Bind ViewModel.DeskFields}" SelectedIndex="{x:Bind ViewModel.DeskLeft, Mode=TwoWay}" />
+                                            <ComboBox Header="右侧信息" Width="160" ItemsSource="{x:Bind ViewModel.DeskFields}" SelectedIndex="{x:Bind ViewModel.DeskRight, Mode=TwoWay}" />
+                                        </controls:WrapPanel>
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="保存后优先显示这两项。缺少数据、页面隐藏或字数超限时，按原顺序显示可用项。选择项目不会开启数据源。" />
+                                    </StackPanel>
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="每 15 秒按需读取本机指标。温度和帧率需已有监测源。外设读取系统报告，不扫描附近设备。" />
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.MeterStatus, Mode=OneWay}" />
                                     <Expander Header="监测项目与顺序" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">

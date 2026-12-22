@@ -14,6 +14,12 @@ namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 // 顺序只存类别，不把设备信息或本次会话的外设编号写入偏好。
 internal enum HaloMeter { Network, Disk, Gpu, Memory, Fps, CpuTemperature, GpuTemperature, Controller, Battery }
 
+// 合页和固定页按类别识别读数，外设再以会话内的编号区分。
+internal readonly record struct HaloReading(HaloMeter Meter, string Page)
+{
+    public (HaloMeter, string?) Key => (Meter, Meter is HaloMeter.Controller or HaloMeter.Battery ? Page.Split(' ')[0] : null);
+}
+
 internal sealed record HaloMeterPlan(string Order = "012345678", int Hidden = 0)
 {
     internal static readonly string[] Labels = ["网络上下行", "磁盘读写", "GPU 占用", "专用显存", "游戏帧率", "CPU 温度", "GPU 温度", "XInput 手柄", "系统外设电量"];
@@ -31,10 +37,10 @@ internal sealed record HaloMeterPlan(string Order = "012345678", int Hidden = 0)
         return this with { Order = new string(order) };
     }
 
-    public string[] Arrange(IEnumerable<(HaloMeter Meter, string Page)> readings) => readings
+    public HaloReading[] Arrange(IEnumerable<(HaloMeter Meter, string Page)> readings) => readings
         .Where(r => Includes(r.Meter) && Protocol.DisplayWidth(r.Page) <= 22)
         .OrderBy(r => Order.IndexOf((char)('0' + (int)r.Meter)))
-        .Select(r => r.Page).ToArray();
+        .Select(r => new HaloReading(r.Meter, r.Page)).ToArray();
 }
 
 // 使用 Windows 已有的只读数据源。没有提供方的项目不返回 0，也不安装驱动。
@@ -78,10 +84,10 @@ internal sealed class HaloSensors
     // 读请求只允许一个在途；即使 WMI 提供方不响应也不会不断创建后台任务。
     private Task? _reading;
     private CancellationTokenSource? _cancel;
-    private string[] _collected = [];
+    private HaloReading[] _collected = [];
     private long _next, _expires;
     private (bool Hardware, bool Peripheral, bool Game, HaloMeterPlan? Plan) _mode;
-    private string[] _last = [];
+    private HaloReading[] _last = [];
     private int _generation, _issued;
     public void Reset()
     {
@@ -93,7 +99,7 @@ internal sealed class HaloSensors
         _next = _expires = 0;
     }
 
-    public string[] Sample(long now, HaloDeskOptions options)
+    public HaloReading[] Sample(long now, HaloDeskOptions options)
     {
         var mode = (options.Hardware, options.Peripherals, options.Game, options.MeterPlan);
         if (_mode != mode) { Reset(); _mode = mode; }
@@ -152,7 +158,7 @@ internal sealed class HaloSensors
     [DllImport("xinput1_4.dll")]
     private static extern uint XInputGetBatteryInformation(uint index, byte type, out ushort battery);
 
-    private async Task<string[]> ReadAsync(HaloDeskOptions options, int generation, CancellationToken token)
+    private async Task<HaloReading[]> ReadAsync(HaloDeskOptions options, int generation, CancellationToken token)
     {
         List<(HaloMeter, string)> pages = [];
         var plan = options.MeterPlan ?? new HaloMeterPlan();
@@ -278,6 +284,6 @@ internal sealed class HaloSensors
         return plan.Arrange(pages);
     }
 #else
-    private static Task<string[]> ReadAsync(HaloDeskOptions options, int generation, CancellationToken token) => Task.FromResult(Array.Empty<string>());
+    private static Task<HaloReading[]> ReadAsync(HaloDeskOptions options, int generation, CancellationToken token) => Task.FromResult(Array.Empty<HaloReading>());
 #endif
 }

@@ -179,7 +179,10 @@ internal sealed class HaloScreenSimulator : IDisposable
                 ? Math.Max(0, _demo.PauseReturnSeconds - (int)((now - since) / 1000)) : 0;
         }
         else if (_scene == HaloPreviewScene.Desk)
-            _display.ShowHome(new() { Desk = true }, local, now);
+        {
+            bool sample = Home.Desk.Template == 1 || Home.Desk.Template == 3 && Home.Desk.Pair?.UsesComputer == true;
+            _display.ShowHome(new(Computer: sample) { Desk = true }, local, now);
+        }
         else if (_scene is HaloPreviewScene.Day or HaloPreviewScene.Night && _clock.IsValid)
         {
             var night = _scene == HaloPreviewScene.Night;
