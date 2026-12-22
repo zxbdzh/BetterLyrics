@@ -6,6 +6,7 @@ public partial class HaloPixelBarSettings : ObservableObject
 {
     [ObservableProperty] public partial bool Enable { get; set; }
     [ObservableProperty] public partial int ClockStyle { get; set; }
+    [ObservableProperty] public partial bool SmoothMusicLight { get; set; } = true;
 
     public int PauseReturnSeconds
     {

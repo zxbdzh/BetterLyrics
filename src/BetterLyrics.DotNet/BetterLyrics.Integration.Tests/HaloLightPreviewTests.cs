@@ -239,6 +239,40 @@ public class HaloLightPreviewTests
         Assert.Equal(Baseline, device.State);
     }
 
+    [Fact]
+    public void SmoothFramesRespectSpacingExpiryAndManualControl()
+    {
+        var device = new Speaker();
+        var changed = new HaloLightFrame(new(255, 80, 200, 80), false);
+        using var preview = device.OpenForCurrentSong();
+        preview.Apply(Dim, 0, smooth: true);
+        preview.Apply(changed, device.Now = 200, smooth: true);
+        preview.Apply(Pulse, device.Now = 250, smooth: true);
+        preview.Apply(Dim, device.Now = 500, smooth: true);
+        device.Now = 750;
+        preview.Apply(changed, 650, smooth: true);
+        Assert.Single(device.Sent);
+        preview.Apply(changed, device.Now = 1000, smooth: true);
+        Assert.Equal(2, device.Sent.Count);
+        Assert.All(device.Sent, packet => Assert.Equal(20, packet[11]));
+        device.State[41] = 0;
+        var manual = device.State.ToArray();
+        preview.Apply(Dim, device.Now = 1250, smooth: true);
+        Assert.False(preview.CanControl);
+        preview.Dispose();
+        Assert.Equal(2, device.Sent.Count);
+        Assert.Equal(manual, device.State);
+    }
+
+    [Fact]
+    public void SmoothFramesCannotBypassTheShortPreviewBudget()
+    {
+        var device = new Speaker();
+        using var preview = device.Open();
+        preview.Apply(Dim, 0, smooth: true);
+        Assert.Empty(device.Sent);
+    }
+
     private sealed class Speaker
     {
         public long Now;

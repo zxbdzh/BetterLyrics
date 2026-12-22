@@ -6,7 +6,7 @@ namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
 /// <summary>
 /// A106 灯光控制。独立的发送线程顺序调用，读取端提供已校验的 44 字节灯光配置。
-/// 首帧传底色，之后只传提亮和回落。暂停、断流或到时由调用方立即释放，不等下一帧。
+/// 首帧传底色，之后传平滑帧或重拍和回落。暂停、断流或到时由调用方立即释放。
 /// </summary>
 internal sealed class HaloLightPreview : IDisposable
 {
@@ -20,6 +20,7 @@ internal sealed class HaloLightPreview : IDisposable
     private byte[] _last;
     private byte[]? _pending;
     private long _lastPulseMs = -460;
+    private long _lastSmoothMs = -220;
     private int _pulses;
     private bool _bright;
     private bool _stopped;
@@ -57,13 +58,20 @@ internal sealed class HaloLightPreview : IDisposable
         _original.AsSpan().SequenceEqual(other._original);
 
     // 时间与 elapsedMs 共用本次试听的单调时钟，不能用歌曲进度代替。
-    public void Apply(HaloLightFrame frame, long capturedMs)
+    public void Apply(HaloLightFrame frame, long capturedMs, bool smooth = false)
     {
         if (_stopped || _pending != null) return;
         var now = _elapsedMs();
         if (now >= _durationMs) { Dispose(); return; }
-        // 首帧必须是底色，之后提亮与回落交替，跳过的提亮不会产生额外回落。
-        if (_last[1] == 1 ? frame.IsPulse : frame.IsPulse == _bright) return;
+        if (smooth)
+        {
+            // 限时短测不走这条路径。每 250 ms 取一次底色，允许少量调度抖动，不补写积压的帧。
+            if (_maxPulses != int.MaxValue || frame.IsPulse || _bright || now - _lastSmoothMs < 220) return;
+            if (_last[1] == 3 && Math.Abs(frame.Color.R - _last[SteadyRgb]) < 3 &&
+                Math.Abs(frame.Color.G - _last[SteadyRgb + 1]) < 3 && Math.Abs(frame.Color.B - _last[SteadyRgb + 2]) < 3) return;
+        }
+        // 重拍模式下提亮与回落交替，跳过的提亮不会产生额外回落。
+        else if (_last[1] == 1 ? frame.IsPulse : frame.IsPulse == _bright) return;
         // 已经迟到的重拍不再占用 USB；回落超时仍须核对控制权并恢复，不能留在高亮。
         if (!CheckFrameTime(now, capturedMs)) return;
         if (!StillOwned()) return;
@@ -81,6 +89,7 @@ internal sealed class HaloLightPreview : IDisposable
         target[SteadyRgb + 2] = frame.Color.B;
         target[SteadyRgb + 3] = frame.Brightness;
         if (!Change(target)) return;
+        if (smooth) _lastSmoothMs = now;
         _bright = frame.IsPulse;
         if (_bright)
         {

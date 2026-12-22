@@ -13,10 +13,10 @@ internal sealed class HaloLightDemo
     private const int LoopMs = 4000;
     private readonly List<(long Sample, HaloLightFrame Frame)> _changes = [];
 
-    public HaloLightDemo(AppColor accent, CancellationToken token)
+    public HaloLightDemo(AppColor accent, CancellationToken token, bool smooth = false)
     {
         token.ThrowIfCancellationRequested();
-        var light = new HaloMusicLight(Rate);
+        var light = new HaloMusicLight(Rate, smooth);
         light.TrySetAlbumColors(light.Reset(), [accent]);
         _changes.Add((0, light.AlbumBase));
         var stereo = new float[2 * Rate / 10];

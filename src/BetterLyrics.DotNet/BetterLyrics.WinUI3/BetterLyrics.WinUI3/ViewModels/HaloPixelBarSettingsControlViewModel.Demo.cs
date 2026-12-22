@@ -56,7 +56,20 @@ public partial class HaloPixelBarSettingsControlViewModel
         {
             var frame = _demoLight.At(simulator.PositionMs);
             DemoLightColor = simulator.IsPaused ? default : frame.Color;
-            DemoLightStatus = simulator.IsPaused ? "已暂停" : frame.IsPulse ? "重拍" : "底色";
+            DemoLightStatus = simulator.IsPaused ? "已暂停" : Settings.SmoothMusicLight ? "平滑" : frame.IsPulse ? "重拍" : "底色";
+        }
+    }
+
+    // 这里只改偏好与虚拟灯。真实跟随会话在开始时固定模式，直到这一首结束。
+    public int MusicLightMode
+    {
+        get => Settings.SmoothMusicLight ? 0 : 1;
+        set
+        {
+            if (value is not (0 or 1) || value == MusicLightMode) return;
+            Settings.SmoothMusicLight = value == 0;
+            OnPropertyChanged();
+            _ = PrepareDemoLightAsync();
         }
     }
 
@@ -87,13 +100,14 @@ public partial class HaloPixelBarSettingsControlViewModel
         using var request = new CancellationTokenSource();
         _lightPreparation = request;
         var accent = DemoAccent;
+        var smooth = Settings.SmoothMusicLight;
         DemoLightStatus = "准备中…";
         try
         {
             // 拖动取色器时只分析最后一次选择。切场景、卸载和关灯都取消旧结果。
             await Task.Delay(150, request.Token);
             var token = request.Token;
-            var demo = await Task.Run(() => new HaloLightDemo(accent, token), token);
+            var demo = await Task.Run(() => new HaloLightDemo(accent, token, smooth), token);
             if (!token.IsCancellationRequested) _demoLight = demo;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }

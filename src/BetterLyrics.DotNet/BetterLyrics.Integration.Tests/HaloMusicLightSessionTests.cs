@@ -340,19 +340,46 @@ public sealed class HaloMusicLightSessionTests
         Assert.True(capture.Disposed);
     }
 
+    [Fact]
+    public async Task SmoothSessionChangesAQuietBaseWithoutDrumsAndRestoresOnPause()
+    {
+        var capture = new FakeCapture(44100);
+        var light = new FakeLight();
+        long now = AudioTimeMs;
+        using var session = CreateSession(capture, light,
+            () => light.Open(clock: () => Interlocked.Read(ref now)), smooth: true);
+        session.Start();
+        Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
+        capture.Publish([0f, 0f]);
+        await light.FirstWrite.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        var tone = new float[2 * (44100 / 4 - 1)];
+        for (var i = 0; i < tone.Length / 2; i++)
+            tone[2 * i] = tone[2 * i + 1] = (float)(0.4 * Math.Sin(Math.Tau * 880 * i / 44100));
+        capture.Publish(tone, Interlocked.Add(ref now, 250));
+        await light.SecondWrite.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        session.Pause();
+        await light.Restored.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        session.Stop(HaloMusicLightStopReason.UserStopped);
+        Assert.Equal(HaloMusicLightStopReason.UserStopped, await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Equal(Baseline, light.Snapshot());
+        Assert.Equal(4, light.Packets.Count);
+        Assert.All(light.Packets.Take(2), p => Assert.Equal(20, p[11]));
+        Assert.NotEqual(light.Packets[0][8..11], light.Packets[1][8..11]);
+    }
+
     private static HaloMusicLightSession CreateSession(FakeCapture capture, FakeLight light,
         Func<HaloLightPreview?>? createPreview = null,
         Func<bool>? isSourceAlive = null,
         Func<bool>? isDeviceAlive = null,
         Func<bool>? isTrackCurrent = null,
-        IReadOnlyList<AppColor>? albumColors = null) => new(
+        IReadOnlyList<AppColor>? albumColors = null, bool smooth = false) => new(
         1,
         createPreview ?? (() => light.Open()),
         new FakeCaptureFactory(capture),
         _ => Task.FromResult<IReadOnlyList<AppColor>?>(albumColors),
         isSourceAlive ?? (() => true),
         isDeviceAlive ?? (() => true),
-        isTrackCurrent ?? (() => true));
+        isTrackCurrent ?? (() => true), smooth);
 
     private sealed class FakeCaptureFactory(FakeCapture capture) : IHaloAudioCaptureFactory
     {
@@ -369,7 +396,7 @@ public sealed class HaloMusicLightSessionTests
         public event Action<Exception?>? Stopped;
         public void Start() => Started.TrySetResult(true);
         public void Stop() { }
-        public void Publish(float[] samples) => SamplesAvailable?.Invoke(samples, AudioTimeMs);
+        public void Publish(float[] samples, long at = AudioTimeMs) => SamplesAvailable?.Invoke(samples, at);
         public void Fail() => Stopped?.Invoke(new IOException("capture failed"));
         public void Dispose() => Disposed = true;
     }
@@ -383,12 +410,13 @@ public sealed class HaloMusicLightSessionTests
         internal int Attempts { get; private set; }
         internal Action? AfterFirstWrite;
         internal TaskCompletionSource<bool> FirstWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<bool> SecondWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<bool> Restored { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<bool> Pulsed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // 与正式灯控走同一入口，避免测试用另一套预算构造。
-        internal HaloLightPreview Open(Func<byte[]>? read = null) =>
-            HaloLightPreview.ForCurrentSong(read ?? Snapshot, Write, static () => AudioTimeMs);
+        internal HaloLightPreview Open(Func<byte[]>? read = null, Func<long>? clock = null) =>
+            HaloLightPreview.ForCurrentSong(read ?? Snapshot, Write, clock ?? (() => AudioTimeMs));
 
         internal byte[] Snapshot()
         {
@@ -411,6 +439,7 @@ public sealed class HaloMusicLightSessionTests
                 Array.Copy(packet, 8, _state, 3 + 6 * (_state[1] - 1), 5);
                 if (Packets.Count == 1) AfterFirstWrite?.Invoke();
                 FirstWrite.TrySetResult(true);
+                if (Packets.Count == 2) SecondWrite.TrySetResult(true);
                 if (packet[7] == 3 && packet[11] == 40) Pulsed.TrySetResult(true);
                 if (_state.AsSpan().SequenceEqual(Baseline)) Restored.TrySetResult(true);
             }

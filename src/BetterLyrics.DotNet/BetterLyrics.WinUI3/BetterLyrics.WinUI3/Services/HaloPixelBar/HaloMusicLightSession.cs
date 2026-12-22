@@ -72,6 +72,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     private const int SampleRate = 44100;
     private const int ChannelCount = 2;
     private readonly int _processId;
+    private readonly bool _smooth;
     private readonly Func<HaloLightPreview?> _createPreview;
     private readonly IHaloAudioCaptureFactory _captureFactory;
     private readonly Func<CancellationToken, Task<IReadOnlyList<AppColor>?>> _getAlbumColors;
@@ -117,9 +118,11 @@ internal sealed class HaloMusicLightSession : IDisposable
         Func<CancellationToken, Task<IReadOnlyList<AppColor>?>> getAlbumColors,
         Func<bool> isSourceAlive,
         Func<bool> isDeviceAlive,
-        Func<bool> isTrackCurrent)
+        Func<bool> isTrackCurrent,
+        bool smooth = false)
     {
         _processId = processId;
+        _smooth = smooth;
         _createPreview = createPreview;
         _captureFactory = captureFactory;
         _getAlbumColors = getAlbumColors;
@@ -219,7 +222,7 @@ internal sealed class HaloMusicLightSession : IDisposable
                 throw new HaloMusicLightCaptureException(HaloMusicLightStopReason.UnsupportedAudioFormat);
             capture.SamplesAvailable += OnSamplesAvailable;
             capture.Stopped += OnCaptureStopped;
-            var light = new HaloMusicLight(SampleRate);
+            var light = new HaloMusicLight(SampleRate, _smooth);
             processor = Task.Run(() => ProcessAudioAsync(light, albumColors, _stop.Token));
             Interlocked.Exchange(ref _lastAudioAt, Environment.TickCount64);
             capture.Start();
@@ -356,7 +359,7 @@ internal sealed class HaloMusicLightSession : IDisposable
                     RequestStop(HaloMusicLightStopReason.SongChanged);
                     return;
                 }
-                try { preview.Apply(command.Frame, command.CapturedAtMs); }
+                try { preview.Apply(command.Frame, command.CapturedAtMs, _smooth); }
                 catch (OperationCanceledException) when (IsStopping || IsPaused || command.Epoch != Interlocked.Read(ref _epoch))
                 {
                     continue;

@@ -138,6 +138,12 @@
                                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </controls:SettingsCard>
+                <controls:SettingsCard Header="律动方式" Description="打开「歌词演示」的模拟灯带可预览。音响在下次手动开始跟随时使用。">
+                    <controls:Segmented AutomationProperties.Name="律动方式" SelectedIndex="{x:Bind ViewModel.MusicLightMode, Mode=TwoWay}">
+                        <controls:SegmentedItem Content="平滑起伏" />
+                        <controls:SegmentedItem Content="重拍提亮" />
+                    </controls:Segmented>
+                </controls:SettingsCard>
                 <controls:SettingsExpander Header="自定义时钟页" Description="{x:Bind ViewModel.ClockStatus, Mode=OneWay}"
                                            IsExpanded="{x:Bind ViewModel.ClockExpanded, Mode=TwoWay}">
                     <controls:SettingsExpander.Items>

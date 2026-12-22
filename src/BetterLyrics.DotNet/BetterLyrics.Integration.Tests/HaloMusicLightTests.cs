@@ -173,6 +173,25 @@ public class HaloMusicLightTests
         Assert.InRange(first, 22050L, 23594L);
     }
 
+    [Fact]
+    public void SmoothModeTracksNonPercussiveMusicAndNeverRaisesHardwareBrightness()
+    {
+        var light = new HaloMusicLight(48000, smooth: true);
+        light.TrySetAlbumColors(light.Reset(), [new(255, 32, 192, 64)]);
+        Assert.Equal(light.AlbumBase, light.Ambient);
+        var changes = new List<(long At, HaloLightFrame Frame)>();
+        void Record(long at, HaloLightFrame frame) => changes.Add((at, frame));
+        light.Process(Tone(880, 0.4), Record);
+        light.Process(new float[48000], Record);
+        light.Process(Drums(48000, 1000, 200, 700), Record);
+        Assert.Equal(Enumerable.Range(1, 8).Select(i => 12000L * i), changes.Select(e => e.At));
+        Assert.All(changes, e => Assert.True(!e.Frame.IsPulse && e.Frame.Brightness == 20));
+        Assert.True(changes[0].Frame.Color.G > light.AlbumBase.Color.G);
+        Assert.True(changes[1].Frame.Color.G > changes[0].Frame.Color.G);
+        Assert.True(changes[3].Frame.Color.G < changes[2].Frame.Color.G);
+        Assert.True(changes[3].Frame.Color.G < changes[1].Frame.Color.G);
+    }
+
     private static void NoFlash(long at, HaloLightFrame frame) => Assert.Fail($"Unexpected change at {at}: {frame}");
 
     private static float[] Tone(int hz, double gain)

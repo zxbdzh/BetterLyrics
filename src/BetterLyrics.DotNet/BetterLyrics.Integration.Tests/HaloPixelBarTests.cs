@@ -834,6 +834,21 @@ public class HaloPixelBarTests
     }
 
     [Fact]
+    public void SmoothDemoAndSavedPreferenceDoNotStartFollowingOrFlash()
+    {
+        var old = System.Text.Json.JsonSerializer.Deserialize<HaloPixelBarSettings>("{}")!;
+        Assert.True(old.SmoothMusicLight);
+        Assert.False(old.Enable);
+        var demo = new HaloLightDemo(new(255, 255, 102, 51), CancellationToken.None, old.SmoothMusicLight);
+        Assert.All(Enumerable.Range(0, 400).Select(i => demo.At(i * 10)), frame => Assert.False(frame.IsPulse));
+        Assert.NotEqual(demo.At(0).Color, demo.At(500).Color);
+        Assert.Equal(demo.At(500), demo.At(4500));
+        old.SmoothMusicLight = false;
+        var json = System.Text.Json.JsonSerializer.Serialize(old);
+        Assert.False(System.Text.Json.JsonSerializer.Deserialize<HaloPixelBarSettings>(json)!.SmoothMusicLight);
+    }
+
+    [Fact]
     public void VirtualLightHonorsCancellationBeforePreparingDrums()
     {
         Assert.Throws<OperationCanceledException>(() => new HaloLightDemo(default, new CancellationToken(true)));
