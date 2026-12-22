@@ -127,7 +127,7 @@ internal sealed class HaloClockHome
         if (left == 0 || right == 0) return default;
         string joined = $"{Single(left)}  {Single(right)}";
         var prefix = _theme!.Face == 2 ? "12:00PM  " : "00:00  ";
-        // 合页不能挤掉勾选的日期。按 Render 最紧凑的月日格式预留同样的格数和字节。
+        // 自选合页按月日两侧各两格预留空间。更窄的间距只用于拆开后的单页和电脑状态。
         if (_theme.Date) prefix += "12/31  ";
         return FitsFrame(prefix + joined) ? (left, right, joined) : default;
     }
@@ -251,9 +251,11 @@ internal sealed class HaloClockHome
         if (FitsFrame(full)) return full;
         var compact = Join(date + "  " + right);
         if (FitsFrame(compact)) return compact;
-        // 12 小时制下，进行中的五字日程只差一格。单项先收窄间距再考虑省略日期。
+        // 最长的进行中日程需要 17 格，双向速率和满载的电脑状态需要 18 格。
         var tight = Join(date + " " + right);
-        return FitsFrame(tight) ? tight : Join(right);
+        if (FitsFrame(tight)) return tight;
+        var minimal = $"{clock} {date} {right}";
+        return FitsFrame(minimal) ? minimal : Join(date);
     }
 
     private static bool FitsFrame(string frame) =>

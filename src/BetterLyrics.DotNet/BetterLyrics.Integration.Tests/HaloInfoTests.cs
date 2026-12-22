@@ -403,4 +403,28 @@ public class HaloInfoTests
         Assert.Equal(Protocol.LineCells, Protocol.DisplayWidth(page));
         Assert.True(Protocol.FitsSinglePacket(page));
     }
+
+    [Theory]
+    [InlineData(0, "09:00")]
+    [InlineData(2, "09:00AM")]
+    public void BusyComputerAndBothTransferDirectionsKeepTheDate(int face, string clock)
+    {
+        var theme = new HaloClockTheme(Date: true, Computer: true) { Desk = true, Face = face };
+        var network = HaloSensors.Throughput(false, 1023.8 * 1048576, 1023.6 * 1048576);
+        var disk = HaloSensors.Throughput(true, 125.8 * 1048576, 121.7 * 1073741824);
+        Assert.Equal("下 1024M 上1024M/s", network);
+        Assert.Equal("读 126M 写122G/s", disk);
+        var home = new HaloClockHome { Computer = (100, 100), Desk = new(null, null, null, null, null,
+            Meters: [new(HaloMeter.Network, network), new(HaloMeter.Disk, disk)], Template: 1) };
+        foreach (var expected in new[] { "CPU 100% 内存 100%", network, disk })
+        {
+            var text = home.Render(theme, Morning, 0);
+            Assert.StartsWith(clock, text);
+            Assert.Contains("12/22", text);
+            Assert.EndsWith(expected, text);
+            Assert.InRange(Protocol.DisplayWidth(text), 1, Protocol.LineCells);
+            Assert.True(Protocol.FitsSinglePacket(text));
+            home.Next(1);
+        }
+    }
 }

@@ -53,6 +53,19 @@ internal sealed class HaloSensors
         _ => $"{bytes / 1024:0}K"
     };
 
+    // 12 小时制加月日至少占 14 格，两个速率连同标签和单位最多占 18 格。
+    internal static string Throughput(bool disk, double first, double second)
+    {
+        static string Short(double bytes)
+        {
+            var value = Rate(bytes);
+            if (Protocol.DisplayWidth(value) <= 5) return value;
+            var divisor = value[^1] == 'G' ? 1073741824d : 1048576d;
+            return $"{bytes / divisor:0}{value[^1]}";
+        }
+        return disk ? $"读 {Short(first)} 写{Short(second)}/s" : $"下 {Short(first)} 上{Short(second)}/s";
+    }
+
     internal static string? Power(string type, int? level, bool charging) => level is >= 0 and <= 100
         ? $"{type} {level}%{(charging ? " 充电" : "")}" : null;
 
@@ -175,14 +188,14 @@ internal sealed class HaloSensors
                 up += Convert.ToDouble(r["BytesSentPersec"]);
                 seen = true;
             });
-            if (seen) pages.Add((HaloMeter.Network, $"下 {Rate(down)} 上{Rate(up)}/s"));
+            if (seen) pages.Add((HaloMeter.Network, Throughput(false, down, up)));
         }
         if (options.Hardware && Want(HaloMeter.Disk))
         {
             Rows(generation, system, "SELECT DiskReadBytesPersec, DiskWriteBytesPersec FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk WHERE Name='_Total'", r =>
             {
                 if (r["DiskReadBytesPersec"] != null && r["DiskWriteBytesPersec"] != null)
-                    pages.Add((HaloMeter.Disk, $"读 {Rate(Convert.ToDouble(r["DiskReadBytesPersec"]))} 写{Rate(Convert.ToDouble(r["DiskWriteBytesPersec"]))}/s"));
+                    pages.Add((HaloMeter.Disk, Throughput(true, Convert.ToDouble(r["DiskReadBytesPersec"]), Convert.ToDouble(r["DiskWriteBytesPersec"]))));
             });
         }
         if (options.Hardware && Want(HaloMeter.Gpu))
