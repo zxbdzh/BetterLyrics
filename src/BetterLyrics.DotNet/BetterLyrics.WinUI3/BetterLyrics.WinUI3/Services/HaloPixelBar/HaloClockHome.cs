@@ -19,6 +19,8 @@ internal sealed class HaloClockHome
     private long _expires;
     private long _noticeUntil;
     private bool _newNotice;
+    private long _seenThrough;
+    private long _waitingFor;
 
     public bool Pinned { get; private set; }
     public (int Cpu, int Memory)? Computer { get; set; }
@@ -121,19 +123,49 @@ internal sealed class HaloClockHome
         if (!string.IsNullOrWhiteSpace(part)) yield return part;
     }
 
+    // 首次启用、重连、解除锁屏都只接收此后的事件。心跳续期不重复提醒。
+    public void UpdateWaiting(HaloWaitSnapshot? snapshot, long utc, long now, bool enabled)
+    {
+        if (!enabled) _seenThrough = 0;
+        else if (_seenThrough == 0) _seenThrough = utc;
+        if (!enabled || snapshot is not { } value || !value.Fresh(utc) || value.Latest == 0)
+        {
+            SetPending(0, 0);
+            return;
+        }
+
+        if (value.Latest > _seenThrough)
+        {
+            _seenThrough = _waitingFor = value.Latest;
+            _newNotice = true;
+        }
+        else if (_waitingFor != value.Latest)
+        {
+            // 最近一条已撤回，不能把剩余的旧等待当成新提醒。
+            SetPending(0, 0);
+            return;
+        }
+        _pending = value.Count;
+        _expires = now + HaloWaitSnapshot.LifetimeMs - (utc - value.At);
+    }
+
     // 仅接受已确认的有效数，不根据终端 blocked 状态猜测。来源未接通时不产生任何通知。
     public void SetPending(int count, long expires)
     {
         if (count > _pending) _newNotice = true;
         _pending = count;
         _expires = expires;
-        if (count <= 0) ClearNotice();
+        if (count > 0) return;
+        _newNotice = false;
+        _waitingFor = 0;
+        _noticeUntil = 0;
     }
 
-    public void ClearNotice()
+    // 歌曲或连接已变化，下一次轮询前尚未读到的旧事件也不能带到新场景。
+    public void ResetWaiting()
     {
-        _newNotice = false;
-        _noticeUntil = 0;
+        _seenThrough = 0;
+        SetPending(0, 0);
     }
 
     public string? Notice(DateTime local, long now, bool allowed, double availableMs)
@@ -145,8 +177,11 @@ internal sealed class HaloClockHome
             _newNotice = false;
             _noticeUntil = now + 5000;
         }
-        return now < _noticeUntil && availableMs >= _noticeUntil - now ? Format(local, $"待处理 {_pending}") : null;
+        return now < _noticeUntil && availableMs >= _noticeUntil - now ? Reminder(local, _pending) : null;
     }
+
+    internal static string Reminder(DateTime local, int? count) =>
+        Format(local, count is > 0 and <= 9999 ? $"待处理 {count}" : "");
 
     public static string Progress(DateTime local, double positionMs, double durationMs)
     {

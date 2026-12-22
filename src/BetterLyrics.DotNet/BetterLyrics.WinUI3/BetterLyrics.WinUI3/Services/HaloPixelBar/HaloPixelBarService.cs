@@ -36,6 +36,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     private Timer? _reconnectTimer;
     private HaloPlaybackDisplay? _display;
     private readonly HaloDesktopStatus _desktop = new();
+    private HaloHerdrFeed? _herdr;
     private long _checkLockAt;
     private bool _locked = true;
     private const string PhrasesKey = "HaloClockPhrases";
@@ -574,6 +575,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         {
             if (_device is not { IsConnected: false } || !_device.Open()) return;
             _deviceGeneration++;
+            _display?.Home.ResetWaiting();
             _display?.Reset();
             _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
             _lastReportedPositionMs = _localPositionMs;
@@ -632,6 +634,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     {
         StopCurrentSongMusicLight(HaloMusicLightStopReason.SourceChanged);
         // 播放源或时间偏移换了，之前的行选择不再可信，按当前位置重新选行。
+        _display?.Home.ResetWaiting();
         _display?.Reset();
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
         _lastReportedPositionMs = _localPositionMs;
@@ -671,6 +674,11 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
             Settings.ClockHome is { Enabled: true, IsValid: true } clock &&
             (home.Pinned ? home.NeedsComputer : clock.At(local.TimeOfDay).Computer);
         home.Computer = needComputer ? _desktop.Sample(now) : null;
+        var reminders = !_locked && !HasYielded && IsDeviceConnected &&
+            Settings.ClockHome is { Enabled: true, IsValid: true } current && current.At(local.TimeOfDay).Reminders;
+        if (reminders) _herdr ??= new HaloHerdrFeed();
+        else _herdr = null;
+        home.UpdateWaiting(_herdr?.Poll(now), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), now, reminders);
         _display.Update(positionMs, now, _isPlaying, force, rewind, local, _locked);
     }
 
@@ -691,6 +699,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         _syncTimer = null;
         _reconnectTimer?.Dispose();
         _reconnectTimer = null;
+        _herdr = null;
         _display = null;
         _engine?.Dispose();
         _engine = null;

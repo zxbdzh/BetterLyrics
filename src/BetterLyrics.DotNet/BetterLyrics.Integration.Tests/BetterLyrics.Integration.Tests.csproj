@@ -23,6 +23,9 @@
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloSyncPolicy.cs" Link="HaloPixelBar\HaloSyncPolicy.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloPlaybackDisplay.cs" Link="HaloPixelBar\HaloPlaybackDisplay.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloClockHome.cs" Link="HaloPixelBar\HaloClockHome.cs" />
+    <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloHerdr.cs" Link="HaloPixelBar\HaloHerdr.cs" />
+    <EmbeddedResource Include="..\..\..\tools\herdr\betterlyrics-halo\main.js;..\..\..\tools\herdr\betterlyrics-halo\waits.js;..\..\..\tools\herdr\betterlyrics-halo\mod.json"
+                      LogicalName="HaloHerdr.%(Filename)%(Extension)" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloScreenSimulator.cs" Link="HaloPixelBar\HaloScreenSimulator.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloLightDemo.cs" Link="HaloPixelBar\HaloLightDemo.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\PixelBar.Sdk\*.cs" Link="HaloPixelBar\PixelBar.Sdk\%(Filename)%(Extension)" />

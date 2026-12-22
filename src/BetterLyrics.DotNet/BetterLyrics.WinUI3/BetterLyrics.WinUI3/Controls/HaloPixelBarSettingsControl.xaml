@@ -88,6 +88,7 @@
                                 <ComboBoxItem Content="播放进度" />
                                 <ComboBoxItem Content="提醒示例" />
                                 <ComboBoxItem Content="歌词演示" />
+                                <ComboBoxItem Content="Herdr 实时" />
                             </ComboBox>
                             <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.CanPreviewNext, Mode=OneWay}">
                                 <Button Content="预览下一页" Command="{x:Bind ViewModel.PreviewNextPageCommand}" />
@@ -137,7 +138,8 @@
                                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </controls:SettingsCard>
-                <controls:SettingsExpander Header="自定义时钟页" Description="{x:Bind ViewModel.ClockStatus, Mode=OneWay}">
+                <controls:SettingsExpander Header="自定义时钟页" Description="{x:Bind ViewModel.ClockStatus, Mode=OneWay}"
+                                           IsExpanded="{x:Bind ViewModel.ClockExpanded, Mode=TwoWay}">
                     <controls:SettingsExpander.Items>
                         <controls:SettingsCard Header="控制音响翻页" Visibility="{x:Bind ViewModel.ClockEnabled, Mode=OneWay}">
                             <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
@@ -227,6 +229,19 @@
                                             Command="{x:Bind ViewModel.DiscardClockChangesCommand}" />
                                     <Button Content="改用内置时钟" Visibility="{x:Bind ViewModel.ClockEnabled, Mode=OneWay}"
                                             Command="{x:Bind ViewModel.UseBuiltInClockCommand}" />
+                                </controls:WrapPanel>
+                            </StackPanel>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Herdr 待处理提醒" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="勾选对应时段的「待处理」并保存。有人等你回答或批准时，在歌词空档显示数量 5 秒。只在本机传递数量和时间，不含会话内容。"
+                                           TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6">
+                                    <TextBlock Text="{x:Bind ViewModel.HerdrStatus, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                    <Button Content="添加到本机 Herdr" Command="{x:Bind ViewModel.InstallHerdrCommand}"
+                                            Visibility="{x:Bind ViewModel.CanInstallHerdr, Mode=OneWay}" />
                                 </controls:WrapPanel>
                             </StackPanel>
                         </controls:SettingsCard>

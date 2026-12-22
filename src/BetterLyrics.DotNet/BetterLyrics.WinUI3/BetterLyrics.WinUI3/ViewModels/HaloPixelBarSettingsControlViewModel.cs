@@ -104,6 +104,49 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     public string PreviewSize => $"{PreviewFrame.Cells} / {Protocol.LineCells} 格";
     [ObservableProperty] public partial string ClockHint { get; set; } = "";
     [ObservableProperty] public partial string ClockStatus { get; set; } = "";
+    [ObservableProperty] public partial string HerdrStatus { get; set; } = "正在检查本机 Herdr…";
+    [ObservableProperty] public partial bool CanInstallHerdr { get; set; }
+    [ObservableProperty] public partial bool ClockExpanded { get; set; }
+    private long _nextHerdrCheck;
+    private bool _checkingHerdr;
+    private HaloWaitSnapshot? _herdrSnapshot;
+    private bool IsHerdrPreview => PreviewPeriod == (int)HaloPreviewScene.Herdr;
+
+    partial void OnClockExpandedChanged(bool value)
+    {
+        if (value) _nextHerdrCheck = 0;
+    }
+
+    [RelayCommand]
+    private async Task InstallHerdrAsync()
+    {
+        if (!CanInstallHerdr) return;
+        CanInstallHerdr = false;
+        HerdrStatus = "正在添加提醒栏…";
+        if (await Task.Run(HaloHerdr.Install))
+            HerdrStatus = "已添加，等待 Herdr 加载提醒栏";
+        else
+        {
+            HerdrStatus = "未能添加，请检查本机 Herdr 的扩展目录和写入权限";
+            _nextHerdrCheck = Environment.TickCount64 + 8000;
+        }
+    }
+
+    private async Task RefreshHerdrAsync(long now)
+    {
+        if ((!ClockExpanded && !IsHerdrPreview) || _checkingHerdr || now < _nextHerdrCheck || InstallHerdrCommand.IsRunning) return;
+        _nextHerdrCheck = now + (IsHerdrPreview ? 1000 : 2000);
+        _checkingHerdr = true;
+        var timer = _statusTimer;
+        try
+        {
+            var result = await Task.Run(HaloHerdr.Status);
+            if (timer == _statusTimer && !InstallHerdrCommand.IsRunning)
+                (HerdrStatus, CanInstallHerdr, _herdrSnapshot) = result;
+        }
+        finally { _checkingHerdr = false; }
+    }
+
     [ObservableProperty] public partial string SaveClockLabel { get; set; } = "保存并启用";
     [ObservableProperty] public partial bool CanPreviewNext { get; set; }
     [ObservableProperty] public partial bool CanSaveClock { get; set; }
@@ -125,6 +168,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     partial void OnPreviewPeriodChanged(int value)
     {
+        if (IsHerdrPreview) _nextHerdrCheck = 0;
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
     }
 
@@ -162,6 +206,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         HasClockChanges = (clock with { Enabled = saved.Enabled }) != saved || ClockPhrases != (_savedPhrases ?? "");
         CanSaveClock = _validDraft && (HasClockChanges || Settings.Enable && !saved.Enabled);
         IsLyricDemo = PreviewPeriod == (int)HaloPreviewScene.Lyrics;
+        if (IsHerdrPreview) _simulator.UpdateHerdr(_herdrSnapshot, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         RenderPreviewFrame(_simulator, now);
         CanPreviewNext = !IsLyricDemo && _simulator.Home.CanAdvance;
         RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : "暂停轮播";
@@ -169,6 +214,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         {
             HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
             HaloPreviewScene.Reminder => "待处理数量仅为示例",
+            HaloPreviewScene.Herdr when _simulator.LiveCount == null => CanInstallHerdr
+                ? "请先在「自定义时钟页」添加 Herdr 提醒栏" : HerdrStatus,
+            HaloPreviewScene.Herdr when _simulator.LiveCount == 0 => "已连接 · 暂无待处理事项",
+            HaloPreviewScene.Herdr => "本机实时数量 · 音响只在有新等待时提醒 5 秒",
             HaloPreviewScene.Lyrics when !_simulator.IsPaused => "无声演示 · 可拖动进度，暂停后预览自定义时钟",
             HaloPreviewScene.Lyrics when !clock.IsValid => "时段设置无效，请调整白天和夜间的开始时间",
             HaloPreviewScene.Lyrics when _simulator.ShowingHome => "已返回时钟草稿 · 拖动可调整续播位置",
@@ -262,6 +311,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             return;
         }
         _nextStatusAt = now + 500;
+        _ = RefreshHerdrAsync(now);
         // USB 请求正在持有服务锁时，不让界面计时器同步等待回包。
         if (_lightRequest == null) RefreshStatus();
         RefreshClockPreview();
@@ -477,6 +527,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _simulator?.Dispose();
         _simulator = null;
         _previewDraft = null;
+        _herdrSnapshot = null;
+        _nextHerdrCheck = 0;
+        CanInstallHerdr = false;
+        HerdrStatus = "正在检查本机 Herdr…";
         if (_statusTimer == null) return;
         _lightRequest?.Cancel();
         _lightRequest = null;

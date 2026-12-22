@@ -24,6 +24,8 @@
     </ItemGroup>
 	
     <ItemGroup>
+        <EmbeddedResource Include="..\..\..\..\tools\herdr\betterlyrics-halo\main.js;..\..\..\..\tools\herdr\betterlyrics-halo\waits.js;..\..\..\..\tools\herdr\betterlyrics-halo\mod.json"
+                          LogicalName="HaloHerdr.%(Filename)%(Extension)" />
         <!-- PixelBar.Sdk 的频谱编码器随程序分发，保留上游 MIT 声明。 -->
         <Content Include="Services\HaloPixelBar\PixelBar.Sdk\LICENSE" CopyToOutputDirectory="PreserveNewest"
                  TargetPath="Licenses\PixelBar.Sdk.txt" />

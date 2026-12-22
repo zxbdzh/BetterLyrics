@@ -954,6 +954,179 @@ public class HaloPixelBarTests
         Assert.Equal("21:08  " + phrase, home.Render(theme with { Date = false }, Daytime, 20000));
     }
 
+    private sealed class HerdrTestFolder : IDisposable
+    {
+        public DirectoryInfo Root { get; } = Directory.CreateTempSubdirectory();
+        public void Dispose() => Root.Delete(true);
+    }
+
+    [Fact]
+    public void HerdrInstallsOnlyInAnExistingHomeAndNeverReplacesUserFiles()
+    {
+        using var folder = new HerdrTestFolder();
+        var temp = folder.Root;
+        Assert.False(HaloHerdr.Install(temp.FullName));
+        var mods = temp.CreateSubdirectory("mods");
+        Assert.True(HaloHerdr.Install(temp.FullName));
+        var mod = Assert.Single(mods.GetDirectories());
+        Assert.Equal("betterlyrics-halo", mod.Name);
+        Assert.Equal(["main.js", "mod.json", "waits.js"], mod.GetFiles().Select(f => f.Name).Order());
+        var main = Path.Combine(mod.FullName, "main.js");
+        Assert.Contains("betterlyrics-halo.json", File.ReadAllText(main));
+        File.WriteAllText(main, "user changes");
+        Assert.False(HaloHerdr.Install(temp.FullName));
+        Assert.Equal("user changes", File.ReadAllText(main));
+        Assert.Equal(["data", "mods"], temp.GetDirectories().Select(d => d.Name).Order());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"version\":1,\"at\":10,\"count\":1,\"\\uD800\":5}")]
+    [InlineData("{\"version\":1,\"at\":10,\"count\":2,\"latest\":5")]
+    [InlineData("{\"version\":1,\"at\":10,\"count\":2,\"latest\":5,\"title\":\"private\"}")]
+    [InlineData("{\"version\":1,\"at\":10,\"count\":2,\"count\":1}")]
+    [InlineData("{\"version\":2,\"at\":10,\"count\":2,\"latest\":5}")]
+    [InlineData("{\"version\":1,\"at\":10,\"count\":-1,\"latest\":5}")]
+    [InlineData("{\"version\":1,\"at\":10,\"count\":1,\"latest\":11}")]
+    [InlineData("{\"version\":1,\"at\":10,\"count\":0,\"latest\":5}")]
+    public void HerdrRejectsUntrustedData(string json)
+    {
+        using var folder = new HerdrTestFolder();
+        var temp = folder.Root;
+        var file = Path.Combine(temp.FullName, "snapshot");
+        Assert.Null(HaloWaitSnapshot.Read(file));
+        File.WriteAllText(file, json);
+        Assert.Null(HaloWaitSnapshot.Read(file));
+    }
+
+    [Fact]
+    public async Task HerdrFeedUpdatesOnlyLivePreviewAndClearsRescindedOrExpiredCounts()
+    {
+        using var folder = new HerdrTestFolder();
+        var path = Path.Combine(folder.Root.FullName, "snapshot");
+        var feed = new HaloHerdrFeed(path);
+        var settings = new HaloPixelBarSettings();
+        using var live = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Herdr, 0);
+        using var sample = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Reminder, 0);
+        Assert.Equal("21:08", live.Render(Daytime, 0).Text);
+
+        async Task<HaloWaitSnapshot?> ReadAsync(long now, int? count)
+        {
+            // 模拟服务计时器的重复调用。只等待本次后台读取完成。
+            for (var i = 0; i < 200; i++)
+            {
+                var value = feed.Poll(now);
+                if (value?.Count == count) return value;
+                await Task.Delay(10);
+            }
+            throw new TimeoutException("本地提醒快照没有更新。");
+        }
+
+        File.WriteAllText(path, """{"version":1,"at":10000,"count":3,"latest":0}""");
+        var snapshot = await ReadAsync(0, 3);
+        live.UpdateHerdr(snapshot, 10000);
+        sample.UpdateHerdr(snapshot, 10000);
+        Assert.Equal("21:08  待处理 3", live.Render(Daytime, 100).Text);
+        Assert.Equal("21:08  待处理 2", sample.Render(Daytime, 100).Text);
+        Assert.False(settings.Enable);
+        live.UpdateHerdr(snapshot, 18000);
+        Assert.Equal("21:08", live.Render(Daytime, 200).Text);
+        File.WriteAllText(path, """{"version":1,"at":19000,"count":1,"latest":18900}""");
+        Assert.Same(snapshot, feed.Poll(999));
+        live.UpdateHerdr(await ReadAsync(1000, 1), 19000);
+        Assert.Equal("21:08  待处理 1", live.Render(Daytime, 1000).Text);
+        File.Delete(path);
+        live.UpdateHerdr(await ReadAsync(2000, null), 20000);
+        Assert.Equal("21:08", live.Render(Daytime, 2000).Text);
+        Assert.Null(live.LiveCount);
+    }
+
+    [Fact]
+    public void HerdrDoesNotRepeatOldWaitsOnHeartbeatReplacementOrReconnection()
+    {
+        using var folder = new HerdrTestFolder();
+        var temp = folder.Root;
+        var path = Path.Combine(temp.FullName, "snapshot");
+        File.WriteAllText(path, """{"version":1,"at":10000,"count":2,"latest":9900}""");
+        var current = Assert.IsType<HaloWaitSnapshot>(HaloWaitSnapshot.Read(path));
+        Assert.False(current.Fresh(9999));
+        Assert.False(current.Fresh(18000));
+        var home = new HaloClockHome();
+        string? Check(long utc, HaloWaitSnapshot? sample, bool enabled = true)
+        {
+            home.UpdateWaiting(sample, utc, utc - 9000, enabled);
+            return home.Notice(Daytime, utc - 9000, enabled, 12000);
+        }
+        Assert.Null(Check(9500, null));
+        Assert.Equal("21:08  待处理 2", Check(10000, current));
+        Assert.Null(Check(15000, current with { At = 15000 }));
+        Assert.Equal("21:08  待处理 2", Check(16000, current with { At = 16000, Latest = 15500 }));
+        Assert.Null(Check(16100, current with { At = 16100, Count = 1 }));
+        Assert.Null(Check(16200, null));
+        Assert.Null(Check(16300, current with { At = 16300, Latest = 15500 }));
+        Assert.Null(Check(16400, current with { At = 16400, Latest = 16350 }, false));
+        Assert.Null(Check(16500, current with { At = 16500, Latest = 16490 }));
+        Assert.Null(Check(17000, current with { At = 17000, Latest = 0 }));
+    }
+
+    [Fact]
+    public void HerdrIgnoresARequestFirstReadAfterTheSongChanged()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Home.UpdateWaiting(null, 10000, 0, true);
+        display.SetSong(new() { Title = "下一首" });
+        display.Home.UpdateWaiting(new(10900, 1, 10900), 11000, 1000, true);
+        Assert.Null(display.Home.Notice(Daytime, 1000, true, 10000));
+        display.Home.UpdateWaiting(new(11100, 2, 11100), 11200, 1200, true);
+        Assert.Equal("21:08  待处理 2", display.Home.Notice(Daytime, 1200, true, 10000));
+    }
+
+    [Fact]
+    public async Task HerdrWaitsForAFullGapAndYieldsToCountdownLockAndWithdrawal()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "夜航" });
+        display.SetLyrics(new([
+            new() { PrimaryText = "出发", StartMs = 0, SourceEndMs = 3000 },
+            new() { PrimaryText = "靠岸", StartMs = 12000 }
+        ]));
+        void Step(int ms, long latest, bool locked = false)
+        {
+            var utc = ms + 10000;
+            display.Home.UpdateWaiting(new(utc, latest == 0 ? 0 : 1, latest), utc, ms, !locked);
+            display.Update(ms, ms, true, localTime: Daytime, locked: locked);
+        }
+        Step(0, 8000);
+        await device.WaitForTextAsync("出发");
+        Step(2000, 11500);
+        Assert.Equal("出发", DecodeText(device.Packets.Last()));
+        Step(3000, 11500);
+        Assert.Equal("21:08  待处理 1", DecodeText(device.Packets.Last()));
+        Step(3300, 0);
+        Assert.Equal("21:08  00:03", DecodeText(device.Packets.Last()));
+        Step(3600, 13400);
+        Assert.Equal("21:08  待处理 1", DecodeText(device.Packets.Last()));
+        Step(3800, 13400, true);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        Step(4000, 13400);
+        Assert.Equal("21:08  00:04", DecodeText(device.Packets.Last()));
+        Step(4200, 14100);
+        Assert.Equal("21:08  00:04", DecodeText(device.Packets.Last()));
+        Step(9000, 14100);
+        Assert.Equal("3", DecodeText(device.Packets.Last()));
+        Step(12000, 14100);
+        await device.WaitForTextAsync("靠岸");
+        display.SetSong(new() { Title = "下一首" });
+        Step(15000, 14100);
+        Assert.Equal("21:08  00:15", DecodeText(device.Packets.Last()));
+    }
+
     [Fact]
     public void HomeOnlyShowsValidCountsOnceInAFullGap()
     {

@@ -55,7 +55,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     public void SetSong(SongInfo? song)
     {
         _song = song == SongInfoExtensions.Placeholder ? null : song;
-        Home.ClearNotice();
+        Home.ResetWaiting();
         SetLyrics(null);
     }
 

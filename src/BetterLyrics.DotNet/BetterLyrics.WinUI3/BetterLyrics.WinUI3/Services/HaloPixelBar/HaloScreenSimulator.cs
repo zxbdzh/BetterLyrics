@@ -5,7 +5,7 @@ using System.Text;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
-internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics }
+internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr }
 
 public sealed record HaloScreenFrame(string Text, Protocol.Layout Layout)
 {
@@ -126,6 +126,14 @@ internal sealed class HaloScreenSimulator : IDisposable
         _restartLine = true;
     }
 
+    public int? LiveCount { get; private set; }
+
+    public void UpdateHerdr(HaloWaitSnapshot? snapshot, long utc)
+    {
+        // 用户主动选择实时预览时保留有效数量。此处不消费音响的单次提醒。
+        LiveCount = _scene == HaloPreviewScene.Herdr && snapshot?.Fresh(utc) == true ? snapshot.Count : null;
+    }
+
     public HaloScreenFrame Render(DateTime local, long now)
     {
         var elapsed = Math.Max(0, (_pausedAt ?? now) - _start);
@@ -157,6 +165,7 @@ internal sealed class HaloScreenSimulator : IDisposable
             {
                 HaloPreviewScene.Progress => HaloClockHome.Progress(local, 135000 + elapsed % 135000 / 5000 * 5000, 270000),
                 HaloPreviewScene.Reminder => Home.Notice(local, 0, true, 5000) ?? "—",
+                HaloPreviewScene.Herdr => HaloClockHome.Reminder(local, LiveCount),
                 _ => "—"
             };
             _display.ShowCaption(text, Protocol.Layout.Left);
