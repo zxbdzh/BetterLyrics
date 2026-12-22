@@ -556,6 +556,11 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _clip = null;
         _wavePath = null;
         _undo.Clear();
+        _copied = null;
+        _shelf = new();
+        OnShelfIndexChanged(ShelfIndex);
+        StudioHint = Banner = "";
+        WorkName = "我的作品";
         _spectrum = null;
         _art = null;
         _audioName = _imageName = null;

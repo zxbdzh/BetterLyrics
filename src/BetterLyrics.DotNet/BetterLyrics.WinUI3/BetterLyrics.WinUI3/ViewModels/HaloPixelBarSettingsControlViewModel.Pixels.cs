@@ -53,6 +53,8 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void SelectPixels(HaloPreviewScene scene)
     {
         if (IsAnimation) _animationDelay = FrameInterval;
+        _stroke = null;
+        _confirm = null;
         _generation++;
         OpenArtCommand.Cancel();
         ClearImport();
@@ -300,6 +302,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         var generation = _generation;
         var wave = IsSpectrum;
         var append = mode == "Append";
+        var sheet = mode == "Sheet";
+        int columns = SheetColumns, rows = SheetRows;
         if (append && (!IsAnimation || _art == null || !CanAddFrames)) return;
         FileHint = "";
         try
@@ -307,7 +311,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
             var offset = wave && mode == "Seek" ? WaveOffset : 0;
             var path = wave && mode == "Seek" ? _wavePath : (await picker.PickSingleFileAsync(
-                wave ? [".wav"] : [".png", ".gif", ".wire", ".haloart"], WindowType.SettingsWindow)).path;
+                wave ? [".wav"] : sheet ? [".png"] : [".png", ".gif", ".wire", ".haloart"], WindowType.SettingsWindow)).path;
             if (path == null || generation != _generation || token.IsCancellationRequested) return;
             FileHint = "正在读取…";
             HaloSpectrum? audio = null;
@@ -326,6 +330,7 @@ public partial class HaloPixelBarSettingsControlViewModel
                     clip = HaloWave.Read(file, offset, budget.Token);
                     audio = HaloSpectrum.FromClip(clip, budget.Token);
                 }
+                else if (sheet) image = HaloPixelArt.Sheet(file, columns, rows, budget.Token);
                 else if (Path.GetExtension(path).Equals(".haloart", StringComparison.OrdinalIgnoreCase))
                     image = HaloPixelArt.OpenProject(file, out threshold, out invert);
                 else image = HaloPixelArt.ReadSource(file, Path.GetExtension(path).Equals(".wire", StringComparison.OrdinalIgnoreCase), budget.Token, nearest);
@@ -379,6 +384,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         catch (Exception)
         {
             if (generation == _generation) FileHint = wave ? "无法读取，请选用单声道或双声道 PCM WAV。"
+                : sheet ? "请选择能被行列数整除的静态 PNG，合计不超过 20 帧。"
                 : "无法读取。请选择不超过 12 MB 的 PNG、GIF、.haloart 或兼容的 .wire 文件。";
         }
     }
@@ -409,7 +415,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             if (path == null || generation != _generation) return;
             var data = await Task.Run(() => project ? exporting!.Project(delay, threshold, invert)
                 : gif ? HaloPixelArt.Gif(frames, delay) : HaloPixels.Encode(frames, delay, category));
-            await File.WriteAllBytesAsync(path, data);
+            await HaloLocalFile.SaveAsync(path, data);
             if (generation == _generation && _art == exporting) FileHint = project ? "已另存可编辑工程。" : $"已导出 {frames.Length} 帧到本机。";
         }
         catch (Exception) { if (generation == _generation) FileHint = "文件保存失败，请检查目标目录。"; }

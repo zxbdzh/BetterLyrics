@@ -38,6 +38,8 @@
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloRehearsal.cs" Link="HaloPixelBar\HaloRehearsal.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloVirtualLight.cs" Link="HaloPixelBar\HaloVirtualLight.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloLightLab.cs" Link="HaloPixelBar\HaloLightLab.cs" />
+    <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloPainting.cs" Link="HaloPixelBar\HaloPainting.cs" />
+    <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloArtShelf.cs" Link="HaloPixelBar\HaloArtShelf.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloAudioPanel.cs" Link="HaloPixelBar\HaloAudioPanel.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloStrip.cs" Link="HaloPixelBar\HaloStrip.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\PixelBar.Sdk\*.cs" Link="HaloPixelBar\PixelBar.Sdk\%(Filename)%(Extension)" />

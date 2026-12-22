@@ -14,7 +14,7 @@ namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 internal enum HaloFrameEdit { Append, Duplicate, Remove, Back, Forward }
 
 // 像素作品保留原始灰度，改阈值或反色无需重读文件。负值保留透明背景。
-internal sealed class HaloPixelArt
+internal sealed partial class HaloPixelArt
 {
     private readonly short[][] _masks;
     public int Count => _masks.Length;
@@ -154,7 +154,7 @@ internal sealed class HaloPixelArt
                     var pixel = frame[x, y];
                     if (pixel.A < 128) continue;
                     var index = (y + (Height - image.Height) / 2) * Width + x + (Width - image.Width) / 2;
-                    mask[index] = (short)((299 * pixel.R + 587 * pixel.G + 114 * pixel.B) / 1000);
+                    mask[index] = Gray(pixel);
                 }
         }
         return result;

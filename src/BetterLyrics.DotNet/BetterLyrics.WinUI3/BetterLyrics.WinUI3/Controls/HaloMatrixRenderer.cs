@@ -67,7 +67,15 @@ internal static class HaloMatrixRenderer
         return target.GetPixelColors();
     }
 
-    public static void Draw(WriteableBitmap bitmap, HaloScreenFrame frame)
+    internal static HaloPixels Lettering(string text)
+    {
+        var dots = RenderText(new(text, Protocol.Layout.Center));
+        var result = new HaloPixels();
+        for (int i = 0; i < dots.Length; i++) result[i % Width, i / Width] = dots[i].A >= 128;
+        return result;
+    }
+
+    public static void Draw(WriteableBitmap bitmap, HaloScreenFrame frame, HaloPixels? previous = null, HaloPixels? next = null)
     {
         // 位图直接逐点显示，不经字形栅格化或 GPU 回读。
         var dots = frame.Pixels == null ? RenderText(frame) : null;
@@ -82,7 +90,8 @@ internal static class HaloMatrixRenderer
                 row[4 * x] = row[4 * x + 3] = lit ? (edge ? 0xff32648b : 0xff60bcfa) : 0xff080f19;
                 row[4 * x + 1] = row[4 * x + 2] = lit
                     ? (edge ? 0xff60bcfa : 0xffacf0ff)
-                    : (edge ? 0xff080f19 : 0xff142435);
+                    : (edge ? 0xff080f19 : previous?[x, y / 4] == true ? 0xffbf734c :
+                       next?[x, y / 4] == true ? 0xff457fbb : 0xff142435);
             }
             pixels.Write(MemoryMarshal.AsBytes(row));
         }

@@ -363,6 +363,77 @@
                                                 IsEnabled="{x:Bind ViewModel.CanUndoFrames, Mode=OneWay}" />
                                     </controls:WrapPanel>
                                 </StackPanel>
+                                <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.IsAnimation, Mode=OneWay}">
+                                    <Expander Header="像素画布" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <StackPanel Spacing="8">
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <Button Content="新建空白" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Blank"  />
+                                                <CheckBox MinWidth="0" Content="前后帧参考" IsChecked="{x:Bind ViewModel.GhostFrames, Mode=TwoWay}" />
+                                            </controls:WrapPanel>
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <ComboBox Header="工具" Width="124" SelectedIndex="{x:Bind ViewModel.BrushIndex, Mode=TwoWay}"><x:String>画笔</x:String><x:String>橡皮</x:String><x:String>直线</x:String><x:String>矩形</x:String><x:String>填充</x:String><x:String>移动整帧</x:String></ComboBox>
+                                                <ComboBox Header="缩放" Width="106" SelectedIndex="{x:Bind ViewModel.PaintZoom, Mode=TwoWay}"><x:String>2 倍</x:String><x:String>4 倍</x:String><x:String>8 倍</x:String></ComboBox>
+                                            </controls:WrapPanel>
+                                            <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Visible" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                                                <Grid x:Name="ArtBoard" Background="#080F19" Width="{x:Bind ViewModel.BoardWidth, Mode=OneWay}" Height="{x:Bind ViewModel.BoardHeight, Mode=OneWay}" PointerPressed="StartPaint" PointerMoved="TracePaint" PointerReleased="FinishPaint" PointerCaptureLost="CancelPaint" PointerCanceled="CancelPaint">
+                                                    <Image Stretch="Fill" AutomationProperties.Name="像素画布" Source="{x:Bind DrawBoard(ViewModel.PreviewFrame, ViewModel.GhostFrames, ViewModel.FrameAction), Mode=OneWay}" />
+                                                    <Viewbox IsHitTestVisible="False" Stretch="Fill">
+                                                        <Canvas Width="256" Height="32">
+                                                            <Polyline x:Name="InkTrace" Stroke="#FFFFC461" StrokeThickness="1" />
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                </Grid>
+                                            </ScrollViewer>
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="先新建或导入。拖动画笔，松开完成一笔。暂停时橙色为前帧、蓝色为后帧，仅作参考。" />
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <Button Content="复制画面" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Copy"  />
+                                                <Button Content="粘贴画面" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Paste"  />
+                                                <Button Content="左右翻转" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="FlipX"  />
+                                                <Button Content="上下翻转" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="FlipY"  />
+                                                <Button Content="清空本帧" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Clear"  />
+                                                <Button Content="全帧抖动增强" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Dither"  />
+                                                <Button Content="撤销" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Undo"  />
+                                            </controls:WrapPanel>
+                                        </StackPanel>
+                                    </Expander>
+                                    <Expander Header="切片与场景合成" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <StackPanel Spacing="8">
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <local:SafeNumberBox Header="列数" Width="124" Minimum="1" Maximum="20" DefaultValue="4" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.SheetColumns, Mode=TwoWay}" />
+                                                <local:SafeNumberBox Header="行数" Width="124" Minimum="1" Maximum="20" DefaultValue="1" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.SheetRows, Mode=TwoWay}" />
+                                            </controls:WrapPanel>
+                                            <Button Content="切分 PNG 精灵图" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Sheet"  />
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="按从左到右、从上到下切分等大格子，最多 20 帧。" />
+                                            <TextBox Header="滚动文字（选填）" MaxLength="32" Text="{x:Bind ViewModel.Banner, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <ComboBox Header="循环背景" Width="132" SelectedIndex="{x:Bind ViewModel.Backdrop, Mode=TwoWay}"><x:String>无</x:String><x:String>星空</x:String><x:String>下雨</x:String><x:String>下雪</x:String><x:String>滚动山丘</x:String></ComboBox>
+                                                <local:SafeNumberBox Header="角色数量" Width="124" Minimum="0" Maximum="3" DefaultValue="1" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.Actors, Mode=TwoWay}" />
+                                                <local:SafeNumberBox Header="速度倍数" Width="124" Minimum="1" Maximum="4" DefaultValue="1" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.SceneSpeed, Mode=TwoWay}" />
+                                            </controls:WrapPanel>
+                                            <CheckBox MinWidth="0" Content="使用当前帧组替代像素猫" IsChecked="{x:Bind ViewModel.UseArtwork, Mode=TwoWay}" />
+                                            <Button Content="合成 20 帧" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Compose"  />
+                                        </StackPanel>
+                                    </Expander>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.StudioHint, Mode=OneWay}" />
+                                    <Expander Header="素材册与模拟槽位" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <StackPanel Spacing="8">
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <ComboBox Header="本地槽位" Width="124" SelectedIndex="{x:Bind ViewModel.ShelfIndex, Mode=TwoWay}"><x:String>1</x:String><x:String>2</x:String><x:String>3</x:String><x:String>4</x:String><x:String>5</x:String><x:String>6</x:String><x:String>7</x:String><x:String>8</x:String></ComboBox>
+                                            </controls:WrapPanel>
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.SlotTitle, Mode=OneWay}" />
+                                            <TextBox Header="作品名" MaxLength="32" Text="{x:Bind ViewModel.WorkName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <Button Content="存入" Command="{x:Bind ViewModel.ShelfCommand}" CommandParameter="Store"  />
+                                                <Button Content="取出编辑" Command="{x:Bind ViewModel.ShelfCommand}" CommandParameter="Load"  />
+                                                <Button Content="清空槽位" Command="{x:Bind ViewModel.ShelfCommand}" CommandParameter="Clear"  />
+                                                <Button Content="保存素材册" Command="{x:Bind ViewModel.ShelfCommand}" CommandParameter="Save"  />
+                                                <Button Content="打开素材册" Command="{x:Bind ViewModel.ShelfCommand}" CommandParameter="Open"  />
+                                            </controls:WrapPanel>
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ShelfHint, Mode=OneWay}" />
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="八个模拟槽位只在本机使用。离开设置前请保存 .halokit，或单独另存工程。" />
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
                             </StackPanel>
                             <TextBlock Text="{x:Bind ViewModel.FileHint, Mode=OneWay}"
                                        Visibility="{x:Bind ViewModel.FileHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
