@@ -66,7 +66,7 @@
                                                 Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
                                 <Button Content="{x:Bind ViewModel.DemoPlayLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleDemoPlaybackCommand}" />
                                 <Button Content="重播" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="0" />
-                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6" Visibility="{x:Bind ViewModel.OriginalDemo, Mode=OneWay}">
                                     <Button Content="对唱" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="11" />
                                     <Button Content="间奏" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="17" />
                                     <Button Content="长句" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="26" />
@@ -78,7 +78,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Slider Minimum="0" Maximum="{x:Bind ViewModel.DemoLength}" StepFrequency="0.1" SmallChange="1" LargeChange="5"
+                            <Slider Minimum="0" Maximum="{x:Bind ViewModel.DemoLength, Mode=OneWay}" StepFrequency="0.1" SmallChange="1" LargeChange="5"
                                     AutomationProperties.Name="歌词演示进度（秒）" Value="{x:Bind ViewModel.DemoSeconds, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind ViewModel.DemoTime, Mode=OneWay}"
                                        Style="{StaticResource CaptionTextBlockStyle}" />
@@ -102,6 +102,19 @@
                                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </controls:WrapPanel>
+                        <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
+                            <TextBox PlaceholderText="输入一行试排，超长按字符分页" MaxLength="512" AutomationProperties.Name="歌词试排"
+                                     Text="{x:Bind ViewModel.RehearsalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LineBudget, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                <Button Content="试排此句" Command="{x:Bind ViewModel.RehearseCommand}" CommandParameter="Line" />
+                                <Button Content="读取当前歌词副本" Command="{x:Bind ViewModel.RehearseCommand}" CommandParameter="Song" />
+                                <Button Content="回到样曲" Command="{x:Bind ViewModel.RehearseCommand}" CommandParameter="Demo" />
+                            </controls:WrapPanel>
+                            <ComboBox AutomationProperties.Name="跳转到歌词" HorizontalAlignment="Stretch" PlaceholderText="跳转到歌词…" Visibility="{x:Bind ViewModel.HasRehearsal, Mode=OneWay}"
+                                      ItemsSource="{x:Bind ViewModel.RehearsalLines, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.RehearsalIndex, Mode=TwoWay}" />
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.RehearsalStatus, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
+                        </StackPanel>
                         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsSpeakerPreview, Mode=OneWay}">
                             <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6">
                                 <ComboBox AutomationProperties.Name="模拟设备情况" SelectedIndex="{x:Bind ViewModel.DeviceCase, Mode=TwoWay}">

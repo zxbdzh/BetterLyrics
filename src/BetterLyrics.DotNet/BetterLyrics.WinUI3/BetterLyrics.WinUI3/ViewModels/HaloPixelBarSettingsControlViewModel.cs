@@ -210,7 +210,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             _validDraft = ClockHint.Length == 0;
             _previewDraft = (clock, ClockPhrases, PreviewPeriod);
             _simulator?.Dispose();
-            _simulator = new HaloScreenSimulator(Settings, clock, lines, (HaloPreviewScene)PreviewPeriod, now);
+            _simulator = new HaloScreenSimulator(Settings, clock, lines, (HaloPreviewScene)PreviewPeriod, now, _rehearsal);
             SelectPixels((HaloPreviewScene)PreviewPeriod);
             IsStripPreview = PreviewPeriod == (int)HaloPreviewScene.Strip;
             IsSpeakerPreview = PreviewPeriod == (int)HaloPreviewScene.Speaker;
@@ -244,6 +244,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
                 ? "请先在「自定义时钟页」添加 Herdr 提醒栏" : HerdrStatus,
             HaloPreviewScene.Herdr when _simulator.LiveCount == 0 => "已连接 · 暂无待处理事项",
             HaloPreviewScene.Herdr => "本机实时数量 · " + ReminderInfo,
+            HaloPreviewScene.Lyrics when _rehearsal != null && !_simulator.IsPaused => "本地副本 · 进度与真实播放相互独立",
             HaloPreviewScene.Lyrics when !_simulator.IsPaused => "无声演示 · 可拖动进度，暂停后预览自定义时钟",
             HaloPreviewScene.Lyrics when !clock.IsValid => "时段设置无效，请调整白天和夜间的开始时间",
             HaloPreviewScene.Lyrics when _simulator.ShowingHome => "已返回时钟草稿 · 拖动可调整续播位置",
@@ -546,6 +547,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         FindCityCommand.Cancel();
         AudioInfo = AudioIdle;
         SelectPixels(HaloPreviewScene.Day);
+        _rehearsal = null;
+        RehearsalText = RehearsalStatus = "";
         _clip = null;
         _wavePath = null;
         _undo.Clear();

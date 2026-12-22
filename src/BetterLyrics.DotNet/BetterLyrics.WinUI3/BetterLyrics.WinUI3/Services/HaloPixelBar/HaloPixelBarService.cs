@@ -326,6 +326,20 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         catch { return false; }
     }
 
+    internal HaloRehearsal? ReadRehearsal()
+    {
+        var song = _gsmtcService.CurrentSongInfo;
+        var lyrics = _gsmtcService.CurrentLyricsData;
+        if (song == SongInfoExtensions.Placeholder) return null;
+        try
+        {
+            var snapshot = HaloRehearsal.Capture(song, lyrics);
+            return ReferenceEquals(song, _gsmtcService.CurrentSongInfo) && ReferenceEquals(lyrics, _gsmtcService.CurrentLyricsData)
+                ? snapshot : null;
+        }
+        catch (InvalidOperationException) { return null; } // 歌词正在更新，稍后重试。
+    }
+
     internal object? ConnectionId { get { lock (_sync) return _device?.ConnectionId; } }
     internal string ReminderStatus
     {

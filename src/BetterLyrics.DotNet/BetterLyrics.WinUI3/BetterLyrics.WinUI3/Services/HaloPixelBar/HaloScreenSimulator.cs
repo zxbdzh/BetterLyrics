@@ -36,6 +36,7 @@ internal sealed class HaloScreenSimulator : IDisposable
     private long _cycle;
     private bool _restartLine;
     public const int DemoDurationMs = 34000;
+    public int LengthMs { get; } = DemoDurationMs;
     public int PositionMs { get; private set; }
     public bool IsPaused => _pausedAt.HasValue;
     public bool ShowingHome => _display.ShowingHome;
@@ -43,7 +44,7 @@ internal sealed class HaloScreenSimulator : IDisposable
     public HaloClockHome Home => _display.Home;
 
     public HaloScreenSimulator(HaloPixelBarSettings settings, HaloClockSettings clock, string[] phrases,
-        HaloPreviewScene scene, long now)
+        HaloPreviewScene scene, long now, HaloRehearsal? rehearsal = null)
     {
         _clock = clock;
         _scene = scene;
@@ -63,6 +64,13 @@ internal sealed class HaloScreenSimulator : IDisposable
             // 暂停中调秒数不能重置已等待的时间；其他偏好在下一帧按原进度重排。
             if (args.PropertyName != nameof(HaloPixelBarSettings.PauseReturnSeconds)) _restartLine = true;
         };
+        if (rehearsal != null)
+        {
+            LengthMs = rehearsal.Duration;
+            _display.SetSong(rehearsal.Song);
+            _display.SetLyrics(rehearsal.Data);
+            return;
+        }
         _display.SetSong(new() { Title = "夜航", DurationMs = DemoDurationMs });
         var timed = new LyricsLine
         {
@@ -123,7 +131,7 @@ internal sealed class HaloScreenSimulator : IDisposable
     {
         if (_scene != HaloPreviewScene.Lyrics) return;
         // 暂停拖动只改续播位置，不能让正在保留的词或已返回的时钟重新播放。
-        _start = (_pausedAt ?? now) - Math.Clamp(positionMs, 0, DemoDurationMs - 1);
+        _start = (_pausedAt ?? now) - Math.Clamp(positionMs, 0, LengthMs - 1);
         _restartLine = true;
     }
 
@@ -151,13 +159,13 @@ internal sealed class HaloScreenSimulator : IDisposable
         if (_scene == HaloPreviewScene.Lyrics)
         {
             SyncPreferences();
-            PositionMs = (int)(elapsed % DemoDurationMs);
-            if (!IsPaused && (_restartLine || _cycle != elapsed / DemoDurationMs))
+            PositionMs = (int)(elapsed % LengthMs);
+            if (!IsPaused && (_restartLine || _cycle != elapsed / LengthMs))
             {
                 _display.Reset();
                 _restartLine = false;
             }
-            _cycle = elapsed / DemoDurationMs;
+            _cycle = elapsed / LengthMs;
             _display.Update(PositionMs, now, !IsPaused, localTime: local);
             HoldSecondsLeft = _pausedAt is long since && !ShowingHome
                 ? Math.Max(0, _demo.PauseReturnSeconds - (int)((now - since) / 1000)) : 0;

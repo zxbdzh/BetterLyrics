@@ -15,7 +15,49 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial double DemoSeconds { get; set; }
     [ObservableProperty] public partial string DemoTime { get; set; } = "";
     [ObservableProperty] public partial string DemoPlayLabel { get; set; } = "暂停演示";
-    public double DemoLength => HaloScreenSimulator.DemoDurationMs / 1000d;
+    public double DemoLength => (_rehearsal?.Duration ?? HaloScreenSimulator.DemoDurationMs) / 1000d;
+    private HaloRehearsal? _rehearsal;
+    [ObservableProperty] public partial string RehearsalText { get; set; } = "";
+    [ObservableProperty] public partial string RehearsalStatus { get; set; } = "";
+    public bool OriginalDemo => _rehearsal == null;
+    public bool HasRehearsal => _rehearsal != null;
+    public string[] RehearsalLines => _rehearsal?.Labels ?? [];
+    public string LineBudget => HaloRehearsal.Budget(RehearsalText);
+    partial void OnRehearsalTextChanged(string value) => OnPropertyChanged(nameof(LineBudget));
+    [ObservableProperty] public partial int RehearsalIndex { get; set; } = -1;
+    partial void OnRehearsalIndexChanged(int value)
+    {
+        if (_rehearsal == null || (uint)value >= _rehearsal.Starts.Length || !IsLyricDemo || _simulator == null) return;
+        var now = Environment.TickCount64;
+        if (_simulator.IsPaused) _simulator.TogglePause(now);
+        _simulator.Seek(_rehearsal.Starts[value], now);
+        RehearsalStatus = HaloRehearsal.Budget(_rehearsal.Data.LyricsLines[value].PrimaryText);
+        RefreshClockPreview();
+    }
+
+    [RelayCommand]
+    private void Rehearse(string kind)
+    {
+        if (!IsLyricDemo) return;
+        var snapshot = kind == "Song" ? _haloPixelBarService.ReadRehearsal()
+            : kind == "Line" ? HaloRehearsal.Single(RehearsalText) : null;
+        if (kind != "Demo" && snapshot == null)
+        {
+            RehearsalStatus = kind == "Song" ? "没有可用的歌词副本，请等待歌词加载完成。" : "请输入一行文字，避免控制字符或过长的组合字符。";
+            return;
+        }
+        _rehearsal = snapshot;
+        RehearsalIndex = -1;
+        RehearsalStatus = snapshot == null ? "" : $"{snapshot.Labels.Length} 行 · 仅当前窗口使用";
+        _previewDraft = null;
+        _updatingSlider = true;
+        OnPropertyChanged(nameof(DemoLength));
+        OnPropertyChanged(nameof(OriginalDemo));
+        OnPropertyChanged(nameof(HasRehearsal));
+        OnPropertyChanged(nameof(RehearsalLines));
+        _updatingSlider = false;
+        RefreshClockPreview();
+    }
     private bool _updatingSlider;
 
     partial void OnDemoSecondsChanged(double value)
@@ -53,7 +95,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         _updatingSlider = true;
         try { DemoSeconds = simulator.PositionMs / 100 / 10d; }
         finally { _updatingSlider = false; }
-        DemoTime = $"00:{simulator.PositionMs / 1000:00} / 00:{DemoLength:00}";
+        static string Stamp(int seconds) => $"{seconds / 60:00}:{seconds % 60:00}";
+        DemoTime = $"{Stamp(simulator.PositionMs / 1000)} / {Stamp((int)DemoLength)}";
         DemoPlayLabel = simulator.IsPaused ? "继续演示" : "暂停演示";
         if (_demoLight != null)
         {

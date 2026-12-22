@@ -264,4 +264,40 @@ public class HaloArtTests
         Assert.Throws<InvalidDataException>(() => HaloWave.Read(new MemoryStream(data), 3000, default));
         Assert.Throws<OperationCanceledException>(() => HaloWave.Read(new MemoryStream(data), 100, new(true)));
     }
+
+    [Fact]
+    public void TrialLineSplitsAtGraphemesAndHonorsBothBudgets()
+    {
+        var line = new string('字', 15) + "e\u0301" + "🌈" + new string('星', 18);
+        var layout = HaloRehearsal.Single(line)!;
+        Assert.Equal(line, string.Concat(layout.Data.LyricsLines.Select(l => l.PrimaryText)));
+        Assert.All(layout.Data.LyricsLines, l =>
+        {
+            Assert.True(Protocol.FitsSinglePacket(l.PrimaryText));
+            Assert.True(Protocol.DisplayWidth(l.PrimaryText) <= 32);
+            Assert.False(l.PrimaryText.StartsWith("\u0301"));
+        });
+        Assert.Contains("48 / 55", HaloRehearsal.Budget(new string('字', 16)));
+        Assert.Null(HaloRehearsal.Single("a\tb"));
+    }
+
+    [Fact]
+    public async Task SilentRehearsalUsesIndependentTimingAndLyricsBeyondDemoLength()
+    {
+        BetterLyrics.Core.Models.Lyrics.LyricsData source = new([
+            new() { StartMs = 0, PrimaryText = "甲" }, new() { StartMs = 38000, PrimaryText = "乙", SecondaryText = "B" }]);
+        var snapshot = HaloRehearsal.Capture(new() { DurationMs = 45000 }, source)!;
+        source.LyricsLines[1].SecondaryText = "changed";
+        using var screen = new HaloScreenSimulator(new() { LyricMode = 1 }, new(), [], HaloPreviewScene.Lyrics, 0, snapshot);
+        screen.Seek(39000, 0);
+        // 真正的显示引擎会合并 30 ms 内的定位，不能在 SendLyric 返回时就读取屏幕。
+        async Task WaitFor(string text, long now)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            while (screen.Render(DateTime.Now, now).Text != text) await Task.Delay(10, timeout.Token);
+        }
+        await WaitFor("B", 0);
+        Assert.Equal(39000, screen.PositionMs);
+        await WaitFor("甲", 6000);
+    }
 }
