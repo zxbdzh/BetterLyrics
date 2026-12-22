@@ -225,6 +225,8 @@ internal sealed partial class HaloPixelArt
     public static byte[] Gif(HaloPixels[] frames, int delay)
     {
         using var gif = new Image<Rgba32>(Width, Height);
+        // ImageSharp 默认只播一遍。多帧作品应与模拟器一样循环，单帧保持静图。
+        if (frames.Length > 1) gif.Metadata.GetGifMetadata().RepeatCount = 0;
         for (var i = 0; i < frames.Length; i++)
         {
             var frame = i == 0 ? gif.Frames.RootFrame : gif.Frames.CreateFrame();

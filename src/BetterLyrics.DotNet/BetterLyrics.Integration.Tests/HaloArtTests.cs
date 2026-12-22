@@ -127,6 +127,18 @@ public class HaloArtTests
         Assert.NotEqual(HaloPixels.Encode([frames[0]], 120), HaloPixels.Encode([frames[11]], 120));
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(20, 0)]
+    public void OnlyAnimatedExportsRepeatIndefinitely(int count, int repeat)
+    {
+        var frames = HaloPixelArt.Cat(false)[..count];
+        var data = HaloPixelArt.Gif(frames, 100);
+        using var image = Image.Load<Rgba32>(data);
+        Assert.Equal(count, image.Frames.Count);
+        Assert.Equal((ushort)repeat, image.Metadata.GetGifMetadata().RepeatCount);
+    }
+
     [Fact]
     public void SpectrumUsesActualPcmWithNoStereoCancellation()
     {
