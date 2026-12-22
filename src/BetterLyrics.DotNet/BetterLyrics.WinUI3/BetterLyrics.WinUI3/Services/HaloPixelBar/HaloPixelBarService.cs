@@ -175,7 +175,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
                 async token => await _gsmtcService.GetAlbumArtAccentColorsAsync(PaletteGeneratorType.CelebiQuantizer, true, token).ConfigureAwait(false),
                 () => IsMusicLightProcessAlive(process),
                 () => device.IsConnected && ReferenceEquals(device.ConnectionId, connectionId),
-                IsCurrentTrack, Settings.SmoothMusicLight);
+                IsCurrentTrack, Settings.SmoothMusicLight, Settings.Rhythm);
             _musicLightSession = session;
             _musicLightSong = song;
             SetMusicLightStatusLocked(HaloMusicLightState.Starting, HaloMusicLightStopReason.None);
@@ -495,7 +495,8 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     {
         // 显示定时器直接读取新秒数；重置播放状态会丢失暂停起点，或让当前歌词重新打字。
         // 律动模式由每次手动开始时读取，不重新启动当前歌曲或灯光会话。
-        if (args.PropertyName is nameof(HaloPixelBarSettings.PauseReturnSeconds) or nameof(HaloPixelBarSettings.SmoothMusicLight)) return;
+        if (args.PropertyName is nameof(HaloPixelBarSettings.PauseReturnSeconds) or
+            nameof(HaloPixelBarSettings.SmoothMusicLight) or nameof(HaloPixelBarSettings.Rhythm)) return;
         lock (_sync)
         {
             if (!_started || _updatingSettings) return;

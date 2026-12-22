@@ -179,7 +179,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
     }
 
-    private bool FastPreview => IsLyricDemo || IsPixelPreview;
+    private bool FastPreview => IsLyricDemo || IsPixelPreview || IsStripPreview;
     private void RefreshClockPreview()
     {
         var clock = Draft;
@@ -208,8 +208,11 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             _simulator?.Dispose();
             _simulator = new HaloScreenSimulator(Settings, clock, lines, (HaloPreviewScene)PreviewPeriod, now);
             SelectPixels((HaloPreviewScene)PreviewPeriod);
+            IsStripPreview = PreviewPeriod == (int)HaloPreviewScene.Strip;
+            _stripTick = now;
             if (_statusTimer != null)
-                _statusTimer.Interval = TimeSpan.FromMilliseconds(IsPixelPreview || PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
+                _statusTimer.Interval = TimeSpan.FromMilliseconds(IsStripPreview || IsPixelPreview ||
+                    PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
         }
         var saved = SavedClock;
         HasClockChanges = (clock with { Enabled = saved.Enabled }) != saved || ClockPhrases != (_savedPhrases ?? "");
@@ -225,6 +228,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Desk when _simulator.Home.Desk.Timer != null => "计时中不轮播 · 锁屏和歌词优先",
             HaloPreviewScene.Desk => PreviewFrame.Cells == 5 ? "请在「桌面信息」中选择并保存内容" : "本机桌面信息 · 可在日夜时钟中启用",
             _ when IsPixelPreview => PixelHint,
+            HaloPreviewScene.Strip => "动画为近似效果 · 速度和颜色仅供模拟，不会写入音响",
             HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
             HaloPreviewScene.Reminder => "待处理数量仅为示例",
             HaloPreviewScene.Herdr when _simulator.LiveCount == null => CanInstallHerdr

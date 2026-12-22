@@ -93,6 +93,7 @@
                                 <ComboBoxItem Content="自定义频谱" />
                                 <ComboBoxItem Content="导入动画" />
                                 <ComboBoxItem Content="像素宠物" />
+                                <ComboBoxItem Content="氛围灯演示" />
                             </ComboBox>
                             <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.CanPreviewNext, Mode=OneWay}">
                                 <Button Content="预览下一页" Command="{x:Bind ViewModel.PreviewNextPageCommand}" />
@@ -138,6 +139,34 @@
                                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </controls:WrapPanel>
+                        <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsStripPreview, Mode=OneWay}">
+                            <Border Background="#080F19" Padding="5" CornerRadius="8">
+                                <Border Height="15" CornerRadius="7" AutomationProperties.Name="氛围灯模拟"
+                                        Background="{x:Bind StripBrush(ViewModel.StripColors), Mode=OneWay}" />
+                            </Border>
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6">
+                                <ComboBox AutomationProperties.Name="模拟灯效" SelectedIndex="{x:Bind ViewModel.StripMode, Mode=TwoWay}">
+                                    <ComboBoxItem Content="氛围呼吸" /><ComboBoxItem Content="彩虹潮汐" />
+                                    <ComboBoxItem Content="纯色静光" /><ComboBoxItem Content="色彩涟漪" />
+                                    <ComboBoxItem Content="流光逐影" /><ComboBoxItem Content="动感光效" />
+                                </ComboBox>
+                                <ComboBox AutomationProperties.Name="模拟亮度" SelectedIndex="{x:Bind ViewModel.StripLevel, Mode=TwoWay}">
+                                    <ComboBoxItem Content="低亮" /><ComboBoxItem Content="中亮" /><ComboBoxItem Content="高亮" />
+                                </ComboBox>
+                                <ComboBox AutomationProperties.Name="模拟速度" SelectedIndex="{x:Bind ViewModel.StripSpeed, Mode=TwoWay}">
+                                    <ComboBoxItem Content="慢速" /><ComboBoxItem Content="中速" /><ComboBoxItem Content="快速" />
+                                </ComboBox>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="模拟灯色" VerticalAlignment="Center" />
+                                    <controls:ColorPickerButton AutomationProperties.Name="模拟灯色" SelectedColor="{x:Bind ViewModel.StripTint, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}">
+                                        <controls:ColorPickerButton.ColorPickerStyle>
+                                            <Style TargetType="controls:ColorPicker"><Setter Property="IsAlphaEnabled" Value="False" /></Style>
+                                        </controls:ColorPickerButton.ColorPickerStyle>
+                                    </controls:ColorPickerButton>
+                                </StackPanel>
+                                <CheckBox Content="定格" MinWidth="0" IsChecked="{x:Bind ViewModel.StripPaused, Mode=TwoWay}" />
+                            </controls:WrapPanel>
+                        </StackPanel>
                         <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.IsPixelPreview, Mode=OneWay}">
                             <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
                                                 Visibility="{x:Bind ViewModel.IsSpectrum, Mode=OneWay}">
@@ -196,6 +225,55 @@
                         <controls:SegmentedItem Content="重拍提亮" />
                     </controls:Segmented>
                 </controls:SettingsCard>
+                <controls:SettingsExpander Header="律动配色" Description="跟随封面或自选主色，调整频段配色和明暗响应">
+                    <controls:SettingsExpander.Items>
+                        <controls:SettingsCard ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="8">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="14" VerticalSpacing="6">
+                                    <ComboBox AutomationProperties.Name="律动配色" SelectedIndex="{x:Bind ViewModel.ColorStyle, Mode=TwoWay}">
+                                        <ComboBoxItem Content="三频混色" /><ComboBoxItem Content="单色起伏" />
+                                        <ComboBoxItem Content="突出低频" /><ComboBoxItem Content="突出高频" />
+                                    </ComboBox>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="灵敏度 (dB)" VerticalAlignment="Center" />
+                                        <local:SafeNumberBox Width="110" Minimum="-12" Maximum="12" IsIntegerOnly="True" Value="0"
+                                            AutomationProperties.Name="律动灵敏度" IntValue="{x:Bind ViewModel.Sensitivity, Mode=TwoWay}" SpinButtonPlacementMode="Inline" />
+                                    </StackPanel>
+                                    <CheckBox Content="替换封面主色" MinWidth="0" IsChecked="{x:Bind ViewModel.UseAccent, Mode=TwoWay}" />
+                                </controls:WrapPanel>
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="14" VerticalSpacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="主色" VerticalAlignment="Center" />
+                                    <controls:ColorPickerButton AutomationProperties.Name="主色" SelectedColor="{x:Bind ViewModel.AccentColor, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}">
+                                        <controls:ColorPickerButton.ColorPickerStyle>
+                                            <Style TargetType="controls:ColorPicker"><Setter Property="IsAlphaEnabled" Value="False" /></Style>
+                                        </controls:ColorPickerButton.ColorPickerStyle>
+                                    </controls:ColorPickerButton>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="低频色" VerticalAlignment="Center" />
+                                    <controls:ColorPickerButton AutomationProperties.Name="低频色" SelectedColor="{x:Bind ViewModel.BassColor, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}">
+                                        <controls:ColorPickerButton.ColorPickerStyle>
+                                            <Style TargetType="controls:ColorPicker"><Setter Property="IsAlphaEnabled" Value="False" /></Style>
+                                        </controls:ColorPickerButton.ColorPickerStyle>
+                                    </controls:ColorPickerButton>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="高频色" VerticalAlignment="Center" />
+                                    <controls:ColorPickerButton AutomationProperties.Name="高频色" SelectedColor="{x:Bind ViewModel.TrebleColor, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}">
+                                        <controls:ColorPickerButton.ColorPickerStyle>
+                                            <Style TargetType="controls:ColorPicker"><Setter Property="IsAlphaEnabled" Value="False" /></Style>
+                                        </controls:ColorPickerButton.ColorPickerStyle>
+                                    </controls:ColorPickerButton>
+                                </StackPanel>
+                                    <Button Content="重置配色和灵敏度" Command="{x:Bind ViewModel.ResetRhythmCommand}" />
+                                </controls:WrapPanel>
+                                <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="灵敏度只改变随音量起伏的明暗，不增加闪烁次数。纯黑主色会沿用封面。音响在下次手动跟随时使用。" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                    </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
                 <controls:SettingsExpander Header="桌面信息" Description="计时、天气、纪念日和电脑状态"
                                            IsExpanded="{x:Bind ViewModel.DeskExpanded, Mode=TwoWay}">
                     <controls:SettingsExpander.Items>

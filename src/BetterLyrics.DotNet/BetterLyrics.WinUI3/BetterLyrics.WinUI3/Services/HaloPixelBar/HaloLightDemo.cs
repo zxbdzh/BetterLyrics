@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.Core.Helpers;
 using BetterLyrics.Core.Models.Domain;
 using System;
@@ -13,10 +14,10 @@ internal sealed class HaloLightDemo
     private const int LoopMs = 4000;
     private readonly List<(long Sample, HaloLightFrame Frame)> _changes = [];
 
-    public HaloLightDemo(AppColor accent, CancellationToken token, bool smooth = false)
+    public HaloLightDemo(AppColor accent, CancellationToken token, bool smooth = false, HaloRhythmSettings? rhythm = null)
     {
         token.ThrowIfCancellationRequested();
-        var light = new HaloMusicLight(Rate, smooth);
+        var light = new HaloMusicLight(Rate, smooth, rhythm);
         light.TrySetAlbumColors(light.Reset(), [accent]);
         _changes.Add((0, light.AlbumBase));
         var stereo = new float[2 * Rate / 10];

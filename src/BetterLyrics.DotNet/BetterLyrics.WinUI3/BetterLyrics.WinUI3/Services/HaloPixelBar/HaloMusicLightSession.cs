@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Models.Settings;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -73,6 +74,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     private const int ChannelCount = 2;
     private readonly int _processId;
     private readonly bool _smooth;
+    private readonly HaloRhythmSettings? _rhythm;
     private readonly Func<HaloLightPreview?> _createPreview;
     private readonly IHaloAudioCaptureFactory _captureFactory;
     private readonly Func<CancellationToken, Task<IReadOnlyList<AppColor>?>> _getAlbumColors;
@@ -119,10 +121,11 @@ internal sealed class HaloMusicLightSession : IDisposable
         Func<bool> isSourceAlive,
         Func<bool> isDeviceAlive,
         Func<bool> isTrackCurrent,
-        bool smooth = false)
+        bool smooth = false, HaloRhythmSettings? rhythm = null)
     {
         _processId = processId;
         _smooth = smooth;
+        _rhythm = rhythm;
         _createPreview = createPreview;
         _captureFactory = captureFactory;
         _getAlbumColors = getAlbumColors;
@@ -222,7 +225,7 @@ internal sealed class HaloMusicLightSession : IDisposable
                 throw new HaloMusicLightCaptureException(HaloMusicLightStopReason.UnsupportedAudioFormat);
             capture.SamplesAvailable += OnSamplesAvailable;
             capture.Stopped += OnCaptureStopped;
-            var light = new HaloMusicLight(SampleRate, _smooth);
+            var light = new HaloMusicLight(SampleRate, _smooth, _rhythm);
             processor = Task.Run(() => ProcessAudioAsync(light, albumColors, _stop.Token));
             Interlocked.Exchange(ref _lastAudioAt, Environment.TickCount64);
             capture.Start();

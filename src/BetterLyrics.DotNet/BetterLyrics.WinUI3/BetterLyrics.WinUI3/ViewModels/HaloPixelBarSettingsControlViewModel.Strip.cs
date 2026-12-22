@@ -1,0 +1,92 @@
+using BetterLyrics.Core.Models.Domain;
+using BetterLyrics.Core.Models.Settings;
+using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System;
+
+namespace BetterLyrics.WinUI3.ViewModels;
+
+public partial class HaloPixelBarSettingsControlViewModel
+{
+    [ObservableProperty] public partial bool IsStripPreview { get; set; }
+    [ObservableProperty] public partial int StripMode { get; set; }
+    [ObservableProperty] public partial int StripLevel { get; set; } = 2;
+    [ObservableProperty] public partial int StripSpeed { get; set; } = 1;
+    [ObservableProperty] public partial bool StripPaused { get; set; }
+    [ObservableProperty] public partial AppColor StripTint { get; set; } = new(255, 102, 204, 255);
+    [ObservableProperty] public partial AppColor[] StripColors { get; set; } = [];
+    private long _stripTick;
+    private double _stripPhase;
+
+    private void DrawStrip(long now)
+    {
+        if (!StripPaused)
+        {
+            double cycle = StripSpeed switch { 0 => 6000, 2 => 1800, _ => 3600 };
+            _stripPhase = (_stripPhase + Math.Max(0, now - _stripTick) / cycle) % 1;
+        }
+        _stripTick = now;
+        var mode = (HaloAmbientLightMode)(Math.Clamp(StripMode, 0, 5) + 1);
+        var colors = HaloStrip.Preview(mode, StripTint, StripLevel, _stripPhase);
+        if (!colors.AsSpan().SequenceEqual(StripColors)) StripColors = colors;
+        var text = mode switch
+        {
+            HaloAmbientLightMode.Breathing => "氛围呼吸",
+            HaloAmbientLightMode.RainbowTide => "彩虹潮汐",
+            HaloAmbientLightMode.SolidColor => "纯色静光",
+            HaloAmbientLightMode.ColorRipple => "色彩涟漪",
+            HaloAmbientLightMode.FlowingTrail => "流光逐影",
+            _ => "动感光效"
+        };
+        PreviewFrame = new(text, Protocol.Layout.Center);
+    }
+
+    private HaloRhythmSettings Rhythm => Settings.Rhythm ?? new();
+    public int ColorStyle
+    {
+        get => Rhythm.Style;
+        set { if (value is >= 0 and <= 3) ApplyRhythm(Rhythm with { Style = value }); }
+    }
+    public int Sensitivity
+    {
+        get => Rhythm.Sensitivity;
+        set => ApplyRhythm(Rhythm with { Sensitivity = value });
+    }
+    public bool UseAccent
+    {
+        get => Rhythm.UseAccent;
+        set => ApplyRhythm(Rhythm with { UseAccent = value });
+    }
+    public AppColor AccentColor
+    {
+        get => Rhythm.Accent;
+        set => ApplyRhythm(Rhythm with { Accent = value });
+    }
+    public AppColor BassColor
+    {
+        get => Rhythm.Bass;
+        set => ApplyRhythm(Rhythm with { Bass = value });
+    }
+    public AppColor TrebleColor
+    {
+        get => Rhythm.Treble;
+        set => ApplyRhythm(Rhythm with { Treble = value });
+    }
+
+    [RelayCommand]
+    private void ResetRhythm() => ApplyRhythm(new());
+
+    private void ApplyRhythm(HaloRhythmSettings options)
+    {
+        if (options == Rhythm) return;
+        Settings.Rhythm = options;
+        OnPropertyChanged(nameof(ColorStyle));
+        OnPropertyChanged(nameof(Sensitivity));
+        OnPropertyChanged(nameof(UseAccent));
+        OnPropertyChanged(nameof(AccentColor));
+        OnPropertyChanged(nameof(BassColor));
+        OnPropertyChanged(nameof(TrebleColor));
+        _ = PrepareDemoLightAsync();
+    }
+}

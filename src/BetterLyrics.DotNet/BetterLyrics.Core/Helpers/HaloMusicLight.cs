@@ -1,4 +1,5 @@
 using BetterLyrics.Core.Models.Domain;
+using BetterLyrics.Core.Models.Settings;
 using NAudio.Dsp;
 using Vector3 = System.Numerics.Vector3;
 
@@ -18,8 +19,8 @@ public sealed class HaloMusicLight
     private const int FftBits = 11;
     private const int FftSize = 1 << FftBits;
     private static readonly Vector3 SkyBlue = new(102, 204, 255);
-    private static readonly Vector3 Warm = new(255, 130, 50);
-    private static readonly Vector3 Cool = new(182, 238, 255);
+    private readonly HaloRhythmSettings _rhythm;
+    private readonly Vector3 _warm, _cool;
 
     private readonly HaloBeatDetector _beats;
     private readonly Action<long> _rememberBeat;
@@ -52,9 +53,12 @@ public sealed class HaloMusicLight
     /// <summary>跟随音乐平滑变化的底色，供短闪回落时取用。</summary>
     public HaloLightFrame Ambient => new(ToColor(_ambient), false);
 
-    public HaloMusicLight(int sampleRate, bool smooth = false)
+    public HaloMusicLight(int sampleRate, bool smooth = false, HaloRhythmSettings? rhythm = null)
     {
         _smooth = smooth;
+        _rhythm = rhythm ?? new();
+        _warm = Rgb(_rhythm.Bass);
+        _cool = Rgb(_rhythm.Treble);
         _beats = new HaloBeatDetector(sampleRate);
         _rememberBeat = end => _candidate = end;
         _rate = sampleRate;
@@ -103,6 +107,8 @@ public sealed class HaloMusicLight
                 break;
             }
         }
+        if (_rhythm.UseAccent && Rgb(_rhythm.Accent) is var accent && accent.LengthSquared() > 0)
+            _accent = Normalize(accent);
         if (_smooth && _frames == 0) _ambient = _accent * 0.5f;
         return true;
     }
@@ -168,15 +174,23 @@ public sealed class HaloMusicLight
         var (bands, rms) = AnalyzeStereo();
         Bands = bands;
         // -54 至 -12 dBFS 映射到半亮至全亮 RGB，低于底噪时柔和地回到主色。
-        var level = rms > 0 ? (float)Math.Clamp((20 * Math.Log10(rms) + 54) / 42, 0, 1) : 0;
+        var level = rms > 0 ? (float)Math.Clamp((20 * Math.Log10(rms) + 54 + _rhythm.Sensitivity) / 42, 0, 1) : 0;
         var target = Mix(0.24f * level, 0.40f * level) * (0.5f + 0.5f * level);
         // 平滑模式用约 250 毫秒的响应时间，弱化瞬态，保留无鼓段落的音量起伏。
         _ambient = Vector3.Lerp(_ambient, target, _smooth ? 0.04f : 0.12f);
     }
 
     // 三频按能量加权，中频保留封面主色，不在频段交界处硬切。
-    private Vector3 Mix(float warmth, float sparkle) =>
-        _accent + (Warm - _accent) * (float)Bands.Low * warmth + (Cool - _accent) * (float)Bands.High * sparkle;
+    private static Vector3 Rgb(AppColor color) => new(color.R, color.G, color.B);
+
+    private Vector3 Mix(float warmth, float sparkle)
+    {
+        if (_rhythm.Style == 1) return _accent;
+        var bass = _rhythm.Style == 3 ? 0 : _rhythm.Style == 2 ? 1.6f : 1;
+        var treble = _rhythm.Style == 2 ? 0 : _rhythm.Style == 3 ? 1.6f : 1;
+        return _accent + (_warm - _accent) * (float)Bands.Low * warmth * bass
+            + (_cool - _accent) * (float)Bands.High * sparkle * treble;
+    }
 
     private ((double Low, double Mid, double High) Bands, double Rms) AnalyzeStereo()
     {

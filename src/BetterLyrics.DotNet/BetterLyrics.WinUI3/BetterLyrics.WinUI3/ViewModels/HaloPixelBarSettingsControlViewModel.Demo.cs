@@ -44,6 +44,7 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void RenderPreviewFrame(HaloScreenSimulator simulator, long now)
     {
+        if (IsStripPreview) { DrawStrip(now); return; }
         if (IsPixelPreview) { DrawPixels(now); return; }
         PreviewFrame = simulator.Render(DateTime.Now, now);
         if (!IsLyricDemo) return;
@@ -102,13 +103,14 @@ public partial class HaloPixelBarSettingsControlViewModel
         _lightPreparation = request;
         var accent = DemoAccent;
         var smooth = Settings.SmoothMusicLight;
+        var rhythm = Settings.Rhythm;
         DemoLightStatus = "准备中…";
         try
         {
             // 拖动取色器时只分析最后一次选择。切场景、卸载和关灯都取消旧结果。
             await Task.Delay(150, request.Token);
             var token = request.Token;
-            var demo = await Task.Run(() => new HaloLightDemo(accent, token, smooth), token);
+            var demo = await Task.Run(() => new HaloLightDemo(accent, token, smooth, rhythm), token);
             if (!token.IsCancellationRequested) _demoLight = demo;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }

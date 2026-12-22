@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Models.Domain;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BetterLyrics.Core.Models.Settings;
@@ -7,6 +8,7 @@ public partial class HaloPixelBarSettings : ObservableObject
     [ObservableProperty] public partial bool Enable { get; set; }
     [ObservableProperty] public partial int ClockStyle { get; set; }
     [ObservableProperty] public partial bool SmoothMusicLight { get; set; } = true;
+    [ObservableProperty] public partial HaloRhythmSettings Rhythm { get; set; } = new();
 
     public int PauseReturnSeconds
     {
@@ -30,6 +32,16 @@ public partial class HaloPixelBarSettings : ObservableObject
     [ObservableProperty] public partial int AlternateInterval { get; set; } = 3000;
 }
 
+// 同一首歌使用开始时的快照。0 三频混色，1 单色，2 低频，3 高频。
+public sealed record HaloRhythmSettings
+{
+    public int Style { get; init => field = Math.Clamp(value, 0, 3); }
+    public int Sensitivity { get; init => field = Math.Clamp(value, -12, 12); }
+    public bool UseAccent { get; init; }
+    public AppColor Accent { get; init; } = new(255, 102, 204, 255);
+    public AppColor Bass { get; init; } = new(255, 255, 130, 50);
+    public AppColor Treble { get; init; } = new(255, 182, 238, 255);
+}
 public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bool Phrases = false, bool Reminders = false)
 {
     // 不改变旧配置的对齐方式或提高设备写入频率。

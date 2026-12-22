@@ -1,3 +1,6 @@
+using BetterLyrics.Core.Models.Domain;
+using BetterLyrics.WinUI3.Extensions;
+using Microsoft.UI.Xaml.Media;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using BetterLyrics.WinUI3.ViewModels;
 using CommunityToolkit.Mvvm.DependencyInjection;
@@ -21,6 +24,17 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
     }
 
     private void ClearAnniversary(object sender, RoutedEventArgs e) => ViewModel.EventDate = null;
+    private static LinearGradientBrush StripBrush(AppColor[] colors)
+    {
+        var brush = new LinearGradientBrush { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
+        for (int i = 0; i < colors.Length; i++)
+            brush.GradientStops.Add(new GradientStop
+            {
+                Color = ColorExtensions.FromAppColor(colors[i]),
+                Offset = i / (double)Math.Max(1, colors.Length - 1)
+            });
+        return brush;
+    }
     private WriteableBitmap? _previewBitmap;
 
     private WriteableBitmap? RenderPreview(HaloScreenFrame frame)
