@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Settings;
 using System;
 using System.Text;
@@ -27,9 +28,17 @@ internal sealed class HaloScreenSimulator : IDisposable
     private readonly HaloPlaybackDisplay _display;
     private readonly HaloClockSettings _clock;
     private readonly HaloPreviewScene _scene;
-    private readonly long _start;
-    private const int DemoDuration = 11000;
+    private readonly HaloPixelBarSettings _source;
+    private readonly HaloPixelBarSettings _demo = new();
+    private long _start;
+    private long? _pausedAt;
     private long _cycle;
+    private bool _restartLine;
+    public const int DemoDurationMs = 34000;
+    public int PositionMs { get; private set; }
+    public bool IsPaused => _pausedAt.HasValue;
+    public bool ShowingHome => _display.ShowingHome;
+    public int HoldSecondsLeft { get; private set; }
     public HaloClockHome Home => _display.Home;
 
     public HaloScreenSimulator(HaloPixelBarSettings settings, HaloClockSettings clock, string[] phrases,
@@ -38,29 +47,101 @@ internal sealed class HaloScreenSimulator : IDisposable
         _clock = clock;
         _scene = scene;
         _start = now;
-        _engine = new DisplayEngine(_screen, settings);
-        _display = new HaloPlaybackDisplay(_engine, settings);
+        _source = settings;
+        // 暂停后预览当前时段的时钟草稿，不更改真实的启用状态，也不模拟固件内置时钟。
+        _demo.ClockHome = clock.IsValid ? clock with { Enabled = true } : new();
+        _engine = new DisplayEngine(_screen, _demo);
+        _display = new HaloPlaybackDisplay(_engine, _demo);
         Home.Computer = (18, 62);
         Home.SetPhrases(phrases);
         if (scene == HaloPreviewScene.Reminder) Home.SetPending(2, 10000);
         if (scene != HaloPreviewScene.Lyrics) return;
 
-        _display.SetSong(new() { Title = "夜航", DurationMs = DemoDuration });
+        _demo.PropertyChanged += (_, args) =>
+        {
+            // 暂停中调秒数不能重置已等待的时间；其他偏好在下一帧按原进度重排。
+            if (args.PropertyName != nameof(HaloPixelBarSettings.PauseReturnSeconds)) _restartLine = true;
+        };
+        _display.SetSong(new() { Title = "夜航", DurationMs = DemoDurationMs });
+        var timed = new LyricsLine
+        {
+            PrimaryText = "沿着星光出发", SecondaryText = "Follow the stars", TertiaryText = "yan zhe xing guang chu fa",
+            StartMs = 11000, AgentId = "A", IsPrimaryHasRealSyllableInfo = true,
+            PrimarySyllables = [
+                new() { Text = "沿着", StartIndex = 0, StartMs = 11000, EndMs = 11800 },
+                new() { Text = "星光", StartIndex = 2, StartMs = 11800, EndMs = 13000 },
+                new() { Text = "出发", StartIndex = 4, StartMs = 13000, EndMs = 14000 }
+            ]
+        };
+        timed.RebuildPrimaryChars();
         _display.SetLyrics(new([
-            new() { PrimaryText = "风把晚霞吹向海面", StartMs = 3000 },
-            new() { PrimaryText = "灯塔在远方亮起", StartMs = 7000 }
+            new() { PrimaryText = "风把晚霞吹向海面", SecondaryText = "Wind over the sea",
+                TertiaryText = "feng ba wan xia chui xiang hai mian", StartMs = 3000 },
+            new() { PrimaryText = "灯塔在远方亮起", SecondaryText = "A distant beacon glows",
+                TertiaryText = "deng ta zai yuan fang liang qi", StartMs = 7000 },
+            timed,
+            new() { PrimaryText = "等你靠岸", SecondaryText = "Till you reach shore", TertiaryText = "deng ni kao an",
+                StartMs = 14000, SourceEndMs = 17000, AgentId = "B" },
+            new() { PrimaryText = "一起回家", SecondaryText = "Home together", TertiaryText = "yi qi hui jia",
+                StartMs = 23000, AgentId = "group" },
+            new() { PrimaryText = "当潮声漫过这座小城我们还会记得那片海", SecondaryText = "The sea stays with us as the tide rolls through town",
+                TertiaryText = "dang chao sheng man guo zhe zuo xiao cheng", StartMs = 26000 }
         ]));
+    }
+
+    private void SyncPreferences()
+    {
+        _demo.PauseReturnSeconds = _source.PauseReturnSeconds;
+        _demo.LyricMode = _source.LyricMode;
+        _demo.TextAlignment = _source.TextAlignment;
+        _demo.DuetAlignment = _source.DuetAlignment;
+        _demo.ShowCountdown = _source.ShowCountdown;
+        _demo.Typewriter = _source.Typewriter;
+        _demo.TypewriterSpeed = _source.TypewriterSpeed;
+        _demo.TypewriterSync = _source.TypewriterSync;
+        _demo.LatencyCompMs = _source.LatencyCompMs;
+        _demo.AutoScroll = _source.AutoScroll;
+        _demo.ScrollThreshold = _source.ScrollThreshold;
+        _demo.AlternateSplit = _source.AlternateSplit;
+        _demo.AlternateInterval = _source.AlternateInterval;
+    }
+
+    public void TogglePause(long now)
+    {
+        if (_scene != HaloPreviewScene.Lyrics) return;
+        if (_pausedAt is long paused)
+        {
+            _start += now - paused;
+            _pausedAt = null;
+            _restartLine = true;
+        }
+        else _pausedAt = now;
+    }
+
+    public void Seek(int positionMs, long now)
+    {
+        if (_scene != HaloPreviewScene.Lyrics) return;
+        // 暂停拖动只改续播位置，不能让正在保留的词或已返回的时钟重新播放。
+        _start = (_pausedAt ?? now) - Math.Clamp(positionMs, 0, DemoDurationMs - 1);
+        _restartLine = true;
     }
 
     public HaloScreenFrame Render(DateTime local, long now)
     {
-        var elapsed = now - _start;
+        var elapsed = Math.Max(0, (_pausedAt ?? now) - _start);
         if (_scene == HaloPreviewScene.Lyrics)
         {
-            // 循环到开头必须取消上一句尚未完成的逐字或滚动回调。
-            if (_cycle != elapsed / DemoDuration) _display.Reset();
-            _cycle = elapsed / DemoDuration;
-            _display.Update(elapsed % DemoDuration, now, true, localTime: local);
+            SyncPreferences();
+            PositionMs = (int)(elapsed % DemoDurationMs);
+            if (!IsPaused && (_restartLine || _cycle != elapsed / DemoDurationMs))
+            {
+                _display.Reset();
+                _restartLine = false;
+            }
+            _cycle = elapsed / DemoDurationMs;
+            _display.Update(PositionMs, now, !IsPaused, localTime: local);
+            HoldSecondsLeft = _pausedAt is long since && !ShowingHome
+                ? Math.Max(0, _demo.PauseReturnSeconds - (int)((now - since) / 1000)) : 0;
         }
         else if (_scene is HaloPreviewScene.Day or HaloPreviewScene.Night && _clock.IsValid)
         {
@@ -96,7 +177,10 @@ internal sealed class HaloScreenSimulator : IDisposable
         public bool Write(byte[] packet)
         {
             if (packet[3] == 0xef)
+            {
                 _state = new(packet[11], packet[12], packet[13]);
+                if (_state.Mode == 1) Frame = new("—", Protocol.Layout.Center);
+            }
             else if (packet[3] == 0xe8)
             {
                 // 布局和文字分两包发出，收齐再一次发布，避免旧文字先跳到新位置。

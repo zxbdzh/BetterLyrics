@@ -101,6 +101,12 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     public partial HaloScreenFrame PreviewFrame { get; set; } = new("", Protocol.Layout.Left);
     [ObservableProperty] public partial string PreviewHint { get; set; } = "";
     [ObservableProperty] public partial string RotationLabel { get; set; } = "暂停轮播";
+    [ObservableProperty] public partial bool IsLyricDemo { get; set; }
+    [ObservableProperty] public partial double DemoSeconds { get; set; }
+    [ObservableProperty] public partial string DemoTime { get; set; } = "";
+    [ObservableProperty] public partial string DemoPlayLabel { get; set; } = "暂停演示";
+    public double DemoLength => HaloScreenSimulator.DemoDurationMs / 1000d;
+    private bool _updatingSlider;
     public string PreviewSize => $"{PreviewFrame.Cells} / {Protocol.LineCells} 格";
     [ObservableProperty] public partial string ClockHint { get; set; } = "";
     [ObservableProperty] public partial string ClockStatus { get; set; } = "";
@@ -126,6 +132,42 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     partial void OnPreviewPeriodChanged(int value)
     {
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
+    }
+
+    partial void OnDemoSecondsChanged(double value)
+    {
+        if (_updatingSlider || !IsLyricDemo || _simulator == null || !double.IsFinite(value)) return;
+        _simulator.Seek((int)Math.Round(value * 1000), Environment.TickCount64);
+    }
+
+    [RelayCommand]
+    private void ToggleDemoPlayback()
+    {
+        if (_simulator == null || !IsLyricDemo) return;
+        _simulator.TogglePause(Environment.TickCount64);
+        RefreshClockPreview();
+    }
+
+    [RelayCommand]
+    private void JumpDemo(string seconds)
+    {
+        if (_simulator == null || !IsLyricDemo || !int.TryParse(seconds, out var target)) return;
+        var now = Environment.TickCount64;
+        if (_simulator.IsPaused) _simulator.TogglePause(now);
+        _simulator.Seek(target * 1000, now);
+        RefreshClockPreview();
+    }
+
+    private void RenderPreviewFrame(HaloScreenSimulator simulator, long now)
+    {
+        PreviewFrame = simulator.Render(DateTime.Now, now);
+        if (!IsLyricDemo) return;
+        // 计时器推动滑块时不走用户拖动路径，避免每帧重置逐字动画。
+        _updatingSlider = true;
+        try { DemoSeconds = simulator.PositionMs / 100 / 10d; }
+        finally { _updatingSlider = false; }
+        DemoTime = $"00:{simulator.PositionMs / 1000:00} / 00:{DemoLength:00}";
+        DemoPlayLabel = simulator.IsPaused ? "继续演示" : "暂停演示";
     }
 
     private void RefreshClockPreview()
@@ -161,14 +203,18 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         var saved = SavedClock;
         HasClockChanges = (clock with { Enabled = saved.Enabled }) != saved || ClockPhrases != (_savedPhrases ?? "");
         CanSaveClock = _validDraft && (HasClockChanges || Settings.Enable && !saved.Enabled);
-        PreviewFrame = _simulator.Render(DateTime.Now, now);
-        CanPreviewNext = _simulator.Home.CanAdvance;
+        IsLyricDemo = PreviewPeriod == (int)HaloPreviewScene.Lyrics;
+        RenderPreviewFrame(_simulator, now);
+        CanPreviewNext = !IsLyricDemo && _simulator.Home.CanAdvance;
         RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : "暂停轮播";
         PreviewHint = (HaloPreviewScene)PreviewPeriod switch
         {
             HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
             HaloPreviewScene.Reminder => "待处理数量仅为示例",
-            HaloPreviewScene.Lyrics => "按歌词设置循环演示，不播放声音",
+            HaloPreviewScene.Lyrics when !_simulator.IsPaused => "无声演示 · 可拖动进度，暂停后预览自定义时钟",
+            HaloPreviewScene.Lyrics when !clock.IsValid => "时段设置无效，请调整白天和夜间的开始时间",
+            HaloPreviewScene.Lyrics when _simulator.ShowingHome => "已返回时钟草稿 · 拖动可调整续播位置",
+            HaloPreviewScene.Lyrics => $"已暂停 · {_simulator.HoldSecondsLeft} 秒后返回时钟草稿",
             _ when !clock.IsValid => "请设置不同的白天和夜间开始时间",
             _ when PreviewFrame.Cells == 5 => PreviewFrame.Layout == Protocol.Layout.Center
                 ? "仅显示时间，居中对齐" : "仅显示时间，可在下方勾选居中或添加日期",
@@ -254,7 +300,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         var now = Environment.TickCount64;
         if (now < _nextStatusAt && _simulator != null && PreviewPeriod == (int)HaloPreviewScene.Lyrics)
         {
-            PreviewFrame = _simulator.Render(DateTime.Now, now);
+            RenderPreviewFrame(_simulator, now);
             return;
         }
         _nextStatusAt = now + 500;

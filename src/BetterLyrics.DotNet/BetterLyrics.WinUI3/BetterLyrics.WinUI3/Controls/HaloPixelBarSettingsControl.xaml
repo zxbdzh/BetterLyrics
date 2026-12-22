@@ -85,7 +85,27 @@
                                 <Button Content="预览下一页" Command="{x:Bind ViewModel.PreviewNextPageCommand}" />
                                 <Button Content="{x:Bind ViewModel.RotationLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleRotationCommand}" />
                             </StackPanel>
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
+                                                Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
+                                <Button Content="{x:Bind ViewModel.DemoPlayLabel, Mode=OneWay}" Command="{x:Bind ViewModel.ToggleDemoPlaybackCommand}" />
+                                <Button Content="重播" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="0" />
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                    <Button Content="对唱" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="11" />
+                                    <Button Content="间奏" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="17" />
+                                    <Button Content="长句" Command="{x:Bind ViewModel.JumpDemoCommand}" CommandParameter="26" />
+                                </controls:WrapPanel>
+                            </controls:WrapPanel>
                         </controls:WrapPanel>
+                        <Grid ColumnSpacing="12" Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Slider Minimum="0" Maximum="{x:Bind ViewModel.DemoLength}" StepFrequency="0.1" SmallChange="1" LargeChange="5"
+                                    AutomationProperties.Name="歌词演示进度（秒）" Value="{x:Bind ViewModel.DemoSeconds, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind ViewModel.DemoTime, Mode=OneWay}"
+                                       Style="{StaticResource CaptionTextBlockStyle}" />
+                        </Grid>
                         <TextBlock Text="{x:Bind ViewModel.PreviewHint, Mode=OneWay}" TextWrapping="Wrap"
                                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
