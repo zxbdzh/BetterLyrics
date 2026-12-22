@@ -89,6 +89,7 @@
                                 <ComboBoxItem Content="提醒示例" />
                                 <ComboBoxItem Content="歌词演示" />
                                 <ComboBoxItem Content="Herdr 实时" />
+                                <ComboBoxItem Content="桌面信息" />
                             </ComboBox>
                             <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.CanPreviewNext, Mode=OneWay}">
                                 <Button Content="预览下一页" Command="{x:Bind ViewModel.PreviewNextPageCommand}" />
@@ -144,6 +145,63 @@
                         <controls:SegmentedItem Content="重拍提亮" />
                     </controls:Segmented>
                 </controls:SettingsCard>
+                <controls:SettingsExpander Header="桌面信息" Description="计时、天气、纪念日和电脑状态"
+                                           IsExpanded="{x:Bind ViewModel.DeskExpanded, Mode=TwoWay}">
+                    <controls:SettingsExpander.Items>
+                        <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                            <StackPanel Spacing="8">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6">
+                                    <TextBlock Text="{x:Bind ViewModel.TimerStatus, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                    <Button Content="{x:Bind ViewModel.TimerAction, Mode=OneWay}" Command="{x:Bind ViewModel.RunTimerCommand}"
+                                            CommandParameter="Toggle" IsEnabled="{x:Bind ViewModel.TimerActive, Mode=OneWay}" />
+                                    <Button Content="重置" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Reset" />
+                                </controls:WrapPanel>
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
+                                                    IsEnabled="{x:Bind ViewModel.CanStartTimer, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <local:SafeNumberBox Width="92" Minimum="0" Maximum="5999" DefaultValue="25" IsIntegerOnly="True"
+                                            AutomationProperties.Name="倒计时分钟" IntValue="{x:Bind ViewModel.TimerMinutes, Mode=TwoWay}" />
+                                        <TextBlock Text="分" VerticalAlignment="Center" />
+                                        <local:SafeNumberBox Width="74" Minimum="0" Maximum="59" DefaultValue="0" IsIntegerOnly="True"
+                                            AutomationProperties.Name="倒计时秒" IntValue="{x:Bind ViewModel.TimerSeconds, Mode=TwoWay}" />
+                                        <TextBlock Text="秒" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Button Content="开始倒计时" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Countdown" />
+                                    <Button Content="启动秒表" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Stopwatch" />
+                                </controls:WrapPanel>
+                                <TextBlock Text="计时会临时替代自定义时钟的轮播，退出程序即结束。到时显示 10 秒，不播放声音。"
+                                           TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{x:Bind ViewModel.WeatherInfo, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                    <TextBox Width="150" MaxLength="60" PlaceholderText="城市名或拼音" AutomationProperties.Name="城市名或拼音"
+                                             Text="{x:Bind ViewModel.CityQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <Button Content="查询城市" Command="{x:Bind ViewModel.FindCityCommand}" />
+                                    <ComboBox Width="245" AutomationProperties.Name="天气地点"
+                                              ItemsSource="{x:Bind ViewModel.CityNames, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.CityIndex, Mode=TwoWay}" />
+                                </controls:WrapPanel>
+                                <TextBlock Text="{x:Bind ViewModel.CityHint, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}">查询将发送城市名。保存地点后，显示期间约每 30 分钟按城市坐标更新。天气来自 <Hyperlink NavigateUri="https://open-meteo.com/">Open-Meteo</Hyperlink>，地名来自 <Hyperlink NavigateUri="https://www.geonames.org/">GeoNames</Hyperlink>（<Hyperlink NavigateUri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Hyperlink>）。</TextBlock>
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                    <CalendarDatePicker Date="{x:Bind ViewModel.EventDate, Mode=TwoWay}" PlaceholderText="选择纪念日" AutomationProperties.Name="纪念日" />
+                                    <TextBox Width="150" MaxLength="6" PlaceholderText="名称，最多 3 汉字" AutomationProperties.Name="纪念日名称"
+                                             Text="{x:Bind ViewModel.EventName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <CheckBox Content="每年重复" MinWidth="0" IsChecked="{x:Bind ViewModel.AnnualEvent, Mode=TwoWay}" />
+                                    <Button Content="清除日期" Click="ClearAnniversary" />
+                                </controls:WrapPanel>
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6">
+                                    <CheckBox Content="开机时长" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowUptime, Mode=TwoWay}" />
+                                    <CheckBox Content="电池电量（如有）" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowBattery, Mode=TwoWay}" />
+                                    <Button Content="保存桌面信息" Command="{x:Bind ViewModel.SaveDeskCommand}" />
+                                </controls:WrapPanel>
+                                <TextBlock Text="{x:Bind ViewModel.DeskInfo, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+                    </controls:SettingsExpander.Items>
+                </controls:SettingsExpander>
                 <controls:SettingsExpander Header="自定义时钟页" Description="{x:Bind ViewModel.ClockStatus, Mode=OneWay}"
                                            IsExpanded="{x:Bind ViewModel.ClockExpanded, Mode=TwoWay}">
                     <controls:SettingsExpander.Items>
@@ -177,6 +235,8 @@
                                 <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="16" VerticalSpacing="6">
                                     <CheckBox Content="只显示时间时居中" MinWidth="0" AutomationProperties.Name="白天仅时间居中"
                                               IsChecked="{x:Bind ViewModel.DayCenterTime, Mode=TwoWay}" />
+                                    <CheckBox Content="桌面信息" MinWidth="0" AutomationProperties.Name="白天桌面信息"
+                                              IsChecked="{x:Bind ViewModel.DayDesk, Mode=TwoWay}" />
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
                                         <local:SafeNumberBox AutomationProperties.Name="白天轮播间隔（秒）" Width="122"
@@ -208,6 +268,8 @@
                                 <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="16" VerticalSpacing="6">
                                     <CheckBox Content="只显示时间时居中" MinWidth="0" AutomationProperties.Name="夜间仅时间居中"
                                               IsChecked="{x:Bind ViewModel.NightCenterTime, Mode=TwoWay}" />
+                                    <CheckBox Content="桌面信息" MinWidth="0" AutomationProperties.Name="夜间桌面信息"
+                                              IsChecked="{x:Bind ViewModel.NightDesk, Mode=TwoWay}" />
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
                                         <local:SafeNumberBox AutomationProperties.Name="夜间轮播间隔（秒）" Width="122"

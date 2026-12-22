@@ -1,0 +1,129 @@
+using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace BetterLyrics.WinUI3.ViewModels;
+
+public partial class HaloPixelBarSettingsControlViewModel
+{
+    private HaloDesk Desk => _haloPixelBarService.Desk;
+    [ObservableProperty] public partial bool DayDesk { get; set; }
+    [ObservableProperty] public partial bool NightDesk { get; set; }
+    [ObservableProperty] public partial bool DeskExpanded { get; set; }
+    [ObservableProperty] public partial int TimerMinutes { get; set; } = 25;
+    [ObservableProperty] public partial int TimerSeconds { get; set; }
+    [ObservableProperty] public partial string TimerStatus { get; set; } = "未计时";
+    [ObservableProperty] public partial string TimerAction { get; set; } = "暂停";
+    [ObservableProperty] public partial bool TimerActive { get; set; }
+    [ObservableProperty] public partial bool CanStartTimer { get; set; } = true;
+    [ObservableProperty] public partial string CityQuery { get; set; } = "";
+    [ObservableProperty] public partial string[] CityNames { get; set; } = ["关闭天气"];
+    [ObservableProperty] public partial int CityIndex { get; set; }
+    [ObservableProperty] public partial string WeatherInfo { get; set; } = "";
+    [ObservableProperty] public partial string CityHint { get; set; } = "";
+    [ObservableProperty] public partial DateTimeOffset? EventDate { get; set; }
+    [ObservableProperty] public partial string EventName { get; set; } = "";
+    [ObservableProperty] public partial bool AnnualEvent { get; set; }
+    [ObservableProperty] public partial bool ShowUptime { get; set; }
+    [ObservableProperty] public partial bool ShowBattery { get; set; }
+    [ObservableProperty] public partial string DeskInfo { get; set; } = "";
+    private HaloPlace[] _places = [];
+
+    private void LoadDesk()
+    {
+        var saved = Desk.Options;
+        SetCities(saved.Place == null ? [] : [saved.Place]);
+        EventName = saved.Label;
+        EventDate = saved.Anniversary is { } date ? new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue)) : null;
+        AnnualEvent = saved.Annual;
+        ShowUptime = saved.Uptime;
+        ShowBattery = saved.Battery;
+    }
+
+    private void SetCities(HaloPlace[] places)
+    {
+        _places = places;
+        CityNames = ["关闭天气", .. places.Select(p => p.Label)];
+        CityIndex = places.Length > 0 ? 1 : 0;
+    }
+
+    [RelayCommand]
+    private async Task FindCityAsync(CancellationToken token)
+    {
+        var name = CityQuery.Trim();
+        if (name.Length < 2) { CityHint = "请输入至少两个字，例如上海。"; return; }
+        CityHint = "正在查询…";
+        try
+        {
+            var results = await HaloWeather.SearchAsync(name, token);
+            if (token.IsCancellationRequested || CityQuery.Trim() != name) { CityHint = ""; return; }
+            if (results.Length == 0) { CityHint = "未找到地点，可试试拼音。"; return; }
+            SetCities(results);
+            CityHint = "请选择匹配的城市，保存后开始更新。";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { CityHint = ""; }
+        catch (Exception) { CityHint = "暂时无法查询，已保留原有设置。"; }
+    }
+
+    [RelayCommand]
+    private void SaveDesk()
+    {
+        if (CityIndex < 0 || CityIndex > _places.Length || FindCityCommand.IsRunning)
+        {
+            DeskInfo = "请先选定城市或关闭天气。";
+            return;
+        }
+        var options = new HaloDeskOptions(CityIndex == 0 ? null : _places[CityIndex - 1],
+            EventDate is { } date ? DateOnly.FromDateTime(date.Date) : null,
+            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery);
+        if (!options.Valid()) { DeskInfo = "纪念日名称最多 3 个汉字或 6 个半角字符。"; return; }
+        if (!_haloPixelBarService.SaveDesk(options)) { DeskInfo = "未能写入本机设置。"; return; }
+        CityHint = "";
+        DeskInfo = "已保存到本机。在「自定义时钟页」为白天或夜间勾选「桌面信息」后可轮播。";
+        PreviewPeriod = (int)HaloPreviewScene.Desk;
+        _simulator?.Home.Auto();
+        RefreshClockPreview();
+    }
+
+    [RelayCommand]
+    private void RunTimer(string action)
+    {
+        var now = Environment.TickCount64;
+        var timer = Desk.Timer;
+        switch (action)
+        {
+            case "Reset": Desk.SetTimer(null); break;
+            case "Toggle" when timer is { } running && !running.Done(now): Desk.SetTimer(running.Toggle(now)); break;
+            case "Stopwatch" when timer == null || timer.Value.Done(now):
+                Desk.SetTimer(new(now, null, 0)); break;
+            case "Countdown" when timer == null || timer.Value.Done(now):
+                var length = Math.Clamp(TimerMinutes, 0, 5999) * 60 + Math.Clamp(TimerSeconds, 0, 59);
+                if (length == 0) { TimerStatus = "请设置至少 1 秒"; return; }
+                Desk.SetTimer(new(now, null, length * 1000L)); break;
+            default: return;
+        }
+        PreviewPeriod = (int)HaloPreviewScene.Desk;
+        RefreshClockPreview();
+    }
+
+    private void UpdateDesk(HaloScreenSimulator screen, long now)
+    {
+        var timer = Desk.Timer;
+        TimerActive = timer is { } current && !current.Done(now);
+        CanStartTimer = !TimerActive;
+        TimerAction = timer?.Pause != null ? "继续" : "暂停";
+        if (timer != null) TimerStatus = timer.Value.Read(now) ?? "计时结束";
+        else if (TimerStatus != "请设置至少 1 秒") TimerStatus = "未计时";
+        var utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var deskScene = PreviewPeriod == (int)HaloPreviewScene.Desk;
+        var include = deskScene || (PreviewPeriod == (int)HaloPreviewScene.Day ? DayDesk :
+            PreviewPeriod == (int)HaloPreviewScene.Night ? NightDesk : IsLyricDemo && Draft.At(DateTime.Now.TimeOfDay).Desk);
+        if (include || DeskExpanded) _ = Desk.RefreshAsync(now);
+        WeatherInfo = Desk.WeatherStatus(utc);
+        screen.Home.Desk = Desk.Snapshot(DateTime.Now, now, utc, include, HaloDesktopStatus.Battery);
+    }
+}

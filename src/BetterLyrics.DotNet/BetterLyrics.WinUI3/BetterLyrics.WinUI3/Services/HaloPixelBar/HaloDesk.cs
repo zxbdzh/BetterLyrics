@@ -1,0 +1,172 @@
+using System;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
+
+// 地点和纪念日不随 AppSettings 导出。计时仅在此次应用会话中有效。
+internal sealed record HaloPlace(string Label, double Latitude, double Longitude)
+{
+    public bool Valid() => Label is { Length: > 0 and <= 120 } &&
+        Latitude is >= -90 and <= 90 && Longitude is >= -180 and <= 180;
+    public override string ToString() => Label;
+}
+
+internal sealed record HaloDeskOptions(HaloPlace? Place = null, DateOnly? Anniversary = null,
+    string Label = "", bool Annual = false, bool Uptime = false, bool Battery = false)
+{
+    public bool Valid() => Place?.Valid() != false && Label != null && Label.Length <= 8 &&
+        Protocol.DisplayWidth(Label) <= 6 && HaloClockHome.Fits(Label);
+
+    public string Encode() => JsonSerializer.Serialize(this, HaloDeskJson.Default.HaloDeskOptions);
+    public static HaloDeskOptions Decode(string? data)
+    {
+        if (string.IsNullOrEmpty(data)) return new();
+        try
+        {
+            var value = JsonSerializer.Deserialize(data, HaloDeskJson.Default.HaloDeskOptions);
+            return value?.Valid() == true ? value : new();
+        }
+        catch (JsonException) { return new(); }
+    }
+
+    public string? Event(DateOnly today)
+    {
+        if (Anniversary is not { } date) return null;
+        if (Annual && date < today)
+        {
+            var year = today.Year;
+            // 闰日按当年二月最后一天显示。
+            date = date.AddYears(year - date.Year);
+            if (date < today && year < 9999) date = Anniversary.Value.AddYears(year + 1 - Anniversary.Value.Year);
+        }
+        var days = date.DayNumber - today.DayNumber;
+        var label = string.IsNullOrWhiteSpace(Label) ? "纪念日" : Label.Trim();
+        return label + (days == 0 ? "今天" : days > 0 ? $"-{days}天" : $"+{-days}天");
+    }
+}
+
+[JsonSerializable(typeof(HaloDeskOptions))]
+internal partial class HaloDeskJson : JsonSerializerContext { }
+
+internal readonly record struct HaloTimer(long Start, long? Pause, long Duration)
+{
+    public HaloTimer Toggle(long now) => Pause is long p
+        ? this with { Start = Start + Math.Max(0, now - p), Pause = null } : this with { Pause = now };
+
+    public bool Done(long now) => Duration > 0 && (Pause ?? now) - Start >= Duration;
+    public string? Read(long now)
+    {
+        var elapsed = Math.Max(0, (Pause ?? now) - Start);
+        if (Done(now)) return elapsed < Duration + 10_000 ? "时间到" : null;
+        long seconds = Duration == 0 ? elapsed / 1000 : (Duration - elapsed + 999) / 1000;
+        var prefix = Pause.HasValue ? "暂停" : Duration == 0 ? "秒表" : "倒计时";
+        return FormattableString.Invariant($"{prefix} {seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}");
+    }
+}
+
+internal readonly record struct HaloDeskPages(string? Timer, string? Weather, string? Event, string? Uptime, string? Battery)
+{
+    public string? Page(int index) => index switch { 3 => Weather, 4 => Event, 5 => Uptime, 6 => Battery, _ => null };
+}
+
+// 音响后台和设置窗口共享同一份计时与天气，不依赖窗口定时器。网络操作不占用设备锁。
+internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, CancellationToken, Task<HaloWeather>>? fetch = null)
+{
+    private readonly object _gate = new();
+    private HaloDeskOptions _options = options;
+    private HaloTimer? _timer;
+    private HaloWeather? _weather;
+    private long _next;
+    private CancellationTokenSource? _request;
+    private bool _failed;
+    private long _batteryAt;
+    private int? _battery;
+
+    public HaloDeskOptions Options { get { lock (_gate) return _options; } }
+    public HaloTimer? Timer { get { lock (_gate) return _timer; } }
+    public void SetTimer(HaloTimer? timer) { lock (_gate) _timer = timer; }
+
+    public void Configure(HaloDeskOptions value)
+    {
+        lock (_gate)
+        {
+            if (value.Place != _options.Place)
+            {
+                _request?.Cancel();
+                _request = null;
+                _weather = null;
+                _next = 0;
+                _failed = false;
+            }
+            _options = value;
+        }
+    }
+
+    public string WeatherStatus(long utc)
+    {
+        lock (_gate)
+        {
+            if (_options.Place == null) return "天气已关闭";
+            var report = _weather?.Fresh(utc) == true ? $"{_weather.Caption} · {DateTimeOffset.FromUnixTimeSeconds(_weather.At).ToLocalTime():HH:mm}" : "";
+            var status = _request != null ? "正在更新" : _failed ? "更新失败，稍后重试" : report == "" ? "等待更新" : "";
+            return $"{_options.Place.Label}  {report}  {status}".Trim();
+        }
+    }
+
+    public Task RefreshAsync(long now)
+    {
+        lock (_gate)
+        {
+            if (_options.Place is not { } place || _request != null || now < _next) return Task.CompletedTask;
+            _request = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            return UpdateAsync(place, _request);
+        }
+    }
+
+    private async Task UpdateAsync(HaloPlace place, CancellationTokenSource request)
+    {
+        HaloWeather? weather = null;
+        try
+        {
+            var load = fetch ?? HaloWeather.GetAsync;
+            weather = await Task.Run(() => load(place, request.Token), request.Token).ConfigureAwait(false);
+        }
+        catch (Exception) { /* 暂时保留未过期结果。地点和请求 URL 不写入日志。 */ }
+        finally
+        {
+            lock (_gate)
+            {
+                if (_request == request)
+                {
+                    _request = null;
+                    _failed = weather?.Fresh(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) != true;
+                    if (!_failed) _weather = weather;
+                    _next = Environment.TickCount64 + (_failed ? 300_000 : 1_800_000);
+                }
+                request.Dispose();
+            }
+        }
+    }
+
+    public HaloDeskPages Snapshot(DateTime local, long now, long utc, bool includePages, Func<int?>? battery = null)
+    {
+        lock (_gate)
+        {
+            var timer = _timer?.Read(now);
+            if (!includePages) return new(timer, null, null, null, null);
+            if (_options.Battery && now >= _batteryAt)
+            {
+                _batteryAt = now + 30_000;
+                _battery = battery?.Invoke();
+            }
+            return new(timer, _weather?.Fresh(utc) == true ? _weather.Caption : null,
+                _options.Event(DateOnly.FromDateTime(local)),
+                _options.Uptime ? FormattableString.Invariant($"开机 {now / 3600000}h{now / 60000 % 60:00}") : null,
+                _options.Battery && _battery is >= 0 and <= 100 ? $"电量 {_battery}%" : null);
+        }
+    }
+}

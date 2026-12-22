@@ -24,6 +24,8 @@ internal sealed class HaloClockHome
 
     public bool Pinned { get; private set; }
     public (int Cpu, int Memory)? Computer { get; set; }
+    public HaloDeskPages Desk { get; set; }
+    public bool NeedsDesk => _theme?.Desk == true;
     public bool NeedsComputer => _theme?.Computer == true;
     public int RotationSeconds => _theme?.RotationSeconds ?? 5;
     public Protocol.Layout Layout { get; private set; } = Protocol.Layout.Left;
@@ -33,6 +35,7 @@ internal sealed class HaloClockHome
     {
         get
         {
+            if (Desk.Timer != null) return false;
             var next = NextPage();
             return next != 0 && next != _page;
         }
@@ -67,13 +70,17 @@ internal sealed class HaloClockHome
         _until = now + _theme.RotationSeconds * 1000L;
     }
 
-    // 0 只在没有信息时兜底。1、2 分别为 CPU、内存，短句从 3 开始，采样暂缺不会改变固定页的含义。
+    // 固定槽位避免天气过期或电池拔出后，已固定的页面被另一条信息替换。
     private int NextPage()
     {
-        var first = HasComputer ? 1 : 3;
-        var last = 2 + (_theme?.Phrases == true ? Phrases.Length : 0);
-        if (first > last) return 0;
-        return _page < first || _page >= last ? first : _page + 1;
+        var last = 6 + (_theme?.Phrases == true ? Phrases.Length : 0);
+        for (var i = 1; i <= last; i++)
+        {
+            var index = (_page + i - 1) % last + 1;
+            if (index <= 2 ? HasComputer : index <= 6 ? NeedsDesk && Desk.Page(index) != null : true)
+                return index;
+        }
+        return 0;
     }
 
     public string Render(HaloClockTheme theme, DateTime local, long now)
@@ -83,21 +90,35 @@ internal sealed class HaloClockHome
             _theme = theme;
             _page = 0;
         }
-        if (!Pinned && (now >= _until || _page == 0 || _page <= 2 && !HasComputer)) Next(now);
+        if (Desk.Timer is { } timer)
+        {
+            Layout = Protocol.Layout.Left;
+            return Format(local, timer);
+        }
+        if (!Pinned && (now >= _until || _page == 0 || _page <= 2 && !HasComputer ||
+            _page is >= 3 and <= 6 && Desk.Page(_page) == null)) Next(now);
 
         var right = _page switch
         {
             1 when Computer is { } cpu => $"CPU {cpu.Cpu}%",
             2 when Computer is { } memory => $"内存 {memory.Memory}%",
-            >= 3 => Phrases[_page - 3],
+            >= 7 => Phrases[_page - 7],
+            >= 3 => NeedsDesk ? Desk.Page(_page) ?? "" : "",
             _ => ""
         };
         // 固定页跨时段时仍使用原主题。带内容时固定左端，避免轮换长短不同的文字让时间跳动。
         Layout = _theme is { CenterTimeOnly: true, Date: false } && right.Length == 0
             ? Protocol.Layout.Center : Protocol.Layout.Left;
-        return _theme?.Date == true ? WithDate(local, right) : Format(local, right);
+        if (_theme?.Date != true) return Format(local, right);
+        var full = WithDate(local, right);
+        // 纪念日比短句更适合整项显示。先收窄空白，再在本页省略星期。
+        if (FitsFrame(full)) return full;
+        var compact = Format(local, local.ToString("MM/dd", CultureInfo.InvariantCulture) + "  " + right);
+        return FitsFrame(compact) ? compact : Format(local, right);
     }
 
+    private static bool FitsFrame(string frame) =>
+        Protocol.DisplayWidth(frame) <= Protocol.LineCells && Protocol.FitsSinglePacket(frame);
     private static string WithDate(DateTime local, string right)
     {
         var date = "周" + "日一二三四五六"[(int)local.DayOfWeek] + local.ToString(" MM/dd", CultureInfo.InvariantCulture);

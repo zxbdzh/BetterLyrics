@@ -39,6 +39,26 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     private HaloHerdrFeed? _herdr;
     private long _checkLockAt;
     private bool _locked = true;
+    internal HaloDesk Desk { get; } = new(ReadDesk());
+
+    private static HaloDeskOptions ReadDesk()
+    {
+        try
+        {
+            var values = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+            return values.TryGetValue("HaloDesk", out var raw) ? HaloDeskOptions.Decode(raw as string) : new();
+        }
+        catch (Exception) { return new(); }
+    }
+
+    internal bool SaveDesk(HaloDeskOptions options)
+    {
+        if (!options.Valid()) return false;
+        try { Windows.Storage.ApplicationData.Current.LocalSettings.Values["HaloDesk"] = options.Encode(); }
+        catch (Exception) { return false; }
+        Desk.Configure(options);
+        return true;
+    }
     private const string PhrasesKey = "HaloClockPhrases";
     private double _localPositionMs;
     // 记录上一次上报的播放位置，用来区分真正的回拖和本地插值超前后的普通校时。
@@ -675,6 +695,14 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
             Settings.ClockHome is { Enabled: true, IsValid: true } clock &&
             (home.Pinned ? home.NeedsComputer : clock.At(local.TimeOfDay).Computer);
         home.Computer = needComputer ? _desktop.Sample(now) : null;
+        if (!_locked && !_isPlaying && !HasYielded && IsDeviceConnected &&
+            Settings.ClockHome is { Enabled: true, IsValid: true } selected)
+        {
+            var info = home.Pinned ? home.NeedsDesk : selected.At(local.TimeOfDay).Desk;
+            if (info) _ = Desk.RefreshAsync(now);
+            home.Desk = Desk.Snapshot(local, now, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), info, HaloDesktopStatus.Battery);
+        }
+        else home.Desk = default;
         var reminders = !_locked && !HasYielded && IsDeviceConnected &&
             Settings.ClockHome is { Enabled: true, IsValid: true } current && current.At(local.TimeOfDay).Reminders;
         if (reminders) _herdr ??= new HaloHerdrFeed();

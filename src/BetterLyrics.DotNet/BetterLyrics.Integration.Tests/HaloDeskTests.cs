@@ -1,0 +1,119 @@
+using BetterLyrics.Core.Models.Settings;
+using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using System.Text.Json;
+using Xunit;
+
+namespace BetterLyrics.Core.Tests;
+
+public class HaloDeskTests
+{
+    private static readonly DateTime Today = new(2026, 12, 22, 10, 30, 0);
+
+    [Fact]
+    public void CountdownPausesRoundsUpAndClearsWithoutPolling()
+    {
+        var timer = new HaloTimer(500, null, 60_000);
+        Assert.Equal("倒计时 00:01:00", timer.Read(501));
+        timer = timer.Toggle(1000);
+        Assert.Equal("暂停 00:01:00", timer.Read(15000));
+        timer = timer.Toggle(21000);
+        Assert.Equal("倒计时 00:00:01", timer.Read(80499));
+        Assert.Equal("时间到", timer.Read(80500));
+        Assert.Null(timer.Read(90500));
+        Assert.Equal("秒表 25:00:00", new HaloTimer(0, null, 0).Read(90000000));
+    }
+
+    [Fact]
+    public void TimerTemporarilyTakesTheIdleClockOnly()
+    {
+        var clock = new HaloClockSettings { Enabled = true };
+        var settings = new HaloPixelBarSettings { ClockHome = clock };
+        using var preview = new HaloScreenSimulator(settings, clock, [], HaloPreviewScene.Day, 0);
+        preview.Home.Desk = new("秒表 00:00:01", null, null, null, null);
+        Assert.Contains("秒表", preview.Render(Today, 1000).Text);
+        Assert.False(preview.Home.CanAdvance);
+        preview.Home.Desk = default;
+        Assert.Contains("CPU", preview.Render(Today, 2000).Text);
+    }
+
+    [Fact]
+    public void PersonalPagesOptInSeparatelyAndExpireWithoutLosingPinnedMeaning()
+    {
+        var home = new HaloClockHome { Desk = new(null, "多云 -12°C", "生日-123456天", "开机 25h12", "电量 89%") };
+        var theme = new HaloClockTheme(Date: true);
+        Assert.DoesNotContain("多云", home.Render(theme, Today, 0));
+        theme = theme with { Desk = true };
+        Assert.Contains("多云", home.Render(theme, Today, 10));
+        home.Pin();
+        home.Desk = home.Desk with { Weather = null };
+        Assert.DoesNotContain("生日", home.Render(theme, Today, 200));
+        home.Next(201);
+        foreach (var page in new[] { "生日-123456天", "开机", "电量" })
+        {
+            var text = home.Render(theme, Today, 202);
+            Assert.Contains(page, text);
+            Assert.InRange(Protocol.DisplayWidth(text), 1, 32);
+            Assert.True(Protocol.FitsSinglePacket(text));
+            home.Next(203);
+        }
+    }
+
+    [Fact]
+    public void LocalOptionsRoundTripAndLeapDayClamps()
+    {
+        var settings = new HaloDeskOptions(new("上海", 31, 121), new(2024, 2, 29), "开学", true);
+        Assert.Equal(settings, HaloDeskOptions.Decode(settings.Encode()));
+        Assert.Equal("开学今天", settings.Event(new(2025, 2, 28)));
+        Assert.Equal("开学-1天", settings.Event(new(2028, 2, 28)));
+        Assert.Equal("开学+1天", (settings with { Annual = false }).Event(new(2024, 3, 1)));
+        Assert.False((settings with { Label = "不允许太长" }).Valid());
+        Assert.Equal(new HaloDeskOptions(), HaloDeskOptions.Decode("{"));
+    }
+
+    [Fact]
+    public void OnlyValidPlacesAndRecentWeatherAppear()
+    {
+        var places = HaloWeather.ParsePlaces("""{"results":[{"name":"bad","latitude":91,"longitude":1},{"name":"温州","admin1":"浙江","latitude":27,"longitude":120}]}""");
+        Assert.Equal("温州 · 浙江", Assert.Single(places).Label);
+        var weather = HaloWeather.Parse("""{"current":{"time":9000,"temperature_2m":-1.9,"weather_code":85}}""");
+        Assert.Equal("阵雪 -2°C", weather.Caption);
+        Assert.True(weather.Fresh(9000));
+        Assert.False(weather.Fresh(8000));
+        Assert.False(weather.Fresh(14401));
+        Assert.Throws<JsonException>(() => HaloWeather.Parse("""{"current":{"time":1,"temperature_2m":24,"weather_code":-1}}"""));
+    }
+
+    [Fact]
+    public async Task ChangingPlaceRejectsOldRequestAndLimitsRefreshes()
+    {
+        var stale = new TaskCompletionSource<HaloWeather>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var desk = new HaloDesk(new(), (place, _) =>
+        {
+            calls++;
+            if (place.Label == "旧") { entered.SetResult(); return stale.Task; }
+            return Task.FromResult(new HaloWeather(utc, "雨"));
+        });
+        await desk.RefreshAsync(0);
+        Assert.Equal(0, calls);
+        desk.Configure(new(new("旧", 0, 0)));
+        var first = desk.RefreshAsync(1);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        desk.Configure(new(new("新", 1, 2), Battery: true, Uptime: true));
+        await desk.RefreshAsync(2);
+        stale.SetResult(new(utc, "晴"));
+        await first;
+        await desk.RefreshAsync(3);
+        Assert.Equal(2, calls);
+        var snapshot = desk.Snapshot(Today, 60000, utc, true, () => 45);
+        Assert.Equal("雨", snapshot.Weather);
+        Assert.Equal("电量 45%", snapshot.Battery);
+        Assert.Equal("开机 0h01", snapshot.Uptime);
+        Assert.Null(desk.Snapshot(Today, 70000, utc + 6000, true).Weather);
+        Assert.Null(desk.Snapshot(Today, 70000, utc, false).Battery);
+        desk.Configure(new());
+        Assert.Null(desk.Snapshot(Today, 70000, utc, true).Weather);
+    }
+}

@@ -33,6 +33,7 @@ public partial class HaloPixelBarSettings : ObservableObject
 public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bool Phrases = false, bool Reminders = false)
 {
     // 不改变旧配置的对齐方式或提高设备写入频率。
+    public bool Desk { get; init; }
     public bool CenterTimeOnly { get; init; }
     public int RotationSeconds
     {

@@ -20,6 +20,7 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         DataContext = Ioc.Default.GetRequiredService<HaloPixelBarSettingsControlViewModel>();
     }
 
+    private void ClearAnniversary(object sender, RoutedEventArgs e) => ViewModel.EventDate = null;
     private WriteableBitmap? _previewBitmap;
 
     private WriteableBitmap? RenderPreview(HaloScreenFrame frame)

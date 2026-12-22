@@ -9,6 +9,17 @@ internal sealed class HaloDesktopStatus
     private long _sampleAt;
     private (int Cpu, int Memory)? _load;
 
+    public static int? Battery()
+    {
+        return GetSystemPowerStatus(out var status) && status.Flags != 255 && (status.Flags & 128) == 0 &&
+            status.Percent <= 100 ? status.Percent : null;
+    }
+
+    [StructLayout(LayoutKind.Sequential, Size = 12)]
+    private struct PowerStatus { public byte Ac, Flags, Percent; }
+
+    [DllImport("kernel32.dll")]
+    private static extern bool GetSystemPowerStatus(out PowerStatus status);
     public static bool IsLocked()
     {
         // 当前会话的 WTSInfoEx。只读状态和锁定位；断开或无法判断时不显示私人内容。

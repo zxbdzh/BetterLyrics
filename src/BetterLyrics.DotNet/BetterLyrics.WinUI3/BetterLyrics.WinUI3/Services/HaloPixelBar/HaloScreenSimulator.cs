@@ -5,7 +5,7 @@ using System.Text;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
-internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr }
+internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr, Desk }
 
 public sealed record HaloScreenFrame(string Text, Protocol.Layout Layout)
 {
@@ -151,6 +151,8 @@ internal sealed class HaloScreenSimulator : IDisposable
             HoldSecondsLeft = _pausedAt is long since && !ShowingHome
                 ? Math.Max(0, _demo.PauseReturnSeconds - (int)((now - since) / 1000)) : 0;
         }
+        else if (_scene == HaloPreviewScene.Desk)
+            _display.ShowHome(new() { Desk = true }, local, now);
         else if (_scene is HaloPreviewScene.Day or HaloPreviewScene.Night && _clock.IsValid)
         {
             var night = _scene == HaloPreviewScene.Night;
