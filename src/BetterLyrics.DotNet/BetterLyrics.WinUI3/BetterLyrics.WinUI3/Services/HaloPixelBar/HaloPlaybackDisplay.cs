@@ -142,6 +142,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         }
         if (!engine.EndPreview(now) || !engine.CheckScreen()) return;
         var local = localTime ?? DateTime.Now;
+        Home.PrioritizePlayback();
         ShowingHome = false;
         if (!playing)
         {

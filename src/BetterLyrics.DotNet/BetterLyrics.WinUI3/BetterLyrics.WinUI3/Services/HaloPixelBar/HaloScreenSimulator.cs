@@ -127,6 +127,16 @@ internal sealed class HaloScreenSimulator : IDisposable
         _restartLine = true;
     }
 
+    public int NoticeExample { get; set; }
+    private string TryReminder(DateTime local)
+    {
+        // 每次都用模拟器自己的新等待，不读取或消费服务中的事件。
+        Home.SetPending(0, 0);
+        Home.SetPending(2, NoticeExample == 3 ? 4000 : 8000);
+        var gap = NoticeExample switch { 1 => 3000, 2 => 4750, 4 => 6000, _ => 5000 };
+        return Home.Notice(local, 0, true, gap) ?? HaloClockHome.Progress(local, 17000, DemoDurationMs);
+    }
+
     public int? LiveCount { get; private set; }
 
     public void UpdateHerdr(HaloWaitSnapshot? snapshot, long utc)
@@ -167,7 +177,7 @@ internal sealed class HaloScreenSimulator : IDisposable
             var text = _scene switch
             {
                 HaloPreviewScene.Progress => HaloClockHome.Progress(local, 135000 + elapsed % 135000 / 5000 * 5000, 270000),
-                HaloPreviewScene.Reminder => Home.Notice(local, 0, true, 5000) ?? "—",
+                HaloPreviewScene.Reminder => TryReminder(local),
                 HaloPreviewScene.Herdr => HaloClockHome.Reminder(local, LiveCount),
                 _ => "—"
             };

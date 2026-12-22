@@ -23,6 +23,9 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         DataContext = Ioc.Default.GetRequiredService<HaloPixelBarSettingsControlViewModel>();
     }
 
+    private void PageMoved(Microsoft.UI.Xaml.Controls.ListViewBase sender,
+        Microsoft.UI.Xaml.Controls.DragItemsCompletedEventArgs args) => ViewModel.CommitOrder();
+
     private void ClearAnniversary(object sender, RoutedEventArgs e) => ViewModel.EventDate = null;
     private readonly LinearGradientBrush _stripBrush = new() { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
 

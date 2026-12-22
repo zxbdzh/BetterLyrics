@@ -88,7 +88,29 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
 
     public HaloDeskOptions Options { get { lock (_gate) return _options; } }
     public HaloTimer? Timer { get { lock (_gate) return _timer; } }
-    public void SetTimer(HaloTimer? timer) { lock (_gate) _timer = timer; }
+    private DateTime? _ended;
+    private bool _acknowledged;
+    public void SetTimer(HaloTimer? timer)
+    {
+        lock (_gate)
+        {
+            _timer = timer;
+            _ended = null;
+            _acknowledged = false;
+        }
+    }
+
+    // 在首次观察时按单调时间推回到点时刻；无需后台唤醒，也不依赖设置页或音响连接。
+    public DateTime? Completion(DateTime local, long now, bool dismiss = false)
+    {
+        lock (_gate)
+        {
+            if (_acknowledged || _timer is not { } timer || !timer.Done(now)) return null;
+            _ended ??= local.AddMilliseconds(timer.Start + timer.Duration - now);
+            _acknowledged = dismiss;
+            return _ended;
+        }
+    }
 
     public void Configure(HaloDeskOptions value)
     {

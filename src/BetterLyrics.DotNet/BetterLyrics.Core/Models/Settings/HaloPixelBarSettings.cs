@@ -45,6 +45,15 @@ public sealed record HaloRhythmSettings
 public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bool Phrases = false, bool Reminders = false)
 {
     // 不改变旧配置的对齐方式或提高设备写入频率。
+    // 七个稳定槽位；旧版、重复或损坏的顺序回退到原排列，不改变原来的总开关。
+    public const string DefaultOrder = "1234567";
+    public string Order
+    {
+        get;
+        init => field = value is { Length: 7 } && DefaultOrder.All(value.Contains) ? value : DefaultOrder;
+    } = DefaultOrder;
+    public int Hidden { get; init => field = value & 127; }
+    public bool Visible(int slot) => (Hidden & (1 << (slot - 1))) == 0;
     public bool Desk { get; init; }
     public int Face { get; init => field = Math.Clamp(value, 0, 2); }
     public bool CenterTimeOnly { get; init; }

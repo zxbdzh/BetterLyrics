@@ -156,4 +156,54 @@ public class HaloDeskTests
         desk.Configure(new());
         Assert.Null(desk.Snapshot(Today, 70000, utc, true).Weather);
     }
+
+    [Fact]
+    public void CustomOrderKeepsStableSlotsAndConsecutivePhrases()
+    {
+        var home = new HaloClockHome { Computer = (12, 34), Desk = new(null, "晴", null, null, null) };
+        home.SetPhrases(["甲", "乙"]);
+        var theme = new HaloClockTheme(false, true, true) { Desk = true, Order = "3712456", Hidden = 1 };
+        Assert.EndsWith("晴", home.Render(theme, Today, 0));
+        Assert.Contains("4 页 · 一轮 20 秒 · 下一页 短句", home.RotationSummary());
+        home.Pin();
+        home.Desk = default;
+        Assert.Equal("10:30", home.Render(new(), Today, 6000));
+        home.Next(6000);
+        Assert.EndsWith("甲", home.Render(new(), Today, 6000));
+        home.Next(6100);
+        Assert.EndsWith("乙", home.Render(new(), Today, 6100));
+        home.Next(6200);
+        Assert.EndsWith("内存 34%", home.Render(new(), Today, 6200));
+        home.Auto();
+        Assert.EndsWith("CPU 12%", home.Render(theme with { Order = "1111111", Hidden = 0 }, Today, 6300));
+    }
+
+    [Fact]
+    public void CompletionPersistsWithoutPollingUntilClearedOrRestarted()
+    {
+        var desk = new HaloDesk(new());
+        desk.SetTimer(new(0, null, 5000));
+        Assert.Null(desk.Completion(Today, 4999));
+        Assert.Equal(Today.AddSeconds(-15), desk.Completion(Today, 20000));
+        Assert.Equal(Today.AddSeconds(-15), desk.Completion(Today.AddMinutes(1), 80000, true));
+        Assert.Null(desk.Completion(Today.AddMinutes(2), 140000));
+        desk.SetTimer(new(0, null, 2000));
+        Assert.Equal(Today, desk.Completion(Today, 2000));
+        desk.SetTimer(new(2001, null, 0));
+        Assert.Null(desk.Completion(Today, 4000));
+    }
+
+    [Theory]
+    [InlineData(0, "正在显示")]
+    [InlineData(1, "还差 2 秒")]
+    [InlineData(2, "还差 0.25 秒")]
+    [InlineData(3, "即将失效")]
+    [InlineData(4, "正在显示")]
+    public void ReminderScenariosExplainOriginalDecision(int sample, string reason)
+    {
+        using var screen = new HaloScreenSimulator(new(), new(), [], HaloPreviewScene.Reminder, 0) { NoticeExample = sample };
+        var text = screen.Render(Today, 0).Text;
+        Assert.Contains(reason, screen.Home.NoticeReason);
+        Assert.Equal(sample is 0 or 4, text.Contains("待处理"));
+    }
 }

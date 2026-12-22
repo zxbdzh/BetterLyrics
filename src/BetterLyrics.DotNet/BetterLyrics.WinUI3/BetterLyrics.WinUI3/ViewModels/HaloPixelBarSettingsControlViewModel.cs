@@ -56,7 +56,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         LoadDesk();
         LoadClockDraft();
         var clock = SavedClock;
-        PreviewPeriod = ReferenceEquals(clock.At(DateTime.Now.TimeOfDay), clock.Night) ? 1 : 0;
+        var scene = _lastScene;
+        Section = _lastSection;
+        PreviewPeriod = scene ?? (ReferenceEquals(clock.At(DateTime.Now.TimeOfDay), clock.Night) ? 1 : 0);
+        SyncSection();
     }
 
     private HaloClockSettings SavedClock => Settings.ClockHome is { IsValid: true } saved ? saved : new();
@@ -64,6 +67,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     private void LoadClockDraft()
     {
         var clock = SavedClock;
+        (_orders[0], _orders[1]) = (clock.Day.Order, clock.Night.Order);
+        (_hidden[0], _hidden[1]) = (clock.Day.Hidden, clock.Night.Hidden);
+        LoadOrder();
         DayStart = clock.DayStart;
         NightStart = clock.NightStart;
         (DayDate, DayComputer, DayPhrases, DayReminders) = clock.Day;
@@ -165,13 +171,14 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         Enabled = true, DayStart = DayStart, NightStart = NightStart,
         Day = new(DayDate, DayComputer, DayPhrases, DayReminders)
-            { Face = DayFace, Desk = DayDesk, CenterTimeOnly = DayCenterTime, RotationSeconds = DayRotationSeconds },
+            { Order = _orders[0], Hidden = _hidden[0], Face = DayFace, Desk = DayDesk, CenterTimeOnly = DayCenterTime, RotationSeconds = DayRotationSeconds },
         Night = new(NightDate, NightComputer, NightPhrases, NightReminders)
-            { Face = NightFace, Desk = NightDesk, CenterTimeOnly = NightCenterTime, RotationSeconds = NightRotationSeconds }
+            { Order = _orders[1], Hidden = _hidden[1], Face = NightFace, Desk = NightDesk, CenterTimeOnly = NightCenterTime, RotationSeconds = NightRotationSeconds }
     };
 
     partial void OnPreviewPeriodChanged(int value)
     {
+        SyncSection();
         if (IsHerdrPreview) _nextHerdrCheck = 0;
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
     }
@@ -217,8 +224,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         CanSaveClock = _validDraft && (HasClockChanges || Settings.Enable && !saved.Enabled);
         IsLyricDemo = PreviewPeriod == (int)HaloPreviewScene.Lyrics;
         UpdateDesk(_simulator, now);
+        _simulator.NoticeExample = NoticeExample;
         if (IsHerdrPreview) _simulator.UpdateHerdr(_herdrSnapshot, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         RenderPreviewFrame(_simulator, now);
+        RotationInfo = InRotation ? _simulator.Home.RotationSummary() : "";
         CanPreviewNext = !FastPreview && _simulator.Home.CanAdvance;
         RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : "暂停轮播";
         PreviewHint = (HaloPreviewScene)PreviewPeriod switch
@@ -230,11 +239,11 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Speaker => EditingEq ? "均衡器曲线 · 从左至右为低到高频，虚线为 0 dB"
                 : "仅模拟 USB 和蓝牙切换，不改变系统或音响声音。选择 DIY 可调节均衡器。",
             HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
-            HaloPreviewScene.Reminder => "待处理数量仅为示例",
+            HaloPreviewScene.Reminder => "模拟新等待 · " + _simulator.Home.NoticeReason,
             HaloPreviewScene.Herdr when _simulator.LiveCount == null => CanInstallHerdr
                 ? "请先在「自定义时钟页」添加 Herdr 提醒栏" : HerdrStatus,
             HaloPreviewScene.Herdr when _simulator.LiveCount == 0 => "已连接 · 暂无待处理事项",
-            HaloPreviewScene.Herdr => "本机实时数量 · 音响只在有新等待时提醒 5 秒",
+            HaloPreviewScene.Herdr => ReminderInfo,
             HaloPreviewScene.Lyrics when !_simulator.IsPaused => "无声演示 · 可拖动进度，暂停后预览自定义时钟",
             HaloPreviewScene.Lyrics when !clock.IsValid => "时段设置无效，请调整白天和夜间的开始时间",
             HaloPreviewScene.Lyrics when _simulator.ShowingHome => "已返回时钟草稿 · 拖动可调整续播位置",
@@ -340,6 +349,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         var connected = _haloPixelBarService.IsDeviceConnected;
         RefreshTargets(connected);
+        ReminderInfo = _haloPixelBarService.ReminderStatus;
         var yielded = _haloPixelBarService.HasYielded;
         var actions = _haloPixelBarService.ClockActions;
         CanNextPage = actions.Next;

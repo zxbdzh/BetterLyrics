@@ -327,6 +327,15 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     }
 
     internal object? ConnectionId { get { lock (_sync) return _device?.ConnectionId; } }
+    internal string ReminderStatus
+    {
+        get
+        {
+            lock (_sync) return !IsDeviceConnected ? "未连接音响 · 实时读数仅供预览" : _locked ? "锁屏期间暂停提醒"
+                : HasYielded || IsPreviewing ? "屏幕已让出或正在预览" : !Settings.ClockHome.Enabled ? "自定义时钟未启用"
+                : _display?.Home.NoticeReason ?? "等待时钟启动";
+        }
+    }
     internal string TargetStatus { get { lock (_sync) return _device?.Status ?? "离线 · 仅本机预览"; } }
     internal string[] Targets { get { lock (_sync) return _device?.Choices ?? []; } }
     internal void ChooseTarget(string path)
