@@ -74,11 +74,14 @@ public static class Protocol
     public static bool MatchesDeviceUsagePage(uint usage) =>
         (usage >> 16) == DeviceUsagePage;
 
+    internal const int LineCells = 32;
+    internal static int RuneWidth(Rune rune) => rune.Value > 0x2E80 ? 2 : 1;
+
     public static int DisplayWidth(string text)
     {
         var width = 0;
         foreach (var rune in text.EnumerateRunes())
-            width += rune.Value > 0x2E80 ? 2 : 1;
+            width += RuneWidth(rune);
         return width;
     }
 

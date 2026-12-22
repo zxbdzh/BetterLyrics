@@ -89,7 +89,7 @@ public sealed class DisplayEngine : IDisposable
             _showingClock = false;
             _lastText = text.Trim();
             _lastLineStartMs = double.NaN;
-            if (Protocol.DisplayWidth(_lastText) > (fixedLine ? 32 : _settings.ScrollThreshold) ||
+            if (Protocol.DisplayWidth(_lastText) > (fixedLine ? Protocol.LineCells : _settings.ScrollThreshold) ||
                 !Protocol.FitsSinglePacket(_lastText))
                 StartMarquee(_lastText, 0, 0, null);
             else
@@ -320,7 +320,7 @@ public sealed class DisplayEngine : IDisposable
         while (lastStart > 0)
         {
             var rune = runes[lastStart - 1];
-            var width = rune.Value > 0x2E80 ? 2 : 1;
+            var width = Protocol.RuneWidth(rune);
             if (tailWidth + width > threshold || tailBytes + rune.Utf8SequenceLength > Protocol.TextByteBudget)
                 break;
             tailWidth += width;
@@ -385,7 +385,7 @@ public sealed class DisplayEngine : IDisposable
         for (var index = start; index < runes.Length; index++)
         {
             var rune = runes[index];
-            var runeWidth = rune.Value > 0x2E80 ? 2 : 1;
+            var runeWidth = Protocol.RuneWidth(rune);
             if (width + runeWidth > threshold || bytes + rune.Utf8SequenceLength > Protocol.TextByteBudget)
                 break;
             width += runeWidth;
@@ -403,7 +403,7 @@ public sealed class DisplayEngine : IDisposable
         for (var index = start; index < runes.Length; index++)
         {
             var rune = runes[index];
-            var runeWidth = rune.Value > 0x2E80 ? 2 : 1;
+            var runeWidth = Protocol.RuneWidth(rune);
             if (width + runeWidth > threshold || bytes + rune.Utf8SequenceLength > Protocol.TextByteBudget)
                 break;
             width += runeWidth;
@@ -434,7 +434,7 @@ public sealed class DisplayEngine : IDisposable
         var charSplit = 0;
         foreach (var rune in runes)
         {
-            var runeWidth = rune.Value > 0x2E80 ? 2 : 1;
+            var runeWidth = Protocol.RuneWidth(rune);
             if (width + runeWidth > halfWidth) break;
             width += runeWidth;
             charSplit += rune.Utf16SequenceLength;

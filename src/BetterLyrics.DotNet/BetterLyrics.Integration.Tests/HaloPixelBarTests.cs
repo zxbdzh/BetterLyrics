@@ -721,6 +721,76 @@ public class HaloPixelBarTests
         Assert.Equal("21:08  周五 12/20    CPU 0%", home.Render(clock.Day, Daytime, 6003));
     }
 
+    [Fact]
+    public void SimulatorMatchesPhotographedWidthsAndLeavesTheSavedClockOff()
+    {
+        var settings = new HaloPixelBarSettings();
+        var draft = settings.ClockHome with { Enabled = true, Day = new(Date: true) };
+        var local = new DateTime(2026, 12, 21, 22, 34, 0);
+        using var night = new HaloScreenSimulator(settings, draft, [], HaloPreviewScene.Night, 0);
+        using var day = new HaloScreenSimulator(settings, draft, [], HaloPreviewScene.Day, 0);
+
+        var time = night.Render(local, 0);
+        var date = day.Render(local.AddMinutes(-103), 0);
+        Assert.Equal(("22:34", 0, 5), (time.Text, time.Left, time.Cells));
+        Assert.Equal(("20:51  周一 12/21", 0, 17), (date.Text, date.Left, date.Cells));
+        Assert.Equal("08:00  周一 12/21", day.Render(local, 1).Text);
+        Assert.False(settings.Enable);
+        Assert.False(settings.ClockHome.Enabled);
+    }
+
+    [Fact]
+    public void SimulatorPagesAndHoldsTheDraftWithoutUsingTheLyricAlignmentOrScrollThreshold()
+    {
+        var clock = new HaloClockSettings { Enabled = true };
+        var settings = new HaloPixelBarSettings { ClockHome = clock, TextAlignment = 2, ScrollThreshold = 4 };
+        using var sim = new HaloScreenSimulator(settings, clock, ["起身喝一杯温水"], HaloPreviewScene.Day, 100);
+        const string prefix = "21:08  周五 12/20    ";
+        var first = sim.Render(Daytime, 100);
+        Assert.Equal((prefix + "CPU 18%", 0, 28), (first.Text, first.Left, first.Cells));
+        Assert.Equal(first, sim.Render(Daytime, 5099));
+        Assert.Equal(prefix + "内存 62%", sim.Render(Daytime, 5100).Text);
+        sim.Home.Pin();
+        sim.Home.Next(5200);
+        Assert.Equal(prefix + "起身喝一杯", sim.Render(Daytime, 15200).Text);
+        sim.Home.Next(15300);
+        Assert.Equal(prefix + "温水", sim.Render(Daytime, 15300).Text);
+        sim.Home.Auto();
+        Assert.Equal(first, sim.Render(Daytime, 15400));
+    }
+
+    [Fact]
+    public void PreviewReminderDoesNotLeakIntoOtherSimulatedScenes()
+    {
+        var settings = new HaloPixelBarSettings();
+        var clock = settings.ClockHome;
+        using var reminder = new HaloScreenSimulator(settings, clock, [], HaloPreviewScene.Reminder, 0);
+        using var progress = new HaloScreenSimulator(settings, clock, [], HaloPreviewScene.Progress, 0);
+        Assert.Equal("21:08  待处理 2", reminder.Render(Daytime, 0).Text);
+        Assert.Equal("21:08  02:15/04:30", progress.Render(Daytime, 4999).Text);
+        Assert.Equal("21:08  02:20/04:30", progress.Render(Daytime, 5000).Text);
+    }
+
+    [Fact]
+    public async Task SimulatorUsesRealCountdownAndLyricPacketsAndRestartsTheDemo()
+    {
+        var settings = new HaloPixelBarSettings { TextAlignment = 2 };
+        using var sim = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Lyrics, 0);
+        var first = sim.Render(Daytime, 0);
+        Assert.Equal(("3", 124), (first.Text, first.Left));
+        Assert.Equal("2", sim.Render(Daytime, 1000).Text);
+        Assert.Equal("1", sim.Render(Daytime, 2000).Text);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var lyric = sim.Render(Daytime, 3000);
+        while (lyric.Text == "1")
+        {
+            await Task.Delay(10, timeout.Token);
+            lyric = sim.Render(Daytime, 3000);
+        }
+        Assert.Equal(("风把晚霞吹向海面", 128), (lyric.Text, lyric.Left));
+        Assert.Equal(first, sim.Render(Daytime, 11000));
+    }
+
     [Theory]
     [InlineData("天青色等烟雨而我在等你呀!")]
     [InlineData("1234567890🌿a很长的短句")]

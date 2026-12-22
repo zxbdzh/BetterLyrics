@@ -105,7 +105,7 @@ internal sealed class HaloClockHome
         {
             var next = part + rune.ToString();
             var frame = WithDate(default, next);
-            if (Protocol.DisplayWidth(frame) <= 32 && Protocol.FitsSinglePacket(frame))
+            if (Protocol.DisplayWidth(frame) <= Protocol.LineCells && Protocol.FitsSinglePacket(frame))
             {
                 part = next;
                 continue;

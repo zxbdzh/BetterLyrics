@@ -207,7 +207,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         List<CharTiming>? timings = null;
         if (settings.LyricMode == 0 && line.IsPrimaryHasRealSyllableInfo && line.PrimaryChars.Count > 0)
             timings = line.PrimaryChars.Select(c => new CharTiming(c.Text, c.StartMs, c.DurationMs)).ToList();
-        var layout = settings.DuetAlignment && Protocol.DisplayWidth(text) <= Math.Min(32, settings.ScrollThreshold)
+        var layout = settings.DuetAlignment && Protocol.DisplayWidth(text) <= Math.Min(Protocol.LineCells, settings.ScrollThreshold)
             && Protocol.FitsSinglePacket(text) ? cue.Layout : null;
         engine.SendLyric(text, positionMs, duration, timings, 1, line.StartMs, rewind, layout);
     }
@@ -231,7 +231,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         ShowCaption(HaloClockHome.Progress(local, _progressAt, durationMs), fixedLine: true, progress: true);
     }
 
-    private void ShowCaption(string text, bool fixedLine = false, bool progress = false)
+    internal void ShowCaption(string text, bool fixedLine = false, bool progress = false)
     {
         if (!progress) _progressAt = double.NaN;
         if (text == _caption && fixedLine == _fixedLine) return;
