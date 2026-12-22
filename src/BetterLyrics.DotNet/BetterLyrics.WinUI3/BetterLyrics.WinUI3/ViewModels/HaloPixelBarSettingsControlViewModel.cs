@@ -228,6 +228,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         IsLyricDemo = PreviewPeriod == (int)HaloPreviewScene.Lyrics;
         UpdateDesk(_simulator, now);
         _simulator.NoticeExample = NoticeExample;
+        _simulator.PixelFace = PixelFace;
         if (IsHerdrPreview) _simulator.UpdateHerdr(_herdrSnapshot, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         RenderPreviewFrame(_simulator, now);
         RotationInfo = InRotation ? _simulator.Home.RotationSummary() : "";
@@ -237,6 +238,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : CanToggleRotation ? "暂停轮播" : "手柄槽位不可固定";
         PreviewHint = (HaloPreviewScene)PreviewPeriod switch
         {
+            HaloPreviewScene.PixelClock when PixelFace == 2 => "山景随日夜时段切换，时段无效时使用默认时间。仅在电脑上显示。",
+            HaloPreviewScene.PixelClock => "使用电脑本地时间，仅在模拟器显示。不会改变日夜轮播或音响内置时钟。",
             HaloPreviewScene.Desk when _simulator.Home.Desk.Timer != null => "计时中不轮播 · 锁屏和歌词优先",
             HaloPreviewScene.Desk => PreviewFrame.Cells == 5 ? "请在「桌面信息」中选择并保存内容" : "本机桌面信息 · 可在日夜时钟中启用",
             _ when IsPixelPreview => PixelHint,

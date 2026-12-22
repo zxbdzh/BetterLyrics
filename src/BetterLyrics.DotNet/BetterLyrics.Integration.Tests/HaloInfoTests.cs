@@ -222,4 +222,48 @@ public class HaloInfoTests
         Assert.Equal(0, stream.Position);
         Assert.Equal(30, HaloMeeting.Import(Calendar.Replace(";COUNT=3", ""), Morning, true).Length);
     }
+
+    [Fact]
+    public void PixelCalendarRollsOverAtMidnightAndHasTextForAccessibility()
+    {
+        var settings = new HaloPixelBarSettings();
+        using var screen = new HaloScreenSimulator(settings, new(), [], HaloPreviewScene.PixelClock, 0);
+        var start = new DateTime(2028, 2, 29, 23, 59, 59);
+        var last = screen.Render(start, 0);
+        var next = screen.Render(start.AddSeconds(1), 1000);
+        Assert.Equal("23:59:59  02/29", last.Text);
+        Assert.Equal("00:00:00  03/01", next.Text);
+        Assert.False(last.Pixels!.Empty);
+        Assert.True(next.Pixels![151, 20]);
+        Assert.NotEqual(HaloPixels.Encode([last.Pixels], 100), HaloPixels.Encode([next.Pixels], 100));
+        Assert.False(settings.Enable || screen.Home.CanAdvance);
+    }
+
+    [Fact]
+    public void AnalogHandFollowsLocalSecondsEvenAfterSkippingTicks()
+    {
+        var noon = Morning.Date.AddHours(12);
+        var before = HaloPixelClock.Draw(noon, 1, false);
+        var after = HaloPixelClock.Draw(noon.AddSeconds(15), 1, false);
+        Assert.Equal("12:00:15", after.Text);
+        Assert.False(before.Pixels![46, 15]);
+        Assert.True(after.Pixels![46, 15]);
+        Assert.True(after.Pixels[35, 5]);
+    }
+
+    [Fact]
+    public void MountainFaceUsesTheDraftScheduleAndFallsBackIfInvalid()
+    {
+        var clock = new HaloClockSettings { DayStart = TimeSpan.FromHours(18), NightStart = TimeSpan.FromHours(9) };
+        using var screen = new HaloScreenSimulator(new(), clock, [], HaloPreviewScene.PixelClock, 0) { PixelFace = 2 };
+        var day = screen.Render(Morning.AddSeconds(-1), 0);
+        var night = screen.Render(Morning, 1000);
+        Assert.Equal("08:59 白天", day.Text);
+        Assert.Equal("09:00 夜间", night.Text);
+        Assert.True(day.Pixels![31, 8]);
+        Assert.False(night.Pixels![31, 8]);
+        Assert.NotEqual(day.Tint, night.Tint);
+        using var invalid = new HaloScreenSimulator(new(), clock with { DayStart = clock.NightStart }, [], HaloPreviewScene.PixelClock, 0) { PixelFace = 2 };
+        Assert.Equal("09:00 白天", invalid.Render(Morning, 0).Text);
+    }
 }

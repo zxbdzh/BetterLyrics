@@ -10,9 +10,9 @@ namespace BetterLyrics.WinUI3.ViewModels;
 
 public partial class HaloPixelBarSettingsControlViewModel
 {
-    private static readonly int[][] Sections = [[0, 1, 6, 3, 5], [4, 2, 7, 8, 9], [10, 12, 4], [11]];
+    private static readonly int[][] Sections = [[0, 1, 6, 3, 5, 13], [4, 2, 7, 8, 9], [10, 12, 4], [11]];
     private static readonly string[] Scenes = ["白天时钟", "夜间时钟", "播放进度", "提醒示例", "歌词演示", "Herdr 实时",
-        "桌面信息", "自定义频谱", "导入动画", "像素宠物", "氛围灯演示", "模拟音响", "节奏对照"];
+        "桌面信息", "自定义频谱", "导入动画", "像素宠物", "氛围灯演示", "模拟音响", "节奏对照", "像素钟面"];
     private static int? _lastScene;
     private static int _lastSection;
     private bool _syncingScene;
@@ -24,6 +24,12 @@ public partial class HaloPixelBarSettingsControlViewModel
     public bool InReminder => PreviewPeriod == (int)HaloPreviewScene.Reminder;
     public bool InSignal => IsHerdrPreview || IsLyricDemo;
     public bool InRotation => PreviewPeriod is 0 or 1;
+    public bool InPixelClock => PreviewPeriod == (int)HaloPreviewScene.PixelClock;
+    [ObservableProperty] public partial int PixelFace { get; set; }
+    partial void OnPixelFaceChanged(int value)
+    {
+        if (InPixelClock && _statusTimer != null) RefreshClockPreview();
+    }
     public int Section
     {
         get;
@@ -55,6 +61,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         _lastSection = Section;
         OnPropertyChanged(nameof(SceneIndex));
         OnPropertyChanged(nameof(InRotation));
+        OnPropertyChanged(nameof(InPixelClock));
         OnPropertyChanged(nameof(InReminder));
         OnPropertyChanged(nameof(InSignal));
         if (InRotation) EditNight = PreviewPeriod == 1;

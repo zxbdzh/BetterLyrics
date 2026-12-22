@@ -50,6 +50,12 @@
                             </ComboBox>
                             <ComboBox AutomationProperties.Name="模拟场景" Width="136" ItemsSource="{x:Bind ViewModel.SceneNames, Mode=OneWay}"
                                       SelectedIndex="{x:Bind ViewModel.SceneIndex, Mode=TwoWay}" />
+                            <ComboBox AutomationProperties.Name="像素钟面样式" Visibility="{x:Bind ViewModel.InPixelClock, Mode=OneWay}"
+                                      SelectedIndex="{x:Bind ViewModel.PixelFace, Mode=TwoWay}">
+                                <ComboBoxItem Content="翻页日历" />
+                                <ComboBoxItem Content="指针与秒数" />
+                                <ComboBoxItem Content="昼夜山景" />
+                            </ComboBox>
                             <ComboBox AutomationProperties.Name="模拟间奏" Visibility="{x:Bind ViewModel.InReminder, Mode=OneWay}"
                                       SelectedIndex="{x:Bind ViewModel.NoticeExample, Mode=TwoWay}">
                                 <ComboBoxItem Content="8 秒 · 预留倒数" />
