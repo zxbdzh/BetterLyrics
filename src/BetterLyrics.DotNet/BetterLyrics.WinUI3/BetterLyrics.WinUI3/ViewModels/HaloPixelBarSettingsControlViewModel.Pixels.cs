@@ -46,18 +46,20 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial string FileHint { get; set; } = "";
     [ObservableProperty] public partial bool HasFrames { get; set; }
     private bool _pausedFrames;
-    private string PixelHint => IsSpectrum ? _audioName ?? "合成样本 · 可选本机 WAV 前 2 秒，不播放声音"
+    private string PixelHint => IsSpectrum ? _audioName ?? "合成样本 · 可选本机 WAV 任意 2 秒，不播放声音"
         : IsPet ? "像素猫 · 可导出短动画"
-        : _imageName ?? "导入 PNG、GIF 或 .wire 点阵文件，最多取前 20 帧";
+        : _imageName ?? "打开 PNG、GIF、.wire 或 .haloart 工程 · 最多输出 20 帧";
 
     private void SelectPixels(HaloPreviewScene scene)
     {
         if (IsAnimation) _animationDelay = FrameInterval;
         _generation++;
         OpenArtCommand.Cancel();
+        ClearImport();
         IsPet = scene == HaloPreviewScene.Pet;
         IsAnimation = scene == HaloPreviewScene.Animation;
         IsSpectrum = scene == HaloPreviewScene.Spectrum;
+        OnPropertyChanged(nameof(CanSeekWave));
         IsPixelPreview = IsPet || IsAnimation || IsSpectrum;
         _frames = [];
         _dirty = IsPixelPreview;
@@ -90,6 +92,16 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void DrawPixels(long now)
     {
+        if (PendingImport)
+        {
+            if (_clipFrames.Length > 0)
+            {
+                var frame = (int)((now - _clipAt) / Math.Max(1, _selection!.Delay) % _clipFrames.Length);
+                PreviewFrame = new($"选段 {frame + 1}/{_clipFrames.Length}", Protocol.Layout.Center) { Pixels = _clipFrames[frame] };
+            }
+            else PreviewFrame = new("请调整选段", Protocol.Layout.Center);
+            return;
+        }
         if (_dirty)
         {
             _dirty = false;
@@ -128,7 +140,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void PlayFrame(string action)
     {
-        if (!IsPixelPreview || !HasFrames) return;
+        if (!IsPixelPreview || !HasFrames || PendingImport) return;
         _pausedFrames = action != "Toggle" || !_pausedFrames;
         FrameAction = _pausedFrames ? "播放" : "暂停";
         if (action == "Next") _index = (_index + 1) % _frames.Length;
@@ -139,7 +151,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void EditFrame(string action)
     {
-        if (!IsAnimation || _art == null || OpenArtCommand.IsRunning) return;
+        if (!IsAnimation || _art == null || OpenArtCommand.IsRunning || PendingImport) return;
         if (action == "Undo" && _undo.Count > 0)
         {
             var step = _undo[^1];
@@ -193,10 +205,97 @@ public partial class HaloPixelBarSettingsControlViewModel
         RefreshClockPreview();
     }
 
+    private HaloWave? _clip;
+    private string? _wavePath;
+    public bool CanSeekWave => IsSpectrum && _wavePath != null;
+    [ObservableProperty] public partial int WaveOffset { get; set; }
+    [ObservableProperty] public partial int WaveMax { get; set; } = 1;
+    public string WaveTime => $"{WaveOffset / 1000d:0.###} 秒起 · 取 2 秒，不足补静音";
+    partial void OnWaveOffsetChanged(int value) => OnPropertyChanged(nameof(WaveTime));
+    [ObservableProperty] public partial bool Nearest { get; set; }
+    [ObservableProperty] public partial bool PendingImport { get; set; }
+    [ObservableProperty] public partial int Sampling { get; set; } = 1;
+    [ObservableProperty] public partial int CutStart { get; set; }
+    [ObservableProperty] public partial int CutEnd { get; set; } = 100;
+    [ObservableProperty] public partial int CutLimit { get; set; } = 100;
+    [ObservableProperty] public partial string ImportSummary { get; set; } = "";
+    [ObservableProperty] public partial bool CanConfirm { get; set; }
+    public bool EditPixels => !PendingImport;
+    partial void OnPendingImportChanged(bool value) => OnPropertyChanged(nameof(EditPixels));
+    private HaloPixelArt? _sourceArt, _selection;
+    private HaloPixels[] _clipFrames = [];
+    private long _clipAt;
+    private bool _append;
+    private int _appendInterval;
+    private string _pendingName = "";
+    public bool CustomCut => Sampling == 2;
+    partial void OnSamplingChanged(int value) { OnPropertyChanged(nameof(CustomCut)); SampleImport(); }
+    partial void OnCutStartChanged(int value) => SampleImport();
+    partial void OnCutEndChanged(int value) => SampleImport();
+
+    private void ClearImport()
+    {
+        _sourceArt = _selection = null;
+        _clipFrames = [];
+        _pendingName = "";
+        PendingImport = CanConfirm = false;
+    }
+
+    private void SampleImport()
+    {
+        if (_sourceArt == null) return;
+        var available = HaloPixels.Limit - (_append ? _art!.Count : 0);
+        var start = CustomCut ? CutStart : 0;
+        var end = CustomCut ? CutEnd : _sourceArt.Duration;
+        bool head = Sampling == 0;
+        CanConfirm = false;
+        _selection = null;
+        _clipFrames = [];
+        if (_sourceArt.HeadOnly && !head) { ImportSummary = "超出解码预算，只可选择保留开头。"; return; }
+        if (start < 0 || end <= start || end > _sourceArt.Duration || available < 1)
+        {
+            ImportSummary = $"请选择 0–{_sourceArt.Duration} 毫秒内的有效片段。";
+            return;
+        }
+        _selection = _sourceArt.SelectFrames(head, start, end, available, _append ? _appendInterval : null);
+        _clipFrames = _selection.Convert(_append ? Threshold : 128, _append && InvertArt);
+        _clipAt = Environment.TickCount64;
+        var time = _selection.Count * _selection.Delay;
+        ImportSummary = (_sourceArt.HeadOnly ? "超过解码预算 · 只读开头 " : "源 ") +
+            $"{_sourceArt.Count} 帧 / {_sourceArt.Duration} ms → {_selection.Count} 帧 × {_selection.Delay} ms = {time} ms · 剩余容量 {available} 帧" +
+            (time == end - start ? "" : head ? " · 仅保留开头并统一间隔" : " · 时长会改变") +
+            (_sourceArt.UsedFallback ? " · 零间隔按 100 ms" : "") + (_append ? " · 将追加" : " · 将替换");
+        CanConfirm = true;
+    }
+
+    [RelayCommand]
+    private void FinishImport(string action)
+    {
+        if (!PendingImport) return;
+        var selected = _selection;
+        var name = _pendingName;
+        ClearImport();
+        if (action == "Confirm" && selected != null)
+        {
+            if (_append) { ApplyEdit(HaloFrameEdit.Append, selected); return; }
+            RememberAnimation();
+            _art = selected;
+            _imageName = name;
+            FrameInterval = selected.Delay;
+            Threshold = 128;
+            InvertArt = false;
+            _index = 0;
+            _pausedFrames = false;
+            FrameAction = "暂停";
+        }
+        _dirty = true;
+        RefreshClockPreview();
+    }
+
     [RelayCommand]
     private async Task OpenArtAsync(string? mode, CancellationToken token)
     {
-        if (!IsAnimation && !IsSpectrum) return;
+        if (PendingImport || !IsAnimation && !IsSpectrum) return;
         var generation = _generation;
         var wave = IsSpectrum;
         var append = mode == "Append";
@@ -205,25 +304,60 @@ public partial class HaloPixelBarSettingsControlViewModel
         try
         {
             var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
-            var (_, path) = await picker.PickSingleFileAsync(wave ? [".wav"] : [".png", ".gif", ".wire"], WindowType.SettingsWindow);
+            var offset = wave && mode == "Seek" ? WaveOffset : 0;
+            var path = wave && mode == "Seek" ? _wavePath : (await picker.PickSingleFileAsync(
+                wave ? [".wav"] : [".png", ".gif", ".wire", ".haloart"], WindowType.SettingsWindow)).path;
             if (path == null || generation != _generation || token.IsCancellationRequested) return;
             FileHint = "正在读取…";
             HaloSpectrum? audio = null;
+            HaloWave? clip = null;
             HaloPixelArt? image = null;
+            var nearest = Nearest;
+            int threshold = 128;
+            bool invert = false;
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+            budget.CancelAfter(TimeSpan.FromSeconds(15));
             await Task.Run(() =>
             {
                 using var file = File.OpenRead(path);
-                if (wave) audio = HaloSpectrum.FromWave(file, token);
-                else image = HaloPixelArt.Load(file, Path.GetExtension(path).Equals(".wire", StringComparison.OrdinalIgnoreCase), token);
+                if (wave)
+                {
+                    clip = HaloWave.Read(file, offset, budget.Token);
+                    audio = HaloSpectrum.FromClip(clip, budget.Token);
+                }
+                else if (Path.GetExtension(path).Equals(".haloart", StringComparison.OrdinalIgnoreCase))
+                    image = HaloPixelArt.OpenProject(file, out threshold, out invert);
+                else image = HaloPixelArt.ReadSource(file, Path.GetExtension(path).Equals(".wire", StringComparison.OrdinalIgnoreCase), budget.Token, nearest);
+                budget.Token.ThrowIfCancellationRequested();
             }, token);
             if (generation != _generation || token.IsCancellationRequested) return;
             if (wave)
             {
                 _spectrum = audio;
-                _audioName = Path.GetFileName(path) + " · 前 2 秒";
+                _wavePath = path;
+                _clip = clip!;
+                WaveMax = Math.Max(1, clip!.LengthMs - 1);
+                WaveOffset = offset;
+                OnPropertyChanged(nameof(CanSeekWave));
+                _audioName = $"{Path.GetFileName(path)} · {offset / 1000d:0.###} 秒起";
             }
             else
             {
+                if (image!.NeedsSampling || image.Count > 1 && Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase))
+                {
+                    _append = append;
+                    _appendInterval = Math.Clamp(FrameInterval, 50, 1000);
+                    Sampling = image.NeedsSampling && !image.HeadOnly ? 1 : 0;
+                    CutStart = 0;
+                    CutLimit = CutEnd = image.Duration;
+                    _sourceArt = image;
+                    _pendingName = Path.GetFileName(path);
+                    PendingImport = true;
+                    FileHint = "";
+                    SampleImport();
+                    RefreshClockPreview();
+                    return;
+                }
                 if (append)
                 {
                     ApplyEdit(HaloFrameEdit.Append, image);
@@ -233,8 +367,8 @@ public partial class HaloPixelBarSettingsControlViewModel
                 _art = image!;
                 _imageName = Path.GetFileName(path) + " · 最多 20 帧，统一帧间隔";
                 FrameInterval = Math.Clamp(_art.Delay, 50, 1000);
-                InvertArt = false;
-                Threshold = 128;
+                InvertArt = invert;
+                Threshold = threshold;
             }
             _dirty = true;
             _index = 0;
@@ -244,16 +378,20 @@ public partial class HaloPixelBarSettingsControlViewModel
         catch (Exception)
         {
             if (generation == _generation) FileHint = wave ? "无法读取，请选用单声道或双声道 PCM WAV。"
-                : "无法读取。请选择不超过 12 MB 的 PNG、GIF 或兼容的 .wire 文件。";
+                : "无法读取。请选择不超过 12 MB 的 PNG、GIF、.haloart 或兼容的 .wire 文件。";
         }
     }
 
     [RelayCommand]
     private async Task ExportArtAsync(string type)
     {
-        if (!IsPixelPreview || !HasFrames) return;
+        if (!IsPixelPreview || !HasFrames || PendingImport) return;
         var generation = _generation;
         bool gif = type == "gif";
+        bool project = type == "project";
+        if (project && !IsAnimation) return;
+        int threshold = Threshold;
+        bool invert = InvertArt;
         DrawPixels(Environment.TickCount64);
         var frames = _frames;
         if (frames.Length == 0) return;
@@ -265,12 +403,13 @@ public partial class HaloPixelBarSettingsControlViewModel
             var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
             var (_, path) = await picker.PickSaveFileAsync(
                 new System.Collections.Generic.Dictionary<string, System.Collections.Generic.IList<string>>
-                    { [gif ? "GIF 动图" : "PixelBar 点阵"] = [gif ? ".gif" : ".wire"] },
+                    { [project ? "花再动画工程" : gif ? "GIF 动图" : "PixelBar 点阵"] = [project ? ".haloart" : gif ? ".gif" : ".wire"] },
                 "Halo", WindowType.SettingsWindow);
             if (path == null || generation != _generation) return;
-            var data = await Task.Run(() => gif ? HaloPixelArt.Gif(frames, delay) : HaloPixels.Encode(frames, delay, category));
+            var data = await Task.Run(() => project ? exporting!.Project(delay, threshold, invert)
+                : gif ? HaloPixelArt.Gif(frames, delay) : HaloPixels.Encode(frames, delay, category));
             await File.WriteAllBytesAsync(path, data);
-            if (generation == _generation && _art == exporting) FileHint = $"已导出 {frames.Length} 帧到本机。";
+            if (generation == _generation && _art == exporting) FileHint = project ? "已另存可编辑工程。" : $"已导出 {frames.Length} 帧到本机。";
         }
         catch (Exception) { if (generation == _generation) FileHint = "文件保存失败，请检查目标目录。"; }
     }

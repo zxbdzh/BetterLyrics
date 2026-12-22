@@ -243,7 +243,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Herdr when _simulator.LiveCount == null => CanInstallHerdr
                 ? "请先在「自定义时钟页」添加 Herdr 提醒栏" : HerdrStatus,
             HaloPreviewScene.Herdr when _simulator.LiveCount == 0 => "已连接 · 暂无待处理事项",
-            HaloPreviewScene.Herdr => ReminderInfo,
+            HaloPreviewScene.Herdr => "本机实时数量 · " + ReminderInfo,
             HaloPreviewScene.Lyrics when !_simulator.IsPaused => "无声演示 · 可拖动进度，暂停后预览自定义时钟",
             HaloPreviewScene.Lyrics when !clock.IsValid => "时段设置无效，请调整白天和夜间的开始时间",
             HaloPreviewScene.Lyrics when _simulator.ShowingHome => "已返回时钟草稿 · 拖动可调整续播位置",
@@ -546,6 +546,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         FindCityCommand.Cancel();
         AudioInfo = AudioIdle;
         SelectPixels(HaloPreviewScene.Day);
+        _clip = null;
+        _wavePath = null;
+        _undo.Clear();
         _spectrum = null;
         _art = null;
         _audioName = _imageName = null;

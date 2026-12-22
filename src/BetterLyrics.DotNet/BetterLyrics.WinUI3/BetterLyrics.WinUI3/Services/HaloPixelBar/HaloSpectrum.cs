@@ -7,6 +7,38 @@ using static BetterLyrics.WinUI3.Services.HaloPixelBar.HaloPixels;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
+// 单次有界读取；把相同的原始双声道片段交给频谱和灯光，而非重复解码或录音。
+internal sealed record HaloWave(int Rate, int Channels, float[] Samples, int OffsetMs, int LengthMs)
+{
+    public static HaloWave Read(Stream input, int offsetMs, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var wave = new WaveFileReader(input);
+        var format = wave.WaveFormat;
+        int channels = format.Channels, rate = format.SampleRate;
+        if (channels is < 1 or > 2 || rate is < 8000 or > 96000 || offsetMs < 0 ||
+            format.BlockAlign <= 0 || format.BitsPerSample is not (8 or 16 or 24 or 32) ||
+            format.BlockAlign != channels * format.BitsPerSample / 8) throw new InvalidDataException();
+        long start = (long)offsetMs * rate / 1000 * format.BlockAlign;
+        if (start >= wave.Length) throw new InvalidDataException();
+        wave.Position = start;
+        var source = wave.ToSampleProvider();
+        var samples = new float[2 * rate * channels];
+        int used = 0;
+        while (used < samples.Length)
+        {
+            token.ThrowIfCancellationRequested();
+            int count = source.Read(samples.AsSpan(used));
+            if (count == 0) break;
+            used += count;
+        }
+        if (used == 0) throw new InvalidDataException();
+        for (var i = 0; i < used; i++) samples[i] = float.IsFinite(samples[i]) ? Math.Clamp(samples[i], -1, 1) : 0;
+        int lengthMs = checked((int)((wave.Length / format.BlockAlign * 1000 + rate - 1) / rate));
+        return new(rate, channels, samples, offsetMs, lengthMs);
+    }
+}
+
 // 缓存 2 秒的频谱数据。改变显示方式时重排频带，不重新读取音频。
 internal sealed class HaloSpectrum
 {
@@ -39,25 +71,8 @@ internal sealed class HaloSpectrum
                 }
     }
 
-    public static HaloSpectrum FromWave(Stream input, CancellationToken token)
-    {
-        using var wave = new WaveFileReader(input);
-        var channels = wave.WaveFormat.Channels;
-        var rate = wave.WaveFormat.SampleRate;
-        if (channels is < 1 or > 2 || rate is < 8000 or > 96000) throw new InvalidDataException();
-        var source = wave.ToSampleProvider();
-        var samples = new float[2 * rate * channels];
-        var used = 0;
-        while (used < samples.Length)
-        {
-            token.ThrowIfCancellationRequested();
-            int count = source.Read(samples.AsSpan(used));
-            if (count == 0) break;
-            used += count;
-        }
-        if (used == 0) throw new InvalidDataException();
-        return new(rate, channels, samples, token);
-    }
+    public static HaloSpectrum FromWave(Stream input, CancellationToken token) => FromClip(HaloWave.Read(input, 0, token), token);
+    public static HaloSpectrum FromClip(HaloWave wave, CancellationToken token) => new(wave.Rate, wave.Channels, wave.Samples, token);
 
     public static HaloSpectrum Example(CancellationToken token)
     {

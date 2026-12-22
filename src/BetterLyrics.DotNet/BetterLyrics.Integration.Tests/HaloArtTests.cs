@@ -2,6 +2,7 @@ using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using NAudio.Wave;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Gif;
 using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 
@@ -181,5 +182,86 @@ public class HaloArtTests
         Assert.Contains("一二三四五", text);
         Assert.True(Protocol.FitsSinglePacket(text));
         Assert.True(Protocol.DisplayWidth(text) <= 32);
+    }
+
+    [Fact]
+    public void VariableGifPreservesBothPartsAndClipBoundary()
+    {
+        using var gif = new Image<Rgba32>(256, 32);
+        for (var i = 0; i < 40; i++)
+        {
+            var frame = i == 0 ? gif.Frames.RootFrame : gif.Frames.CreateFrame();
+            frame.Metadata.GetGifMetadata().FrameDelay = i < 20 ? 5 : 15;
+            frame[i, 0] = new(255, 255, 255);
+        }
+        using var file = new MemoryStream();
+        gif.SaveAsGif(file);
+        file.Position = 0;
+        var source = HaloPixelArt.ReadSource(file, false, default);
+        Assert.True(source.NeedsSampling);
+        Assert.Equal(4000, source.Duration);
+        var sample = source.SelectFrames(false, 0, 4000);
+        Assert.Equal(200, sample.Delay);
+        var frames = sample.Convert(128, false);
+        Assert.Equal(20, frames.Length);
+        Assert.True(frames[0][2, 0]); // 100 ms 正好在边界
+        Assert.True(frames[4][18, 0]);
+        Assert.True(frames[5][20, 0]);
+        Assert.True(frames[19][39, 0]);
+        Assert.Equal(21280, HaloPixels.Encode(frames, sample.Delay).Length);
+        Assert.True(source.SelectFrames(true, 0, 4000).Convert(128, false)[19][19, 0]);
+        var clip = source.SelectFrames(false, 1000, 2500, 3, 500);
+        Assert.Equal(3, clip.Count);
+        Assert.Equal(500, clip.Delay);
+        Assert.True(clip.Convert(128, false)[0][21, 0]);
+        Assert.Throws<InvalidDataException>(() => source.SelectFrames(false, 2000, 1000));
+        Assert.Throws<InvalidDataException>(() => source.SelectFrames(false, 0, 1000, 0));
+    }
+
+    [Fact]
+    public void LocalProjectKeepsGrayTransparencyOrderAndCategoryWithStrictBounds()
+    {
+        using var png = new Image<Rgba32>(256, 32);
+        png[0, 0] = new(127, 127, 127);
+        using var stream = new MemoryStream();
+        png.SaveAsPng(stream);
+        stream.Position = 0;
+        var still = HaloPixelArt.Load(stream, false, default);
+        var category = HaloPixelArt.Load(new MemoryStream(HaloPixels.Encode([new()], 120, 6)), true, default);
+        var combined = category.Edit(HaloFrameEdit.Append, 0, out _, still)!;
+        var bytes = combined.Project(230, 180, true);
+        var saved = HaloPixelArt.OpenProject(new MemoryStream(bytes), out int threshold, out bool negative);
+        Assert.Equal(180, threshold);
+        Assert.True(negative);
+        Assert.Equal(230, saved.Delay);
+        Assert.Equal(6, saved.Category);
+        Assert.True(saved.Convert(127, false)[1][0, 0]);
+        Assert.False(saved.Convert(128, false)[1][0, 0]);
+        Assert.False(saved.Convert(180, true)[1][1, 0]);
+        Assert.Equal(bytes, saved.Project(230, threshold, negative));
+        Assert.Throws<InvalidDataException>(() => HaloPixelArt.OpenProject(new MemoryStream(bytes[..^1]), out _, out _));
+        bytes[11] = 12;
+        Assert.Throws<InvalidDataException>(() => HaloPixelArt.OpenProject(new MemoryStream(bytes), out _, out _));
+    }
+
+    [Fact]
+    public void WaveSelectionSeeksToInterleavedBlocksAndPadsShortTail()
+    {
+        using var file = new MemoryStream();
+        using (var writer = new WaveFileWriter(file, new WaveFormat(44100, 16, 2)))
+            for (int i = 0; i < 3 * 44100; i++)
+            {
+                var x = i < 88200 ? 0f : 0.5f;
+                writer.WriteSample(x);
+                writer.WriteSample(-x);
+            }
+        var data = file.ToArray();
+        var clip = HaloWave.Read(new MemoryStream(data), 1999, default);
+        Assert.Equal(3000, clip.LengthMs);
+        Assert.Equal(0f, clip.Samples[89]);
+        Assert.True(clip.Samples[90] > 0 && clip.Samples[91] < 0);
+        Assert.Equal(0f, clip.Samples[^1]);
+        Assert.Throws<InvalidDataException>(() => HaloWave.Read(new MemoryStream(data), 3000, default));
+        Assert.Throws<OperationCanceledException>(() => HaloWave.Read(new MemoryStream(data), 100, new(true)));
     }
 }

@@ -195,52 +195,80 @@
                                 </StackPanel>
                                 <Button Content="选择 WAV" Command="{x:Bind ViewModel.OpenArtCommand}" />
                             </controls:WrapPanel>
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6"
-                                                Visibility="{x:Bind ViewModel.IsAnimation, Mode=OneWay}">
-                                <Button Content="选择文件" Command="{x:Bind ViewModel.OpenArtCommand}" />
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="亮度阈值" VerticalAlignment="Center" />
-                                    <Slider Width="142" Minimum="1" Maximum="255" AutomationProperties.Name="亮度阈值"
-                                            Value="{x:Bind ViewModel.Threshold, Mode=TwoWay}" />
-                                </StackPanel>
-                                <CheckBox Content="反色" MinWidth="0" IsChecked="{x:Bind ViewModel.InvertArt, Mode=TwoWay}" />
-                            </controls:WrapPanel>
-                            <CheckBox Content="小憩" MinWidth="0" Visibility="{x:Bind ViewModel.IsPet, Mode=OneWay}"
-                                      IsChecked="{x:Bind ViewModel.Sleeping, Mode=TwoWay}" />
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6"
-                                                Visibility="{x:Bind ViewModel.HasFrames, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Button Content="上一帧" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Back" />
-                                    <Button Content="{x:Bind ViewModel.FrameAction, Mode=OneWay}" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Toggle" />
-                                    <Button Content="下一帧" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Next" />
-                                    <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.FrameNumber, Mode=OneWay}" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="帧间隔 (ms)" VerticalAlignment="Center" />
-                                    <local:SafeNumberBox Width="124" Minimum="50" Maximum="1000" SmallChange="10" DefaultValue="100" IsIntegerOnly="True"
-                                        AutomationProperties.Name="帧间隔" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.FrameInterval, Mode=TwoWay}" />
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Button Content="导出 GIF" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="gif" />
-                                    <Button Content="导出 .wire" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="wire" />
-                                </StackPanel>
-                            </controls:WrapPanel>
-                            <StackPanel Visibility="{x:Bind ViewModel.IsAnimation, Mode=OneWay}">
-                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
-                                                    Visibility="{x:Bind ViewModel.HasFrames, Mode=OneWay}">
-                                    <Button Content="追加文件" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Append"
-                                            IsEnabled="{x:Bind ViewModel.CanAddFrames, Mode=OneWay}" />
-                                    <Button Content="复制帧" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Duplicate"
-                                            IsEnabled="{x:Bind ViewModel.CanAddFrames, Mode=OneWay}" />
-                                    <Button Content="删除帧" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Remove"
-                                            IsEnabled="{x:Bind ViewModel.CanRemoveFrame, Mode=OneWay}" />
-                                    <Button Content="前移" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Back"
-                                            IsEnabled="{x:Bind ViewModel.CanMoveEarlier, Mode=OneWay}" />
-                                    <Button Content="后移" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Forward"
-                                            IsEnabled="{x:Bind ViewModel.CanMoveLater, Mode=OneWay}" />
-                                    <Button Content="撤销编辑" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Undo"
-                                            IsEnabled="{x:Bind ViewModel.CanUndoFrames, Mode=OneWay}" />
+                            <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.CanSeekWave, Mode=OneWay}">
+                                <Slider AutomationProperties.Name="WAV 起点（毫秒）" Maximum="{x:Bind ViewModel.WaveMax, Mode=OneWay}" StepFrequency="1"
+                                        Value="{x:Bind ViewModel.WaveOffset, Mode=TwoWay}" />
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.WaveTime, Mode=OneWay}" />
+                                    <Button Content="使用这 2 秒" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Seek" />
                                 </controls:WrapPanel>
+                            </StackPanel>
+                            <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.PendingImport, Mode=OneWay}">
+                                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.ImportSummary, Mode=OneWay}" />
+                                <ComboBox AutomationProperties.Name="动图取样" SelectedIndex="{x:Bind ViewModel.Sampling, Mode=TwoWay}">
+                                    <ComboBoxItem Content="保留开头" />
+                                    <ComboBoxItem Content="保留整段" />
+                                    <ComboBoxItem Content="截取片段" />
+                                </ComboBox>
+                                <StackPanel Visibility="{x:Bind ViewModel.CustomCut, Mode=OneWay}">
+                                    <Slider Header="入点（毫秒）" Maximum="{x:Bind ViewModel.CutLimit, Mode=OneWay}" StepFrequency="10" Value="{x:Bind ViewModel.CutStart, Mode=TwoWay}" />
+                                    <Slider Header="出点（毫秒）" Maximum="{x:Bind ViewModel.CutLimit, Mode=OneWay}" StepFrequency="10" Value="{x:Bind ViewModel.CutEnd, Mode=TwoWay}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="确认导入" Command="{x:Bind ViewModel.FinishImportCommand}" CommandParameter="Confirm" IsEnabled="{x:Bind ViewModel.CanConfirm, Mode=OneWay}" />
+                                    <Button Content="取消" Command="{x:Bind ViewModel.FinishImportCommand}" CommandParameter="Cancel" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.EditPixels, Mode=OneWay}">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6"
+                                                    Visibility="{x:Bind ViewModel.IsAnimation, Mode=OneWay}">
+                                    <Button Content="选择文件" Command="{x:Bind ViewModel.OpenArtCommand}" />
+                                    <CheckBox Content="像素风缩放" MinWidth="0" IsChecked="{x:Bind ViewModel.Nearest, Mode=TwoWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="亮度阈值" VerticalAlignment="Center" />
+                                        <Slider Width="142" Minimum="1" Maximum="255" AutomationProperties.Name="亮度阈值"
+                                                Value="{x:Bind ViewModel.Threshold, Mode=TwoWay}" />
+                                    </StackPanel>
+                                    <CheckBox Content="反色" MinWidth="0" IsChecked="{x:Bind ViewModel.InvertArt, Mode=TwoWay}" />
+                                </controls:WrapPanel>
+                                <CheckBox Content="小憩" MinWidth="0" Visibility="{x:Bind ViewModel.IsPet, Mode=OneWay}"
+                                          IsChecked="{x:Bind ViewModel.Sleeping, Mode=TwoWay}" />
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6"
+                                                    Visibility="{x:Bind ViewModel.HasFrames, Mode=OneWay}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button Content="上一帧" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Back" />
+                                        <Button Content="{x:Bind ViewModel.FrameAction, Mode=OneWay}" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Toggle" />
+                                        <Button Content="下一帧" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Next" />
+                                        <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.FrameNumber, Mode=OneWay}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="帧间隔 (ms)" VerticalAlignment="Center" />
+                                        <local:SafeNumberBox Width="124" Minimum="50" Maximum="1000" SmallChange="10" DefaultValue="100" IsIntegerOnly="True"
+                                            AutomationProperties.Name="帧间隔" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.FrameInterval, Mode=TwoWay}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button Content="导出 GIF" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="gif" />
+                                        <Button Content="导出 .wire" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="wire" />
+                                    </StackPanel>
+                                </controls:WrapPanel>
+                                <StackPanel Visibility="{x:Bind ViewModel.IsAnimation, Mode=OneWay}">
+                                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
+                                                        Visibility="{x:Bind ViewModel.HasFrames, Mode=OneWay}">
+                                        <Button Content="另存工程" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="project" />
+                                        <Button Content="追加文件" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Append"
+                                                IsEnabled="{x:Bind ViewModel.CanAddFrames, Mode=OneWay}" />
+                                        <Button Content="复制帧" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Duplicate"
+                                                IsEnabled="{x:Bind ViewModel.CanAddFrames, Mode=OneWay}" />
+                                        <Button Content="删除帧" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Remove"
+                                                IsEnabled="{x:Bind ViewModel.CanRemoveFrame, Mode=OneWay}" />
+                                        <Button Content="前移" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Back"
+                                                IsEnabled="{x:Bind ViewModel.CanMoveEarlier, Mode=OneWay}" />
+                                        <Button Content="后移" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Forward"
+                                                IsEnabled="{x:Bind ViewModel.CanMoveLater, Mode=OneWay}" />
+                                        <Button Content="撤销编辑" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Undo"
+                                                IsEnabled="{x:Bind ViewModel.CanUndoFrames, Mode=OneWay}" />
+                                    </controls:WrapPanel>
+                                </StackPanel>
                             </StackPanel>
                             <TextBlock Text="{x:Bind ViewModel.FileHint, Mode=OneWay}"
                                        Visibility="{x:Bind ViewModel.FileHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"

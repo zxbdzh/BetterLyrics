@@ -4,6 +4,8 @@ using SixLabors.ImageSharp.Processing;
 using SixLabors.ImageSharp.PixelFormats;
 using System;
 using System.IO;
+using System.Linq;
+using System.Text;
 using System.Threading;
 using static BetterLyrics.WinUI3.Services.HaloPixelBar.HaloPixels;
 
@@ -16,6 +18,12 @@ internal sealed class HaloPixelArt
 {
     private readonly short[][] _masks;
     public int Count => _masks.Length;
+    private int[] _ends = [];
+    public bool UsedFallback { get; private set; }
+    public bool HeadOnly { get; private set; }
+    public int Duration => _ends.Length == 0 ? Count * Delay : _ends[^1];
+    public bool NeedsSampling => HeadOnly || UsedFallback || Count > Limit ||
+        _ends.Where((end, index) => end != (index + 1) * Delay).Any();
     public int Delay { get; }
     public byte Category { get; }
 
@@ -32,10 +40,10 @@ internal sealed class HaloPixelArt
     }
 
     // 解码后灰度和透明度不再变化。每次只复制帧引用，撤销无需重新解码。
-    private HaloPixelArt(HaloPixelArt source, short[][] masks)
+    private HaloPixelArt(HaloPixelArt source, short[][] masks, int? delay = null)
     {
         _masks = masks;
-        Delay = source.Delay;
+        Delay = delay ?? source.Delay;
         Category = source.Category;
     }
 
@@ -84,6 +92,14 @@ internal sealed class HaloPixelArt
 
     public static HaloPixelArt Load(Stream file, bool wire, CancellationToken token)
     {
+        var art = ReadSource(file, wire, token);
+        return art.NeedsSampling ? art.SelectFrames(art.HeadOnly, 0, art.Duration) : art;
+    }
+
+    // 单独保留源帧时间轴，只有确认后的选段才进入编辑器。超出预算只能预览开头。
+    public static HaloPixelArt ReadSource(Stream file, bool wire, CancellationToken token, bool nearest = false)
+    {
+        token.ThrowIfCancellationRequested();
         if (file.Length is <= 0 or > 12 * 1024 * 1024) throw new InvalidDataException();
         if (wire)
         {
@@ -98,24 +114,39 @@ internal sealed class HaloPixelArt
             return art;
         }
 
-        var options = new DecoderOptions { MaxFrames = Limit };
-        var info = Image.Identify(options, file);
-        if (info.Metadata.DecodedImageFormat?.Name is not ("PNG" or "GIF") ||
-            (long)info.Width * info.Height * Math.Clamp(info.FrameMetadataCollection.Count, 1, Limit) > 16_000_000 ||
+        // 限制解码前的总像素；用多读一帧元数据来识别超限，而非静默截断。
+        const int sourceLimit = 240;
+        var info = Image.Identify(new DecoderOptions { MaxFrames = sourceLimit + 1 }, file);
+        var pixels = (long)info.Width * info.Height;
+        if (info.Metadata.DecodedImageFormat?.Name is not ("PNG" or "GIF") || pixels <= 0 ||
             info.Width > 4096 || info.Height > 4096) throw new InvalidDataException();
+        var count = Math.Max(1, info.FrameMetadataCollection.Count);
+        bool headOnly = count > sourceLimit || pixels * count > 16_000_000;
+        var max = headOnly ? Math.Min(Limit, count) : count;
+        if (pixels * max > 16_000_000) throw new InvalidDataException();
         file.Position = 0;
         token.ThrowIfCancellationRequested();
-        using var image = Image.Load<Rgba32>(options, file);
+        using var image = Image.Load<Rgba32>(new DecoderOptions { MaxFrames = (uint)max }, file);
+        token.ThrowIfCancellationRequested();
         image.Mutate(x => x.Resize(new ResizeOptions
         {
-            Mode = ResizeMode.Max, Size = new Size(Width, Height), Sampler = KnownResamplers.Box
+            Mode = ResizeMode.Max, Size = new Size(Width, Height), Sampler = nearest ? KnownResamplers.NearestNeighbor : KnownResamplers.Box
         }));
         var duration = image.Frames.RootFrame.Metadata.GetGifMetadata().FrameDelay * 10;
-        var result = new HaloPixelArt(image.Frames.Count, duration > 0 ? Math.Clamp(duration, 50, 1000) : 100); // 设备格式使用统一帧间隔。
+        var result = new HaloPixelArt(image.Frames.Count, duration > 0 ? Math.Clamp(duration, 50, 1000) : 100)
+        {
+            HeadOnly = headOnly,
+            _ends = new int[image.Frames.Count]
+        };
+        int elapsed = 0;
         for (var f = 0; f < result.Count; f++)
         {
             token.ThrowIfCancellationRequested();
             var frame = image.Frames[f];
+            int ms = frame.Metadata.GetGifMetadata().FrameDelay * 10;
+            if (ms <= 0 && info.Metadata.DecodedImageFormat.Name == "GIF") result.UsedFallback = true;
+            elapsed = checked(elapsed + (ms <= 0 ? 100 : ms));
+            result._ends[f] = elapsed;
             var mask = result._masks[f];
             for (var y = 0; y < image.Height; y++)
                 for (var x = 0; x < image.Width; x++)
@@ -127,6 +158,68 @@ internal sealed class HaloPixelArt
                 }
         }
         return result;
+    }
+
+    // 等距时间段中点，恰好落在帧边界时取下一帧；整数运算避免临界点漂移。
+    public HaloPixelArt SelectFrames(bool head, int from, int until, int capacity = Limit, int? appendDelay = null)
+    {
+        if (capacity is < 1 or > Limit || from < 0 || until <= from || until > Duration ||
+            !head && HeadOnly || appendDelay is < 50 or > 1000) throw new InvalidDataException();
+        int span = until - from;
+        int count = head ? Math.Min(capacity, Count) : Math.Min(capacity,
+            appendDelay.HasValue ? Math.Max(1, (span + appendDelay.Value / 2) / appendDelay.Value)
+                : Math.Clamp((span + 25) / 50, 1, Limit));
+        int delay = appendDelay ?? (head ? Delay : Math.Clamp((span + 5 * count) / (10 * count), 5, 100) * 10);
+        var output = new HaloPixelArt(this, new short[count][], delay);
+        int j = 0;
+        for (int i = 0; i < count; i++)
+        {
+            var midpoint = from + (long)(2 * i + 1) * span / (2 * count);
+            if (!head)
+                while (j + 1 < Count && (_ends.Length == 0 ? (j + 1) * Delay : _ends[j]) <= midpoint) j++;
+            output._masks[i] = _masks[head ? i : j];
+        }
+        return output;
+    }
+
+    // HAP1: 帧数、类别、间隔、阈值、反色；逐像素有符号灰度，-1 表示透明。不存路径。
+    public byte[] Project(int delay, int threshold, bool invert)
+    {
+        if (Count > Limit || threshold is < 1 or > 255 || delay is < 50 or > 1000) throw new InvalidDataException();
+        using var stream = new MemoryStream();
+        using var output = new BinaryWriter(stream, Encoding.UTF8, true);
+        output.Write("HAP1"u8);
+        output.Write((byte)Count);
+        output.Write(Category);
+        output.Write((ushort)delay);
+        output.Write((byte)threshold);
+        output.Write(invert);
+        foreach (var mask in _masks)
+            foreach (short value in mask) output.Write(value);
+        return stream.ToArray();
+    }
+
+    public static HaloPixelArt OpenProject(Stream stream, out int threshold, out bool invert)
+    {
+        using var input = new BinaryReader(stream, Encoding.UTF8, true);
+        if (!input.ReadBytes(4).AsSpan().SequenceEqual("HAP1"u8)) throw new InvalidDataException();
+        var count = input.ReadByte();
+        var category = input.ReadByte();
+        var delay = input.ReadUInt16();
+        threshold = input.ReadByte();
+        var flags = input.ReadByte();
+        if (count is < 1 or > Limit || category is < 1 or > 8 || threshold == 0 || flags > 1 ||
+            delay is < 50 or > 1000 || stream.Length != 10 + count * Width * Height * 2) throw new InvalidDataException();
+        invert = flags == 1;
+        var art = new HaloPixelArt(count, delay, category);
+        foreach (var mask in art._masks)
+            for (int i = 0; i < mask.Length; i++)
+            {
+                var gray = input.ReadInt16();
+                if (gray is < -1 or > 255) throw new InvalidDataException();
+                mask[i] = gray;
+            }
+        return art;
     }
 
     public static byte[] Gif(HaloPixels[] frames, int delay)
