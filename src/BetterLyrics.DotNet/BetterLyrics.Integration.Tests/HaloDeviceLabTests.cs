@@ -60,6 +60,12 @@ public class HaloDeviceLabTests
     {
         var packet = Reply(0xD8, new byte[28]);
         Assert.Contains("28", HaloDeviceLab.Inspect(packet));
+        Assert.Contains("自动断电", HaloDeviceLab.Inspect(Reply(0xD7, 1, 1)));
+        Assert.Contains("自动关机", HaloDeviceLab.Inspect(Reply(0xD3, 0, 0)));
+        Assert.Contains("智能灯光", HaloDeviceLab.Inspect(Reply(0x84, 5, 1)));
+        Assert.Contains("提示音", HaloDeviceLab.Inspect(Reply(0x86, 14, 1, 1)));
+        Assert.Contains("040000500100", HaloDeviceLab.Inspect(Reply(0xF2, 4, 0, 0, 80, 1, 0)));
+        Assert.Contains("无效", HaloDeviceLab.Inspect(Reply(0xF2, 4, 0, 0, 80, 1)));
         Assert.Contains("校时", HaloDeviceLab.Inspect(Reply(0x77,1)));
         Assert.Contains("无效", HaloDeviceLab.Inspect(Reply(0x77,0)));
         Assert.Contains("隔离", HaloDeviceLab.Inspect(Reply(0x6A, [0x20, .. new byte[43]])));

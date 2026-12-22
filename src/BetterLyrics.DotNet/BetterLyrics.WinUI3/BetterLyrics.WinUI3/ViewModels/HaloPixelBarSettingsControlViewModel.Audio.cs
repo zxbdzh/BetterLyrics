@@ -146,13 +146,13 @@ public partial class HaloPixelBarSettingsControlViewModel
     partial void OnVirtualPresetChanged(int value)
     {
         OnPropertyChanged(nameof(EditingEq));
-        DrawSpeaker();
+        DeviceSettingChanged();
     }
 
-    partial void OnVirtualVolumeChanged(int value) => DrawSpeaker();
-    partial void OnBassGainChanged(int value) => DrawSpeaker();
-    partial void OnMidGainChanged(int value) => DrawSpeaker();
-    partial void OnTrebleGainChanged(int value) => DrawSpeaker();
+    partial void OnVirtualVolumeChanged(int value) => DeviceSettingChanged();
+    partial void OnBassGainChanged(int value) => DeviceSettingChanged();
+    partial void OnMidGainChanged(int value) => DeviceSettingChanged();
+    partial void OnTrebleGainChanged(int value) => DeviceSettingChanged();
 
     [RelayCommand]
     private void ResetVirtualSpeaker()

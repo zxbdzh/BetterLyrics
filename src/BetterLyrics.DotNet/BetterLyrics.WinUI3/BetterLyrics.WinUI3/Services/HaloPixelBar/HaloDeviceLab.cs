@@ -88,7 +88,14 @@ internal sealed class HaloDeviceLab
         if (report[n + 6] != HaloAudioState.Sum(report.Slice(1, n + 5))) return "校验失败 · 不采用读数";
         return report[3] switch
         {
-            0xD8 when n > 0 => $"能力块 {n} 字节 · 不推断标志位",
+            0xD8 when n > 0 => $"能力块 {n} 字节 · {Convert.ToHexString(report.Slice(6, n))} · 不推断标志位",
+            // HuaZaiLyrics 的 hardware-verification 只确认了这些项目的读取记录。
+            // 各值按原始字节展示，避免将未核对的位或时间单位映射为 A106 设置。
+            0xD3 when n == 2 => Raw("自动关机", report, n),
+            0xD7 when n == 2 => Raw("自动断电", report, n),
+            0x84 when n == 2 => Raw("智能灯光", report, n),
+            0x86 when n == 3 => Raw("提示音", report, n),
+            0xF2 when n == 6 => Raw("设备状态", report, n),
             0x77 when n == 1 && report[6] == 1 => "符合社区校时确认格式 · 不代表已对时",
             0x66 when n == 2 && report[6] > 0 && report[7] <= report[6] => $"音量 {report[7]}/{report[6]}",
             0xD5 when n == 1 => $"音效编号 {report[6]}",
@@ -98,6 +105,9 @@ internal sealed class HaloDeviceLab
             _ => "未识别或字段无效 · 不采用读数"
         };
     }
+
+    private static string Raw(string caption, ReadOnlySpan<byte> report, int n) =>
+        $"{caption} · 原始字段 {Convert.ToHexString(report.Slice(6, n))} · 仅供对照";
 
     public string Check(HaloVirtualSpeaker speaker)
     {

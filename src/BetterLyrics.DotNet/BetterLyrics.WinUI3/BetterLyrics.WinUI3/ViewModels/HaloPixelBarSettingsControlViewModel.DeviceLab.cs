@@ -38,6 +38,29 @@ public partial class HaloPixelBarSettingsControlViewModel
     private HaloDeviceProfile DeviceDraft => new(VirtualVolume, VirtualPreset, BassGain, MidGain, TrebleGain,
         BuiltIn, GainR, GainG, GainB, BreathRate, Shutoff, Cutoff, VoicePrompts, SmartLight);
 
+    // 任何参数变化都撤销旧差异，改回原值也不能复用上一次确认。
+    private void DeviceSettingChanged()
+    {
+        if (_loadingVirtual) return;
+        if (_pendingRestore is { } pending && pending.Before != DeviceDraft)
+        {
+            _pendingRestore = null;
+            RestorePending = false;
+            BackupInfo = "参数已改变，请重新打开备份。";
+        }
+        DrawSpeaker();
+    }
+
+    partial void OnGainRChanged(int value) => DeviceSettingChanged();
+    partial void OnGainGChanged(int value) => DeviceSettingChanged();
+    partial void OnGainBChanged(int value) => DeviceSettingChanged();
+    partial void OnBuiltInChanged(int value) => DeviceSettingChanged();
+    partial void OnBreathRateChanged(int value) => DeviceSettingChanged();
+    partial void OnShutoffChanged(int value) => DeviceSettingChanged();
+    partial void OnCutoffChanged(int value) => DeviceSettingChanged();
+    partial void OnVoicePromptsChanged(bool value) => DeviceSettingChanged();
+    partial void OnSmartLightChanged(bool value) => DeviceSettingChanged();
+
     private void ClearDeviceDraft()
     {
         _visit++;
