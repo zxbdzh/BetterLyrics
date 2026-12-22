@@ -71,7 +71,7 @@ internal sealed record HaloScore(HaloRhythmSettings Rhythm, bool Smooth, HaloCue
     }
 
     public static bool Usable(AppColor color) => color.A > 0 && Math.Max(color.R, Math.Max(color.G, color.B)) >= 32;
-    private bool Valid() => Rhythm != null && Cues is { Length: <= 16 } && Gap is >= 0 and <= 2 && Transition is >= 0 and <= 2 &&
+    private bool Valid() => Rhythm != null && Cues is { Length: <= 16 } && Gap is >= 0 and <= 3 && Transition is >= 0 and <= 2 &&
         Cues.All(c => c.Ms is >= 0 and < 86400000 && Usable(c.Color)) &&
         Cues.Zip(Cues.Skip(1), (a, b) => a.Ms < b.Ms).All(ok => ok);
     public string Encode() => Valid() ? JsonSerializer.Serialize(this, HaloScoreJson.Default.HaloScore) : throw new ArgumentException();

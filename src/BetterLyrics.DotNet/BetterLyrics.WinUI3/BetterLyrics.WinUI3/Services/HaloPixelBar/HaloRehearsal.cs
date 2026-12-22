@@ -21,6 +21,9 @@ internal sealed record HaloRehearsal(SongInfo Song, LyricsData Data, int Duratio
             (risk ? " · 组合字符或表情需核对字形" : "");
     }
 
+    public static HaloRehearsal Instrumental() =>
+        new(new() { Title = "纯音乐试排", DurationMs = 60000 }, new(), 60000, [], []);
+
     public static HaloRehearsal? Single(string text)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 512 || text.Any(char.IsControl)) return null;

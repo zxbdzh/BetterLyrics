@@ -73,7 +73,22 @@ public class HaloScoreTests
         var lab = new HaloLightLab(new(48000, 2, pcm, 0, 1000), Blue, new(), default);
         var run = new HaloLightLab.Run(lab, true, 0, false, HaloLightFault.None);
         var (a, b, c) = run.Bands(500);
+        Assert.InRange(run.LevelDb(500)!.Value, -18.0, -16.0);
         Assert.True(new[] {a,b,c}[expected] > .95);
         Assert.True(run.BandGraph(500)[150, 9 + 11 * expected]);
+    }
+
+    [Fact]
+    public void InstrumentalStartsWithTitleAndAllowsSpectrumOnlyAfterThat()
+    {
+        using var sim = new HaloScreenSimulator(new(), new(), [], HaloPreviewScene.Lyrics, 0, HaloRehearsal.Instrumental());
+        sim.Render(DateTime.Today, 1999);
+        Assert.False(sim.FreeForArt);
+        sim.Render(DateTime.Today, 2000);
+        Assert.True(sim.FreeForArt);
+        sim.Render(DateTime.Today, 60000);
+        Assert.False(sim.FreeForArt);
+        var score = new HaloScore(new(), true, [], 1, 3);
+        Assert.Equal(3, HaloScore.Decode(score.Encode())!.Gap);
     }
 }

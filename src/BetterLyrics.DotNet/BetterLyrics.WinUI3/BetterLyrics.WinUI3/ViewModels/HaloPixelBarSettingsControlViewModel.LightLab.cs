@@ -78,7 +78,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         _pulseRun = _smoothRun = null;
         _lastColumn = -1;
         LabReady = false;
-        LabSaved = LabStats = LabResult = LabHint = "";
+        BandSummary = LabSaved = LabStats = LabResult = LabHint = "";
         LabDesired = LabActual = default;
     }
 
@@ -189,7 +189,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         finally { _labSeeking = false; }
         (LabDesired, LabActual) = run.Colors(LabTime);
         var (low, mid, high) = run.Bands(LabTime);
-        BandSummary = $"低 {low:P0} · 中 {mid:P0} · 高 {high:P0}";
+        var level = run.LevelDb(LabTime) is { } db ? $"{db:0.0} dBFS" : "静音";
+        BandSummary = $"强度 {level} · 低 {low:P0} · 中 {mid:P0} · 高 {high:P0}";
         int column = 255 * LabTime / run.Duration;
         if (column == _lastColumn) return;
         _lastColumn = column;

@@ -20,7 +20,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial string RehearsalText { get; set; } = "";
     [ObservableProperty] public partial string RehearsalStatus { get; set; } = "";
     public bool OriginalDemo => _rehearsal == null;
-    public bool HasRehearsal => _rehearsal != null;
+    public bool HasRehearsal => _rehearsal?.Starts.Length > 0;
     public string[] RehearsalLines => _rehearsal?.Labels ?? [];
     public string LineBudget => HaloRehearsal.Budget(RehearsalText);
     partial void OnRehearsalTextChanged(string value) => OnPropertyChanged(nameof(LineBudget));
@@ -39,7 +39,8 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void Rehearse(string kind)
     {
         if (!IsLyricDemo) return;
-        var snapshot = kind == "Song" ? _haloPixelBarService.ReadRehearsal()
+        var snapshot = kind == "Instrumental" ? HaloRehearsal.Instrumental()
+            : kind == "Song" ? _haloPixelBarService.ReadRehearsal()
             : kind == "Line" ? HaloRehearsal.Single(RehearsalText) : null;
         if (kind != "Demo" && snapshot == null)
         {
@@ -55,7 +56,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     {
         _rehearsal = snapshot;
         RehearsalIndex = -1;
-        RehearsalStatus = snapshot == null ? "" : $"{snapshot.Labels.Length} 行 · 仅当前窗口使用";
+        RehearsalStatus = snapshot == null ? "" : !HasRehearsal ? "纯音乐试排 · 60 秒无声循环，两秒片名后按间奏设置显示。" : $"{snapshot.Labels.Length} 行 · 仅当前窗口使用";
         _previewDraft = null;
         _updatingSlider = true;
         OnPropertyChanged(nameof(DemoLength));
@@ -101,7 +102,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         _signal = -1;
         _nextHerdrCheck = 0;
         _signalStart = Environment.TickCount64;
-        if (_statusTimer != null) { _previewDraft = null; RefreshClockPreview(); }
+        if (_statusTimer == null) return;
+        if (IsHerdrPreview) _statusTimer.Interval = TimeSpan.FromMilliseconds(value > 0 ? 50 : 500);
+        RefreshClockPreview();
     }
 
     private void RenderSignal(long now)

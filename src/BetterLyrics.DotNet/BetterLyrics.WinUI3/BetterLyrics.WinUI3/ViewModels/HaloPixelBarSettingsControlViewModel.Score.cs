@@ -35,8 +35,18 @@ public partial class HaloPixelBarSettingsControlViewModel
         _boundScore = true;
     }
 
-    partial void OnGapArtChanged(int value) { if (IsLyricDemo) BindScore(); }
+    partial void OnGapArtChanged(int value)
+    {
+        if (!IsLyricDemo) return;
+        BindScore();
+        if (value == 3) PrepareGapSpectrum();
+    }
     partial void OnFadeTimeChanged(int value) { if (IsLyricDemo) BindScore(); }
+    private (HaloSpectrum? Source, int Style, int Bars, int Gain, HaloPixels[] Frames) _gapSpectrum;
+    private void PrepareGapSpectrum()
+    {
+        if (_spectrum == null) _ = PrepareSpectrumAsync(_generation);
+    }
     private HaloPixels[]? _walking;
     private (HaloPixelArt? Source, int Threshold, bool Invert, HaloPixels[] Frames) _gap;
 
@@ -60,6 +70,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         SetMarkers([]);
         ScoreStatus = "";
         _gap = default;
+        _gapSpectrum = default;
         GapArt = 0;
         _draftSong = null;
         _boundScore = false;
@@ -111,6 +122,15 @@ public partial class HaloPixelBarSettingsControlViewModel
         HaloPixels[] art;
         int delay = 100;
         if (GapArt == 1) art = _walking ??= HaloPixelArt.Cat(false);
+        else if (GapArt == 3)
+        {
+            if (_spectrum == null) return screen;
+            var style = Math.Clamp(SpectrumStyle, 0, 2);
+            var bars = 16 << Math.Clamp(BarCountIndex, 0, 2);
+            if ((_gapSpectrum.Source, _gapSpectrum.Style, _gapSpectrum.Bars, _gapSpectrum.Gain) != (_spectrum, style, bars, SpectrumGain))
+                _gapSpectrum = (_spectrum, style, bars, SpectrumGain, _spectrum.Draw(style, bars, SpectrumGain));
+            art = _gapSpectrum.Frames;
+        }
         else
         {
             if (_art == null) return screen;

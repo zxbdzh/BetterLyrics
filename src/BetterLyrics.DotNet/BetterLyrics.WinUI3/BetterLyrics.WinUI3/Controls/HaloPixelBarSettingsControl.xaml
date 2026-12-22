@@ -117,10 +117,10 @@
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.CoverStatus, Mode=OneWay}" />
                                 </controls:WrapPanel>
                                 <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
-                                    <ComboBox Header="间奏时" Width="122" SelectedIndex="{x:Bind ViewModel.GapArt, Mode=TwoWay}"><x:String>原进度</x:String><x:String>像素猫</x:String><x:String>当前画布</x:String></ComboBox>
+                                    <ComboBox Header="间奏时" Width="122" SelectedIndex="{x:Bind ViewModel.GapArt, Mode=TwoWay}"><x:String>原进度</x:String><x:String>像素猫</x:String><x:String>当前画布</x:String><x:String>自定义频谱</x:String></ComboBox>
                                     <ComboBox Header="色标过渡" Width="110" SelectedIndex="{x:Bind ViewModel.FadeTime, Mode=TwoWay}"><x:String>即时</x:String><x:String>半秒</x:String><x:String>两秒</x:String></ComboBox>
                                 </controls:WrapPanel>
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="示例的 17 秒可看间奏；若画布为空则保留进度。开唱倒数和歌词优先。" />
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="样曲第 17 秒可看间奏。频谱循环使用自定义频谱页的 2 秒片段，默认用合成样本。画布为空时保留进度。开唱倒数和歌词优先。" />
                                 <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
                                     <controls:ColorPickerButton AutomationProperties.Name="色标颜色" SelectedColor="{x:Bind ViewModel.MarkerTint, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}" />
                                     <Button Content="此处设色" Command="{x:Bind ViewModel.EditScoreCommand}" CommandParameter="Add"  />
@@ -151,6 +151,7 @@
                             <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
                                 <Button Content="试排此句" Command="{x:Bind ViewModel.RehearseCommand}" CommandParameter="Line" />
                                 <Button Content="读取当前歌词副本" Command="{x:Bind ViewModel.RehearseCommand}" CommandParameter="Song" />
+                                <Button Content="纯音乐试排" Command="{x:Bind ViewModel.RehearseCommand}" CommandParameter="Instrumental" />
                                 <Button Content="回到样曲" Command="{x:Bind ViewModel.RehearseCommand}" CommandParameter="Demo" />
                             </controls:WrapPanel>
                             <ComboBox AutomationProperties.Name="跳转到歌词" HorizontalAlignment="Stretch" PlaceholderText="跳转到歌词…" Visibility="{x:Bind ViewModel.HasRehearsal, Mode=OneWay}"

@@ -70,7 +70,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         FrameInterval = IsAnimation ? _animationDelay : 100;
         FileHint = "";
         _index = 0;
-        if (IsSpectrum && _spectrum == null) _ = PrepareSpectrumAsync(_generation);
+        if (IsSpectrum || scene == HaloPreviewScene.Lyrics && GapArt == 3) PrepareGapSpectrum();
     }
 
     private async Task PrepareSpectrumAsync(int generation)

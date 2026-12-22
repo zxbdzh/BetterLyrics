@@ -20,7 +20,7 @@ internal sealed class HaloLightLab
     private readonly record struct Point(int Ms, HaloLightFrame Frame);
     private readonly List<Point> _smooth = [], _pulses = [];
     private readonly List<int> _beats = [];
-    private readonly List<(int Ms, double Low, double Mid, double High)> _bands = [];
+    private readonly List<(int Ms, double Low, double Mid, double High, double Rms)> _bands = [];
     public int Duration { get; }
     public int Detected => _beats.Count;
     public int Generated => _pulses.Count(p => p.Frame.IsPulse);
@@ -89,7 +89,9 @@ internal sealed class HaloLightLab
             smooth.Process(buffer.AsSpan(0, count), (at, frame) => _smooth.Add(new(Time(at), frame)));
             frames += count / 2;
             var (low, mid, high) = smooth.Bands;
-            _bands.Add((Time(frames), low, mid, high));
+            double energy = 0;
+            for (int i = 0; i < count; i++) energy += (double)buffer[i] * buffer[i];
+            _bands.Add((Time(frames), low, mid, high, Math.Sqrt(energy / count)));
         }
     }
 
@@ -197,14 +199,31 @@ internal sealed class HaloLightLab
             return (desired, Finish is HaloLightFinish.Yielded or HaloLightFinish.Lost ? default : At(_confirmed, ms).Frame.Color);
         }
 
+        private int SampleAt(int ms)
+        {
+            int start = 0, end = _source._bands.Count;
+            while (start < end)
+            {
+                int i = (start + end) / 2;
+                if (_source._bands[i].Ms <= ms) start = i + 1;
+                else end = i;
+            }
+            return start - 1;
+        }
+
         public (double Low, double Mid, double High) Bands(int ms)
         {
-            for (int i = _source._bands.Count - 1; i >= 0; i--)
-            {
-                var point = _source._bands[i];
-                if (point.Ms <= ms) return (point.Low, point.Mid, point.High);
-            }
-            return default;
+            int i = SampleAt(ms);
+            if (i < 0) return default;
+            var point = _source._bands[i];
+            return (point.Low, point.Mid, point.High);
+        }
+
+        public double? LevelDb(int ms)
+        {
+            int i = SampleAt(ms);
+            if (i < 0 || _source._bands[i].Rms <= 0) return null;
+            return 20 * Math.Log10(_source._bands[i].Rms);
         }
 
         public HaloPixels BandGraph(int ms)
