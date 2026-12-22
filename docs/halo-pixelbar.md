@@ -18,7 +18,9 @@ BetterLyrics 已有歌词时间轴、封面取色和设备连接，因此由它�
 
 时钟显示在音响，电脑负责走时、配置和预览。`1.3.566.2` 真机已确认时间、星期、日期可见，开唱时歌词接管，暂停留词后回到自定义时钟，同曲续播能跟上当前句。切换是否闪烁和锁屏后的实际画面仍待确认。
 
-在「设置 → 花再 Halo PixelBar → 自定义时钟页」选择白天、夜间、进度或提醒，点「预览下一页」检查轮播。确认后点「保存并启用」。要退回原有样式，点「改用内置时钟」。电脑上的预览和音响共用[时钟排版与轮播逻辑](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloClockHome.cs)，示例负载和提醒只在预览中使用。
+在「设置 → 花再 Halo PixelBar → 像素屏模拟器」查看白天、夜间、播放进度、提醒和歌词演示。无需连接或启用音响。整块屏幕按 256 × 32 点缩放，格数表示文字占用的宽度（中文通常占 2 格）。歌词演示按现有对齐和倒数设置循环，不播放声音。示例负载和提醒不会发到音响；这里不是实时镜像，也不模拟固件内置钟和频谱。
+
+展开下方「自定义时钟页」编辑，模拟器会切到刚修改的时段。点「暂停轮播」「预览下一页」逐页核对。模拟器与音响共用[时钟排版与轮播逻辑](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloClockHome.cs)，[内存屏](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloScreenSimulator.cs)仅接收本机模拟的显示指令。确认后开启「启用花再音响歌词」，再点「保存并启用」。要退回原有样式，点「改用内置时钟」。
 
 ### 显示方式与入口
 

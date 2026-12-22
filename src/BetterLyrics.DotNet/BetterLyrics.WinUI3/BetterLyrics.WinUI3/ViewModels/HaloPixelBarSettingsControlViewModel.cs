@@ -16,13 +16,14 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 {
     private readonly HaloPixelBarService _haloPixelBarService;
     private DispatcherQueueTimer? _statusTimer;
+    private long _nextStatusAt;
 
     public AppSettings AppSettings { get; }
     [ObservableProperty] public partial string DeviceStatusText { get; set; } = "未连接";
     [ObservableProperty] public partial int SpectrumIndex { get; set; }
     [ObservableProperty] public partial bool CanPreview { get; set; }
     [ObservableProperty] public partial bool CanSelectStyle { get; set; } = true;
-    [ObservableProperty] public partial string PreviewButtonText { get; set; } = "预览 5 秒";
+    [ObservableProperty] public partial string PreviewButtonText { get; set; } = "在音响上预览 5 秒";
     private bool _previewing;
     private bool _previewFailed;
     private const string LifeHint = "频繁写灯对设备寿命的影响尚未验证。";
@@ -62,11 +63,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _savedPhrases = HaloPixelBarService.ReadClockPhrases();
         ClockPhrases = _savedPhrases ?? "";
         PreviewPeriod = ReferenceEquals(clock.At(DateTime.Now.TimeOfDay), clock.Night) ? 1 : 0;
-        RefreshClockPreview();
     }
 
-    // 编辑始终在本机副本上进行。预览只借用排版和选页逻辑，不创建音响连接。
-    private readonly HaloClockHome _previewHome = new() { Computer = (18, 62) };
+    private HaloScreenSimulator? _simulator;
     private string? _savedPhrases;
     private bool _validDraft;
     private (HaloClockSettings Clock, string Phrases, int Period)? _previewDraft;
@@ -80,10 +79,13 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     [ObservableProperty] public partial bool NightComputer { get; set; }
     [ObservableProperty] public partial bool NightPhrases { get; set; }
     [ObservableProperty] public partial bool NightReminders { get; set; }
-    [ObservableProperty] public partial bool ClockExpanded { get; set; }
     [ObservableProperty] public partial int PreviewPeriod { get; set; }
     [ObservableProperty] public partial string ClockPhrases { get; set; } = "";
-    [ObservableProperty] public partial string ClockPreview { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(PreviewSize))]
+    public partial HaloScreenFrame PreviewFrame { get; set; } = new("", Protocol.Layout.Left);
+    [ObservableProperty] public partial string PreviewHint { get; set; } = "";
+    [ObservableProperty] public partial string RotationLabel { get; set; } = "暂停轮播";
+    public string PreviewSize => $"{PreviewFrame.Cells} / {Protocol.LineCells} 格";
     [ObservableProperty] public partial string ClockHint { get; set; } = "";
     [ObservableProperty] public partial string ClockStatus { get; set; } = "";
     [ObservableProperty] public partial string SaveClockLabel { get; set; } = "保存并启用";
@@ -102,16 +104,28 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         Night = new(NightDate, NightComputer, NightPhrases, NightReminders)
     };
 
-    partial void OnClockExpandedChanged(bool value)
+    partial void OnPreviewPeriodChanged(int value)
     {
-        if (value) RefreshClockPreview();
+        if (_statusTimer != null && value >= 0) RefreshClockPreview();
     }
 
     private void RefreshClockPreview()
     {
         var clock = Draft;
-        if (_previewDraft != (clock, ClockPhrases, PreviewPeriod))
+        var now = Environment.TickCount64;
+        if (_simulator == null || _previewDraft != (clock, ClockPhrases, PreviewPeriod))
         {
+            // 改另一时段的设置时直接看它的效果；手动切场景不被当前时间抢回。
+            if (_previewDraft is { } last && last.Period == PreviewPeriod && last.Clock != clock)
+            {
+                var night = last.Clock.Night != clock.Night || last.Clock.NightStart != clock.NightStart;
+                var period = night ? (int)HaloPreviewScene.Night : (int)HaloPreviewScene.Day;
+                if (PreviewPeriod != period)
+                {
+                    PreviewPeriod = period;
+                    return;
+                }
+            }
             var lines = HaloClockHome.Lines(ClockPhrases);
             var wide = Array.FindIndex(lines, line => !HaloClockHome.Fits(line));
             ClockHint = _savedPhrases == null ? "无法读取本机短句，请重新打开设置。"
@@ -120,31 +134,42 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
                 : wide >= 0 ? $"请缩短第 {wide + 1} 条短句，或移除制表符。每条约 12 个汉字。" : "";
             _validDraft = ClockHint.Length == 0;
             _previewDraft = (clock, ClockPhrases, PreviewPeriod);
-            _previewHome.SetPhrases(lines);
+            _simulator?.Dispose();
+            _simulator = new HaloScreenSimulator(Settings, clock, lines, (HaloPreviewScene)PreviewPeriod, now);
+            if (_statusTimer != null)
+                _statusTimer.Interval = TimeSpan.FromMilliseconds(PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
         }
-        CanSaveClock = _validDraft && (clock != Settings.ClockHome || ClockPhrases != _savedPhrases);
-        if (!clock.IsValid || PreviewPeriod is 2 or 3)
+        CanSaveClock = Settings.Enable && _validDraft && (clock != Settings.ClockHome || ClockPhrases != _savedPhrases);
+        PreviewFrame = _simulator.Render(DateTime.Now, now);
+        CanPreviewNext = _simulator.Home.CanAdvance;
+        RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : "暂停轮播";
+        PreviewHint = (HaloPreviewScene)PreviewPeriod switch
         {
-            if (PreviewPeriod == 3) _previewHome.SetPending(2, 10000);
-            ClockPreview = !clock.IsValid ? "—" : PreviewPeriod == 2
-                ? HaloClockHome.Progress(DateTime.Now, 135000, 270000)
-                : _previewHome.Notice(DateTime.Now, 0, true, 5000) ?? "—";
-            CanPreviewNext = false;
-            return;
-        }
-        var local = DateTime.Now;
-        var night = PreviewPeriod == 1;
-        var theme = night ? clock.Night : clock.Day;
-        if (!ReferenceEquals(clock.At(local.TimeOfDay), theme)) local = local.Date + (night ? NightStart : DayStart);
-        ClockPreview = _previewHome.Render(theme, local, Environment.TickCount64);
-        CanPreviewNext = _previewHome.CanAdvance;
+            HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
+            HaloPreviewScene.Reminder => "待处理数量仅为示例",
+            HaloPreviewScene.Lyrics => "按歌词设置循环演示，不播放声音",
+            _ when !clock.IsValid => "请设置不同的白天和夜间开始时间",
+            _ when PreviewFrame.Cells == 5 => "当前只显示时间，可在下方勾选日期或电脑状态",
+            _ when _simulator.Home.Pinned => "轮播已暂停，可逐页查看",
+            _ when CanPreviewNext && !_simulator.Home.NeedsComputer => "每 5 秒轮换一段短句",
+            _ when CanPreviewNext => "每 5 秒轮换，CPU 和内存为示例值",
+            _ => "当前只有一页"
+        };
     }
 
     [RelayCommand]
     private void PreviewNextPage()
     {
+        _simulator?.Home.Next(Environment.TickCount64);
         RefreshClockPreview();
-        _previewHome.Next(Environment.TickCount64);
+    }
+
+    [RelayCommand]
+    private void ToggleRotation()
+    {
+        if (_simulator == null) return;
+        if (_simulator.Home.Pinned) _simulator.Home.Auto();
+        else _simulator.Home.Pin();
         RefreshClockPreview();
     }
 
@@ -185,18 +210,26 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         if (_statusTimer != null) return;
         _statusTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        _statusTimer.Interval = TimeSpan.FromMilliseconds(500);
         _statusTimer.Tick += OnStatusTick;
-        _statusTimer.Start();
+        RefreshClockPreview();
         RefreshStatus();
+        _statusTimer.Start();
         if (LightExpanded && CanReadLight) _ = ReadLightAsync();
     }
 
     private void OnStatusTick(DispatcherQueueTimer sender, object args)
     {
+        // 逐字动画要及时取帧，但不提高设备状态轮询频率。
+        var now = Environment.TickCount64;
+        if (now < _nextStatusAt && _simulator != null && PreviewPeriod == (int)HaloPreviewScene.Lyrics)
+        {
+            PreviewFrame = _simulator.Render(DateTime.Now, now);
+            return;
+        }
+        _nextStatusAt = now + 500;
         // USB 请求正在持有服务锁时，不让界面计时器同步等待回包。
         if (_lightRequest == null) RefreshStatus();
-        if (ClockExpanded) RefreshClockPreview();
+        RefreshClockPreview();
     }
 
     private void RefreshStatus()
@@ -208,9 +241,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         CanPinPage = actions.Pin;
         CanAutoPage = actions.Auto;
         CanResumeScreen = actions.Resume;
-        ClockEnabled = Settings.ClockHome is { Enabled: true, IsValid: true };
+        ClockEnabled = Settings.Enable && Settings.ClockHome is { Enabled: true, IsValid: true };
         SaveClockLabel = ClockEnabled ? "保存更改" : "保存并启用";
-        ClockStatus = !ClockEnabled ? "未启用 · 可先在本机预览"
+        ClockStatus = !Settings.Enable ? "可离线预览，启用音响歌词后可保存"
+            : !ClockEnabled ? "未启用 · 可先在本机预览"
             : !connected ? "已启用 · 等待连接音响" : yielded ? "已暂停更新 · 请恢复控制"
             : actions.Auto ? "已固定当前页 · 播放时仍显示歌词" : "已启用 · 按时段自动切换";
         _previewing = _haloPixelBarService.IsPreviewing;
@@ -255,7 +289,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         CanReadLight = Settings.Enable && connected && !yielded && !_previewing && !musicRunning && _lightRequest == null;
         CanSwitchLight = CanReadLight && _light != null;
         CanEditLight = CanReadLight && _light?.IsOn == true;
-        PreviewButtonText = _previewing ? "结束预览" : "预览 5 秒";
+        PreviewButtonText = _previewing ? "结束预览" : "在音响上预览 5 秒";
         DeviceStatusText = !connected ? "未连接"
             : yielded ? "画面已变更或无法确认，已停止更新"
             : _previewFailed ? "无法确认当前画面，未开始预览" : "已连接";
@@ -403,6 +437,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     public void StopStatusPolling()
     {
+        _simulator?.Dispose();
+        _simulator = null;
+        _previewDraft = null;
         if (_statusTimer == null) return;
         _lightRequest?.Cancel();
         _lightRequest = null;
