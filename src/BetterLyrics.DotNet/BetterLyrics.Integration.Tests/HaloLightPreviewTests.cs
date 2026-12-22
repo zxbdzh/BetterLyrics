@@ -273,38 +273,110 @@ public class HaloLightPreviewTests
         Assert.Empty(device.Sent);
     }
 
-    private sealed class Speaker
+    private static HaloLightLab Lab(int bpm = 140, int rate = 44100) => new(HaloLightLab.Example(bpm, rate),
+        new(255, 102, 204, 255), new(), default);
+
+    [Theory]
+    [InlineData(90, 16)]
+    [InlineData(120, 16)]
+    [InlineData(128, 16)]
+    [InlineData(130, 16)]
+    [InlineData(132, 9)]
+    [InlineData(140, 8)]
+    [InlineData(150, 8)]
+    [InlineData(160, 8)]
+    public void LabSeparatesRealDetectionFromTwoThrottleGates(int bpm, int expected)
     {
-        public long Now;
-        public byte[] State = Baseline.ToArray();
-        public List<byte[]> Sent { get; } = [];
-        public Action? AfterRead;
-        public Action? AfterWrite;
-
-        public HaloLightPreview Open() => new(Read, Write, () => Now);
-
-        public HaloLightPreview OpenForCurrentSong() => HaloLightPreview.ForCurrentSong(Read, Write, () => Now);
-
-        private byte[] Read()
+        foreach (var rate in new[] { 44100, 48000 })
         {
-            var snapshot = State.ToArray();
-            AfterRead?.Invoke();
-            return snapshot;
+            var lab = Lab(bpm, rate);
+            Assert.Equal(16, lab.Detected);
+            Assert.Equal(expected, lab.Generated);
+            foreach (int ms in new[] { 0, 60, 61 })
+            {
+                var run = new HaloLightLab.Run(lab, false, ms, false, HaloLightFault.None);
+                Assert.Equal(ms <= 60 ? expected : 0, run.Verified);
+                Assert.Equal(ms == 61 ? expected : 0, run.Expired);
+                Assert.Equal(0, run.Unconfirmed);
+                Assert.Equal(16, run.Verified + run.GenerationSkips + run.Expired + run.Spacing);
+                Assert.True(run.Original);
+                Assert.Equal(2, run.RestoreWrites);
+            }
         }
+    }
 
-        private void Write(byte[] packet)
+    [Fact]
+    public void LabJitterDoesNotChargeBothGatesForOneBeat()
+    {
+        var lab = Lab(130);
+        var run = new HaloLightLab.Run(lab, false, 0, true, HaloLightFault.None);
+        Assert.Equal(0, run.Expired + run.GenerationSkips + run.Unconfirmed);
+        Assert.Equal(8, run.Spacing);
+        Assert.Equal(8, run.Verified);
+        Assert.True(run.Original);
+        foreach (var t in lab.Beats) Assert.True(run.Timeline(t)[(int)(255L * t / run.Duration), 3]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LabFailureNeverReplaysAgainstNewOrManualState(bool smooth)
+    {
+        var lab = Lab();
+        HaloLightLab.Run Test(HaloLightFault fault) => new(lab, smooth, 0, false, fault);
+        var normal = Test(HaloLightFault.None);
+        Assert.Equal(HaloLightFinish.Restored, normal.Finish);
+        var stale = Test(HaloLightFault.StaleOnce);
+        Assert.True(stale.Original);
+        Assert.Equal(normal.Reads + 1, stale.Reads);
+        Assert.Equal(normal.Writes, stale.Writes);
+        foreach (var fault in new[] { HaloLightFault.ManualOff, HaloLightFault.Changed, HaloLightFault.Disconnect, HaloLightFault.WriteIgnored })
+        {
+            var run = Test(fault);
+            Assert.Equal(fault switch
+            {
+                HaloLightFault.Disconnect => HaloLightFinish.Lost,
+                HaloLightFault.WriteIgnored => HaloLightFinish.Ignored,
+                _ => HaloLightFinish.Yielded
+            }, run.Finish);
+            Assert.Equal(0, run.RestoreWrites);
+            Assert.Equal(0, run.Verified);
+            Assert.NotEmpty(run.Inspect());
+            Assert.Equal(1, run.Writes);
+        }
+        var ignored = Test(HaloLightFault.RestoreIgnored);
+        Assert.Equal(HaloLightFinish.NotConfirmed, ignored.Finish);
+        Assert.Equal(1, ignored.RestoreWrites);
+        Assert.Contains("仍为静光", ignored.Inspect());
+        Assert.Equal(normal.Writes - 1, ignored.Writes);
+    }
+
+    [Fact]
+    public void LabSharesSelectedMonoClipAndResamplesWithoutChangingInput()
+    {
+        var samples = new float[2 * 32000];
+        for (int i = 0; i < 32000; i++) samples[i] = (float)(0.45 * Math.Sin(i * Math.Tau * 200 / 32000));
+        var original = samples.ToArray();
+        var clip = new HaloWave(32000, 1, samples, 3500, 6000);
+        var lab = new HaloLightLab(clip, new(255, 102, 204, 255), new(), default);
+        Assert.Equal(2000, lab.Duration);
+        var smooth = new HaloLightLab.Run(lab, true, 0, false, HaloLightFault.None);
+        Assert.True(smooth.Verified > 0);
+        Assert.NotEqual(smooth.Colors(500).Actual, smooth.Colors(1800).Actual);
+        Assert.Equal(original, clip.Samples);
+        Assert.Throws<OperationCanceledException>(() => new HaloLightLab(clip, default, new(), new(true)));
+    }
+
+    private sealed class Speaker : HaloVirtualLight
+    {
+        protected override void Write(byte[] packet)
         {
             Assert.Equal(64, packet.Length);
             Assert.Equal(Convert.FromHexString("2EAAED6B000713"), packet[..7]);
             Assert.True(packet[7] is 1 or 3);
             Assert.Equal(packet[1..13].Sum(v => (int)v) % 256, packet[13]);
             Assert.All(packet[14..], b => Assert.Equal(0, b));
-            Sent.Add(packet);
-            State[1] = packet[7];
-            Array.Copy(packet, 8, State, 3 + 6 * (State[1] - 1), 5);
-            var action = AfterWrite;
-            AfterWrite = null;
-            action?.Invoke();
+            base.Write(packet);
         }
     }
 }

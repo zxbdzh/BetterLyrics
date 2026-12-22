@@ -4,6 +4,8 @@ using BetterLyrics.Core.Helpers;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
+internal enum HaloFrameDecision { Ignored, Stopped, Expired, Spacing, Verified }
+
 /// <summary>
 /// A106 灯光控制。独立的发送线程顺序调用，读取端提供已校验的 44 字节灯光配置。
 /// 首帧传底色，之后传平滑帧或重拍和回落。暂停、断流或到时由调用方立即释放。
@@ -58,29 +60,33 @@ internal sealed class HaloLightPreview : IDisposable
         _original.AsSpan().SequenceEqual(other._original);
 
     // 时间与 elapsedMs 共用本次试听的单调时钟，不能用歌曲进度代替。
-    public void Apply(HaloLightFrame frame, long capturedMs, bool smooth = false)
+    public void Apply(HaloLightFrame frame, long capturedMs, bool smooth = false) => ApplyFrame(frame, capturedMs, smooth);
+
+    // 真机和离线对照只使用这一处写前判断。一个事件只返回一个结果，不重复计数。
+    internal HaloFrameDecision ApplyFrame(HaloLightFrame frame, long capturedMs, bool smooth)
     {
-        if (_stopped || _pending != null) return;
+        if (_stopped || _pending != null) return HaloFrameDecision.Stopped;
         var now = _elapsedMs();
-        if (now >= _durationMs) { Dispose(); return; }
+        if (now >= _durationMs) { Dispose(); return HaloFrameDecision.Stopped; }
         if (smooth)
         {
             // 限时短测不走这条路径。每 250 ms 取一次底色，允许少量调度抖动，不补写积压的帧。
-            if (_maxPulses != int.MaxValue || frame.IsPulse || _bright || now - _lastSmoothMs < 220) return;
+            if (_maxPulses != int.MaxValue || frame.IsPulse || _bright) return HaloFrameDecision.Ignored;
+            if (now - _lastSmoothMs < 220) return HaloFrameDecision.Spacing;
             if (_last[1] == 3 && Math.Abs(frame.Color.R - _last[SteadyRgb]) < 3 &&
-                Math.Abs(frame.Color.G - _last[SteadyRgb + 1]) < 3 && Math.Abs(frame.Color.B - _last[SteadyRgb + 2]) < 3) return;
+                Math.Abs(frame.Color.G - _last[SteadyRgb + 1]) < 3 && Math.Abs(frame.Color.B - _last[SteadyRgb + 2]) < 3)
+                return HaloFrameDecision.Ignored;
         }
         // 重拍模式下提亮与回落交替，跳过的提亮不会产生额外回落。
-        else if (_last[1] == 1 ? frame.IsPulse : frame.IsPulse == _bright) return;
-        // 已经迟到的重拍不再占用 USB；回落超时仍须核对控制权并恢复，不能留在高亮。
-        if (!CheckFrameTime(now, capturedMs)) return;
-        if (!StillOwned()) return;
+        else if (_last[1] == 1 ? frame.IsPulse : frame.IsPulse == _bright) return HaloFrameDecision.Ignored;
+        if (!CheckFrameTime(now, capturedMs)) return HaloFrameDecision.Expired;
+        if (!StillOwned()) return HaloFrameDecision.Stopped;
 
         // 查询也可能耗时。写入前再次看时钟，过期重拍连同它的回落一起丢弃。
         now = _elapsedMs();
-        if (now >= _durationMs) { Dispose(); return; }
-        if (!CheckFrameTime(now, capturedMs)) return;
-        if (frame.IsPulse && now - _lastPulseMs < 460) return;
+        if (now >= _durationMs) { Dispose(); return HaloFrameDecision.Stopped; }
+        if (!CheckFrameTime(now, capturedMs)) return HaloFrameDecision.Expired;
+        if (frame.IsPulse && now - _lastPulseMs < 460) return HaloFrameDecision.Spacing;
 
         var target = (byte[])_original.Clone();
         target[1] = 3;
@@ -88,7 +94,7 @@ internal sealed class HaloLightPreview : IDisposable
         target[SteadyRgb + 1] = frame.Color.G;
         target[SteadyRgb + 2] = frame.Color.B;
         target[SteadyRgb + 3] = frame.Brightness;
-        if (!Change(target)) return;
+        if (!Change(target)) return HaloFrameDecision.Stopped;
         if (smooth) _lastSmoothMs = now;
         _bright = frame.IsPulse;
         if (_bright)
@@ -97,6 +103,7 @@ internal sealed class HaloLightPreview : IDisposable
             _pulses++;
         }
         else if (_pulses == _maxPulses) Dispose();
+        return HaloFrameDecision.Verified;
     }
 
     private bool CheckFrameTime(long now, long capturedMs)

@@ -202,22 +202,8 @@ public class HaloMusicLightTests
         return stereo;
     }
 
-    internal static float[] Drums(int rate, int durationMs, params int[] onsets)
-    {
-        var stereo = new float[2 * (rate * durationMs / 1000)];
-        foreach (var ms in onsets)
-        {
-            var start = rate * ms / 1000;
-            for (var i = 0; i < rate / 5 && start + i < stereo.Length / 2; i++)
-            {
-                var t = (double)i / rate;
-                var phase = 50 * t + 2.5 * (1 - Math.Exp(-t / 0.025));
-                var value = (float)(0.5 * Math.Sin(Math.Tau * phase) * Math.Exp(-t / 0.06));
-                stereo[2 * (start + i)] = stereo[2 * (start + i) + 1] = value;
-            }
-        }
-        return stereo;
-    }
+    internal static float[] Drums(int rate, int durationMs, params int[] onsets) =>
+        BetterLyrics.WinUI3.Services.HaloPixelBar.HaloLightLab.Drums(rate, durationMs, onsets);
 
     private static List<(long At, HaloLightFrame Frame)> Render(float[] stereo, int rate, int chunkFrames)
     {

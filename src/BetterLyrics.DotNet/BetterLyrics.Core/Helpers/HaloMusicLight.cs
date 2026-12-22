@@ -117,7 +117,11 @@ public sealed class HaloMusicLight
     /// 输入为归一化的 L、R 成对样本。重拍模式报告提亮与回落，平滑模式每 250 毫秒报告底色。
     /// 时间来自音频，不是设备时钟。发送端仍须丢弃过期事件、限制次数并处理暂停或断流。
     /// </summary>
-    public void Process(ReadOnlySpan<float> stereo, Action<long, HaloLightFrame> onChange)
+    public void Process(ReadOnlySpan<float> stereo, Action<long, HaloLightFrame> onChange) =>
+        Process(stereo, onChange, null);
+
+    // 观测原检测点，不另起节拍分析器。真实发送路径不订阅，也不修改任何时间门槛。
+    public void Process(ReadOnlySpan<float> stereo, Action<long, HaloLightFrame> onChange, Action<long>? onBeat)
     {
         ArgumentNullException.ThrowIfNull(onChange);
         if (stereo.Length % 2 != 0) throw new ArgumentException("需要成对的左右声道样本。", nameof(stereo));
@@ -145,13 +149,10 @@ public sealed class HaloMusicLight
                     {
                         if (_frames % (_rate / 4) == 0) onChange(_frames, Ambient);
                     }
-                    else if (_candidate == _frames && _frames >= _nextPulse)
+                    else if (_candidate == _frames)
                     {
-                        _nextPulse = _frames + _spacing;
-                        _release = _frames + _hold;
-                        // 短闪走瞬时低频，不等底色平滑；高频增加明亮的辅助色。
-                        var pulse = Mix(0.58f, 0.42f);
-                        onChange(_frames, new HaloLightFrame(ToColor(Normalize(pulse)), true));
+                        onBeat?.Invoke(_frames);
+                        if (_frames >= _nextPulse) EmitPulse(onChange);
                     }
                 }
 
@@ -169,6 +170,15 @@ public sealed class HaloMusicLight
         }
     }
 
+    private void EmitPulse(Action<long, HaloLightFrame> onChange)
+    {
+        _nextPulse = _frames + _spacing;
+        _release = _frames + _hold;
+        // 短闪走瞬时低频，不等底色平滑；高频增加明亮的辅助色。
+        var pulse = Mix(0.58f, 0.42f);
+        onChange(_frames, new HaloLightFrame(ToColor(Normalize(pulse)), true));
+    }
+
     private void UpdateAmbient()
     {
         var (bands, rms) = AnalyzeStereo();
@@ -177,7 +187,10 @@ public sealed class HaloMusicLight
         var level = rms > 0 ? (float)Math.Clamp((20 * Math.Log10(rms) + 54 + _rhythm.Sensitivity) / 42, 0, 1) : 0;
         var target = Mix(0.24f * level, 0.40f * level) * (0.5f + 0.5f * level);
         // 平滑模式用约 250 毫秒的响应时间，弱化瞬态，保留无鼓段落的音量起伏。
-        _ambient = Vector3.Lerp(_ambient, target, _smooth ? 0.04f : 0.12f);
+        var response = _smooth ? 0.04f : 0.12f;
+        if (_smooth && _rhythm.Response == 1) target = Vector3.Lerp(_accent * 0.5f, target, 0.35f);
+        if (_smooth && _rhythm.Response == 2 && target.LengthSquared() < _ambient.LengthSquared()) response = 0.016f;
+        _ambient = Vector3.Lerp(_ambient, target, response);
     }
 
     // 三频按能量加权，中频保留封面主色，不在频段交界处硬切。

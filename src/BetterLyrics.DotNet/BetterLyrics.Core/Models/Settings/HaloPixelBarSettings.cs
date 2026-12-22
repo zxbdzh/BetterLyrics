@@ -36,6 +36,8 @@ public partial class HaloPixelBarSettings : ObservableObject
 public sealed record HaloRhythmSettings
 {
     public int Style { get; init => field = Math.Clamp(value, 0, 3); }
+    // 仅平滑模式使用：标准、低对比、慢回落。旧设置保持标准响应。
+    public int Response { get; init => field = Math.Clamp(value, 0, 2); }
     public int Sensitivity { get; init => field = Math.Clamp(value, -12, 12); }
     public bool UseAccent { get; init; }
     public AppColor Accent { get; init; } = new(255, 102, 204, 255);
