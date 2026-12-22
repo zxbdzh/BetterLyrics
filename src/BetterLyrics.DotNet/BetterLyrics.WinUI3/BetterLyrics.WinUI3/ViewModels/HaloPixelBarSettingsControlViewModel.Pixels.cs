@@ -17,7 +17,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private HaloPixels[] _frames = [];
     private HaloSpectrum? _spectrum;
     private HaloPixelArt? _art;
-    private sealed record AnimationStep(HaloPixelArt Art, int Index, string? Name, int Interval, int Threshold, bool Invert);
+    private sealed record AnimationStep(HaloPixelArt Art, int Index, string? Name, int Interval, int Threshold, bool Invert, SceneDraft Scene);
     private readonly List<AnimationStep> _undo = [];
     private int _animationDelay = 100;
     [ObservableProperty] public partial bool CanUndoFrames { get; set; }
@@ -56,6 +56,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         _stroke = null;
         _confirm = null;
         _generation++;
+        InvalidateCheck();
         OpenArtCommand.Cancel();
         ClearImport();
         IsPet = scene == HaloPreviewScene.Pet;
@@ -85,8 +86,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         catch (Exception) { if (generation == _generation) FileHint = "无法生成频谱样本"; }
     }
 
-    partial void OnThresholdChanged(int value) => _dirty = true;
-    partial void OnInvertArtChanged(bool value) => _dirty = true;
+    partial void OnThresholdChanged(int value) { InvalidateCheck(); _dirty = true; }
+    partial void OnInvertArtChanged(bool value) { InvalidateCheck(); _dirty = true; }
+    partial void OnFrameIntervalChanged(int value) => InvalidateCheck();
     partial void OnSleepingChanged(bool value) => _dirty = true;
     partial void OnSpectrumStyleChanged(int value) => _dirty = true;
     partial void OnSpectrumGainChanged(int value) => _dirty = true;
@@ -159,6 +161,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             var step = _undo[^1];
             _undo.RemoveAt(_undo.Count - 1);
             _art = step.Art;
+            RestoreScene(step.Scene);
             _index = step.Index;
             _imageName = step.Name;
             FrameInterval = step.Interval;
@@ -172,9 +175,11 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void RememberAnimation()
     {
+        InvalidateCheck();
         if (_art == null) return;
         if (_undo.Count == HaloPixels.Limit) _undo.RemoveAt(0);
-        _undo.Add(new(_art, _index, _imageName, FrameInterval, Threshold, InvertArt));
+        _undo.Add(new(_art, _index, _imageName, FrameInterval, Threshold, InvertArt, CaptureScene()));
+        _sceneSource = null;
     }
 
     private void ApplyEdit(HaloFrameEdit edit, HaloPixelArt? addition = null)

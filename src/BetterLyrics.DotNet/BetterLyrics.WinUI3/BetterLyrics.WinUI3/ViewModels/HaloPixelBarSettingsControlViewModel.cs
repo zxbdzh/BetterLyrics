@@ -565,6 +565,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _wavePath = null;
         _undo.Clear();
         _copied = null;
+        _sceneSource = null;
         _shelf = new();
         OnShelfIndexChanged(ShelfIndex);
         StudioHint = Banner = "";

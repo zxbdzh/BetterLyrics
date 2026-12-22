@@ -159,6 +159,21 @@ internal sealed partial class HaloPixelArt
                 for (int x = 0; x < Width; x++)
                     if (frame[x, y] && (!cats || x is > 103 and < 150 && y is >= 8 and < 27))
                         (left, right) = (Math.Min(x, left), Math.Max(x, right));
+        // 在文字坐标系中预留一圈透明点。左右回卷，顶部和底部不相接。
+        var lettering = new List<(int X, int Y, short Value)>();
+        if (text != null)
+        {
+            var outline = new HaloPixels();
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                    if (text[x, y])
+                        for (int dy = -1; dy <= 1; dy++)
+                            for (int dx = -1; dx <= 1; dx++)
+                                outline[(x + dx + Width) % Width, y + dy] = true;
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                    if (outline[x, y]) lettering.Add((x, y, text[x, y] ? (short)255 : (short)-1));
+        }
         var art = new HaloPixelArt(Limit);
         for (int f = 0; f < Limit; f++)
         {
@@ -199,10 +214,9 @@ internal sealed partial class HaloPixelArt
                     for (int x = 0; x < w; x++)
                         if (sprite[left + x * (right - left + 1) / w, y]) Dot(center - w / 2 + x, y);
             }
-            if (text != null)
-                for (int y = 0; y < Height; y++)
-                    for (int x = 0; x < Width; x++)
-                        if (text[x, y]) Dot(x - phase * Width / Limit, y);
+            int shift = phase * Width / Limit;
+            foreach (var dot in lettering)
+                mask[dot.Y * Width + ((dot.X - shift) & 255)] = dot.Value;
         }
         return art;
     }

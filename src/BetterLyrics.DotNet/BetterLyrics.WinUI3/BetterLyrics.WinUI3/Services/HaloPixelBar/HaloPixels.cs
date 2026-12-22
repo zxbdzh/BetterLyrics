@@ -14,6 +14,8 @@ internal sealed class HaloPixels
     public const int Limit = 20, Bytes = Width * Height / 8, FrameSize = 8 * 133;
     private readonly byte[] _bits = new byte[Bytes];
 
+    internal bool Empty => !_bits.AsSpan().ContainsAnyExcept((byte)0);
+
     public bool this[int x, int y]
     {
         get => (_bits[(y >> 3) * Width + x] & 1 << (y & 7)) != 0;

@@ -109,4 +109,46 @@ public class HaloPaintingTests
         public string Path { get; } = Directory.CreateTempSubdirectory().FullName;
         public void Dispose() => Directory.Delete(Path, true);
     }
+
+    [Fact]
+    public void RecipeKeepsItsOwnSpritesAndChecksAllThreeFormats()
+    {
+        var actor = HaloPixelArt.Blank().Paint(0, HaloTool.Pen, [(25, 7)], false);
+        var source = new HaloSceneRecipe(1, "", HaloScenery.Stars, 3, 2, 113, HaloPixels.Encode(actor.Convert(128, false), 100));
+        var reopened = HaloSceneRecipe.Open(new MemoryStream(source.Save()));
+        var art = reopened.Render(_ => throw new InvalidOperationException());
+        Assert.Equal(source.Save(), reopened.Save());
+        Assert.Equal(20, art.Count);
+        Assert.True(art.Convert(128, false)[0][42, 7]);
+        Assert.Contains("110 ms", HaloSceneRecipe.Check(art, 113, 128, false));
+        Assert.Contains("空白 1 帧", HaloSceneRecipe.Check(HaloPixelArt.Blank(), 100, 128, false));
+    }
+
+    [Fact]
+    public void RejectsInvalidRecipesBeforeRendering()
+    {
+        var scene = new HaloSceneRecipe(1, "Test", HaloScenery.Hills, 0, 1, 100, null);
+        Assert.Throws<InvalidDataException>(() => (scene with { Banner = "bad\ntext" }).Save());
+        Assert.Throws<InvalidDataException>(() => (scene with { Actors = 2, Sprites = [0] }).Save());
+        Assert.Throws<InvalidDataException>(() => (scene with { Background = (HaloScenery)5 }).Save());
+        Assert.Throws<InvalidDataException>(() => HaloSceneRecipe.Open(new MemoryStream(new byte[32769])));
+        Assert.Throws<System.Text.Json.JsonException>(() => HaloSceneRecipe.Open(new MemoryStream("{}"u8.ToArray())));
+    }
+
+    [Fact]
+    public void MovingLettersClearOnlyTheirOwnBorderAcrossTheSeam()
+    {
+        var solid = new HaloPixels();
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 256; x++) solid[x, y] = true;
+        var text = new HaloPixels { [0, 0] = true, [1, 0] = true, [0, 31] = true, [80, 0] = true };
+        var frames = HaloPixelArt.Compose(text, [solid], 1, HaloScenery.None, 1).Convert(128, false);
+        foreach (int i in Enumerable.Range(0, frames.Length))
+        {
+            int X(int x) => (x - i * 256 / 20 + 256) % 256;
+            Assert.True(frames[i][X(0), 0] && frames[i][X(1), 0]);
+            Assert.False(frames[i][X(-1), 0] || frames[i][X(2), 1] || frames[i][X(0), 30]);
+            Assert.True(frames[i][X(3), 1] && frames[i][X(80), 31]);
+        }
+    }
 }

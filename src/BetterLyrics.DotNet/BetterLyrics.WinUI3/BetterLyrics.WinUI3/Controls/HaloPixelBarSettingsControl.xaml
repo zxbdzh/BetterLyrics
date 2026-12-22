@@ -506,9 +506,17 @@
                                                 <local:SafeNumberBox Header="速度倍数" Width="124" Minimum="1" Maximum="4" DefaultValue="1" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.SceneSpeed, Mode=TwoWay}" />
                                             </controls:WrapPanel>
                                             <CheckBox MinWidth="0" Content="使用当前帧组替代像素猫" IsChecked="{x:Bind ViewModel.UseArtwork, Mode=TwoWay}" />
-                                            <Button Content="合成 20 帧" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Compose"  />
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <Button Content="合成 20 帧" Command="{x:Bind ViewModel.StudioCommand}" CommandParameter="Compose"  />
+                                                <Button Content="保存配方" Command="{x:Bind ViewModel.RecipeCommand}" CommandParameter="Save"  />
+                                                <Button Content="打开配方" Command="{x:Bind ViewModel.RecipeCommand}" CommandParameter="Open"  />
+                                                <Button Content="作品自检" Command="{x:Bind ViewModel.RecipeCommand}" CommandParameter="Check"  />
+                                            </controls:WrapPanel>
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="配方保存文字、场景参数和所用角色点阵。自检在本机比对工程、GIF 和点阵。" />
                                         </StackPanel>
                                     </Expander>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.CheckResult, Mode=OneWay}"
+                                        Visibility="{x:Bind ViewModel.CheckResult, Converter={StaticResource StringToVisibilityConverter}, Mode=OneWay}" />
                                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.StudioHint, Mode=OneWay}" />
                                     <Expander Header="素材册与模拟槽位" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                         <StackPanel Spacing="8">

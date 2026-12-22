@@ -86,10 +86,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             { StudioHint = "请添加角色、背景或文字。"; return; }
             try
             {
-                var text = string.IsNullOrWhiteSpace(Banner) ? null : HaloMatrixRenderer.Lettering(Banner);
-                UseDraft(HaloPixelArt.Compose(text, UseArtwork ? _art?.Convert(Threshold, InvertArt) : null,
-                    Actors, (HaloScenery)Backdrop, SceneSpeed), 0, "场景合成 · 未保存");
-                PlayFrame("Toggle");
+                ComposeScene(CurrentRecipe());
             }
             catch (Exception) { StudioHint = "无法合成，请检查文字和角色设置。"; }
             return;
@@ -102,6 +99,104 @@ public partial class HaloPixelBarSettingsControlViewModel
             case "Paste": StudioHint = "请先复制画面。"; break;
             case "Dither": UseDraft(_art.Dither(Threshold), _index); break;
             case "FlipX" or "FlipY" or "Clear": UseDraft(_art.Transform(_index, action), _index); break;
+        }
+    }
+
+    // 同一场景调速或换背景时始终使用原角色，防止把上次合成的背景叠成新角色。
+    private byte[]? _sceneSource;
+    private sealed record SceneDraft(string Text, int Background, int Actors, int Speed, bool Custom, byte[]? Sprites);
+    private SceneDraft CaptureScene() => new(Banner, Backdrop, Actors, SceneSpeed, UseArtwork, _sceneSource);
+    private void RestoreScene(SceneDraft state)
+    {
+        InvalidateCheck();
+        Banner = state.Text;
+        Backdrop = state.Background;
+        Actors = state.Actors;
+        SceneSpeed = state.Speed;
+        UseArtwork = state.Custom;
+        _sceneSource = state.Sprites;
+    }
+
+    [ObservableProperty] public partial string CheckResult { get; set; } = "";
+    private int _checkRevision;
+    private void InvalidateCheck()
+    {
+        _checkRevision++;
+        CheckResult = "";
+    }
+
+    private HaloSceneRecipe CurrentRecipe()
+    {
+        byte[]? sprites = null;
+        if (UseArtwork && Actors > 0)
+        {
+            if (_art == null) throw new InvalidDataException();
+            sprites = _sceneSource ?? HaloPixels.Encode(_art.Convert(Threshold, InvertArt), FrameInterval);
+        }
+        return new(1, Banner, (HaloScenery)Backdrop, Actors, SceneSpeed, FrameInterval, sprites);
+    }
+
+    private void ComposeScene(HaloSceneRecipe recipe)
+    {
+        var art = recipe.Render(HaloMatrixRenderer.Lettering);
+        UseDraft(art, 0, "场景合成 · 未保存");
+        _sceneSource = recipe.Sprites;
+        Banner = recipe.Banner;
+        Backdrop = (int)recipe.Background;
+        Actors = recipe.Actors;
+        SceneSpeed = recipe.Speed;
+        FrameInterval = recipe.Interval;
+        UseArtwork = recipe.Sprites != null;
+        PlayFrame("Toggle");
+    }
+
+    [RelayCommand]
+    private async Task RecipeAsync(string action)
+    {
+        if (!CanDraw) return;
+        var generation = _generation;
+        var art = _art;
+        int revision = _checkRevision;
+        var original = (Banner, Backdrop, Actors, SceneSpeed, FrameInterval, UseArtwork, Threshold, InvertArt);
+        bool Current() => revision == _checkRevision && generation == _generation && CanDraw && art == _art &&
+            original == (Banner, Backdrop, Actors, SceneSpeed, FrameInterval, UseArtwork, Threshold, InvertArt);
+        try
+        {
+            if (action == "Check")
+            {
+                if (art == null) { StudioHint = "请先新建或打开作品。"; return; }
+                StudioHint = "";
+                CheckResult = "正在检查工程、GIF 和点阵…";
+                var result = await Task.Run(() => HaloSceneRecipe.Check(art, original.FrameInterval, original.Threshold, original.InvertArt));
+                if (revision == _checkRevision) CheckResult = result;
+                return;
+            }
+            var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
+            if (action == "Save")
+            {
+                var data = CurrentRecipe().Save();
+                var (_, path) = await picker.PickSaveFileAsync(new Dictionary<string, IList<string>> { ["花再场景配方"] = [".haloscene"] }, "Halo", WindowType.SettingsWindow);
+                if (path == null || !Current()) return;
+                await HaloLocalFile.SaveAsync(path, data);
+                if (Current()) StudioHint = "已保存场景配方。";
+            }
+            else if (action == "Open")
+            {
+                var path = (await picker.PickSingleFileAsync([".haloscene"], WindowType.SettingsWindow)).path;
+                if (path == null || !Current()) return;
+                var scene = await Task.Run(() => { using var file = File.OpenRead(path); return HaloSceneRecipe.Open(file); });
+                if (!Current()) return;
+                ComposeScene(scene);
+                StudioHint = "已打开配方，可调整参数后重新合成。";
+            }
+        }
+        catch (Exception)
+        {
+            if (action == "Check")
+            {
+                if (revision == _checkRevision) CheckResult = "自检未通过，请检查作品和帧间隔。";
+            }
+            else if (Current()) StudioHint = "无法读写配方，请检查文件、角色和场景设置。";
         }
     }
 
