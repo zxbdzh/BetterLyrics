@@ -21,7 +21,8 @@ internal sealed record HaloMeeting(DateTime Start, DateTime End, string Label, b
         var length = await input.ReadAtLeastAsync(data, data.Length, false, token).ConfigureAwait(false);
         if (length > limit) throw new InvalidDataException();
         using var reader = new StreamReader(new MemoryStream(data, 0, length), new UTF8Encoding(false, true));
-        return Import(reader.ReadToEnd(), local, titles, token);
+        var text = await reader.ReadToEndAsync(token).ConfigureAwait(false);
+        return Import(text, local, titles, token);
     }
 
     public static HaloMeeting[] Import(string text, DateTime local, bool titles, CancellationToken token = default)

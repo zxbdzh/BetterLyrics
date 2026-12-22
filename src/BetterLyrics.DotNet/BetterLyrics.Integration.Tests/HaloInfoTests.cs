@@ -112,6 +112,17 @@ public class HaloInfoTests
     }
 
     [Fact]
+    public async Task CalendarFileDecodesChineseWithBomAndRejectsMalformedUtf8()
+    {
+        var utf8 = System.Text.Encoding.UTF8;
+        using var valid = new MemoryStream([.. utf8.GetPreamble(), .. utf8.GetBytes(Calendar)]);
+        var items = await HaloMeeting.ReadAsync(valid, Morning, true, default);
+        Assert.Equal("11:00 保密信息", HaloMeeting.Next(items, Morning));
+        using var broken = new MemoryStream([.. utf8.GetBytes(Calendar), 0xC2]);
+        await Assert.ThrowsAsync<System.Text.DecoderFallbackException>(() => HaloMeeting.ReadAsync(broken, Morning, true, default));
+    }
+
+    [Fact]
     public async Task CalendarStopsAfterOneExtraByteEvenWithoutLengthCheck()
     {
         using var file = new MemoryStream(new byte[900000]);
