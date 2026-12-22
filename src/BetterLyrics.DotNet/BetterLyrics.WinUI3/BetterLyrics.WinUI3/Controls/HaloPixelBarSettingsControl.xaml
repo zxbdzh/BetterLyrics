@@ -210,6 +210,54 @@
                                         IntValue="{x:Bind ViewModel.TrebleGain, Mode=TwoWay}" />
                                 </StackPanel>
                             </controls:WrapPanel>
+                            <Expander Header="模拟设备管理" IsExpanded="{x:Bind ViewModel.DeviceExpanded, Mode=TwoWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{x:Bind ViewModel.VirtualUsb, Mode=OneWay}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="只操作模拟目标。钟面与场景用文字代示，固件版本未知。真实 A106 的音量和音效仍只读。" />
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <ComboBox Header="内置场景" Width="126" ItemsSource="{x:Bind ViewModel.BuiltIns}" SelectedIndex="{x:Bind ViewModel.BuiltIn, Mode=TwoWay}" />
+                                        <ComboBox Header="屏幕色卡" Width="97" SelectedIndex="{x:Bind ViewModel.ColorCard, Mode=TwoWay}"><x:String>白</x:String><x:String>红</x:String><x:String>绿</x:String><x:String>蓝</x:String><x:String>橙</x:String><x:String>青</x:String><x:String>紫</x:String></ComboBox>
+                                    </controls:WrapPanel>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.DeviceInfo, Mode=OneWay}" />
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <local:SafeNumberBox Header="红 %" Width="124" Minimum="25" Maximum="150" DefaultValue="100" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.GainR, Mode=TwoWay}" />
+                                        <local:SafeNumberBox Header="绿 %" Width="124" Minimum="25" Maximum="150" DefaultValue="100" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.GainG, Mode=TwoWay}" />
+                                        <local:SafeNumberBox Header="蓝 %" Width="124" Minimum="25" Maximum="150" DefaultValue="100" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.GainB, Mode=TwoWay}" />
+                                        <Button Content="重置屏色" Command="{x:Bind ViewModel.SimulateSettingCommand}" CommandParameter="White" VerticalAlignment="Bottom" />
+                                    </controls:WrapPanel>
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <Button Content="模拟对时" Command="{x:Bind ViewModel.SimulateSettingCommand}" CommandParameter="Sync"  />
+                                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.DeviceClock, Mode=OneWay}" />
+                                    </controls:WrapPanel>
+                                    <Border Height="9" CornerRadius="4" Background="{x:Bind DeviceBrush(ViewModel.DeviceStrip), Mode=OneWay}" />
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <local:SafeNumberBox Header="呼吸速度" Width="124" Minimum="1" Maximum="10" DefaultValue="8" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.BreathRate, Mode=TwoWay}" />
+                                        <ComboBox Header="自动关机" Width="123" SelectedIndex="{x:Bind ViewModel.Shutoff, Mode=TwoWay}"><x:String>关闭</x:String><x:String>15 分</x:String><x:String>30 分</x:String><x:String>60 分</x:String><x:String>120 分</x:String></ComboBox>
+                                        <ComboBox Header="自动断电" Width="123" SelectedIndex="{x:Bind ViewModel.Cutoff, Mode=TwoWay}"><x:String>关闭</x:String><x:String>15 分</x:String><x:String>30 分</x:String><x:String>60 分</x:String><x:String>120 分</x:String></ComboBox>
+                                    </controls:WrapPanel>
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <CheckBox MinWidth="0" Content="提示音" IsChecked="{x:Bind ViewModel.VoicePrompts, Mode=TwoWay}" />
+                                        <CheckBox MinWidth="0" Content="智能灯光" IsChecked="{x:Bind ViewModel.SmartLight, Mode=TwoWay}" />
+                                    </controls:WrapPanel>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="关机、断电、提示音与智能灯光仅演练保存和恢复，不会执行动作。" />
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <Button Content="备份到文件" Command="{x:Bind ViewModel.LocalBackupCommand}" CommandParameter="Save"  />
+                                        <Button Content="打开备份" Command="{x:Bind ViewModel.LocalBackupCommand}" CommandParameter="Open"  />
+                                        <Button Content="确认恢复" Command="{x:Bind ViewModel.SimulateSettingCommand}" CommandParameter="Apply" IsEnabled="{x:Bind ViewModel.RestorePending, Mode=OneWay}" />
+                                    </controls:WrapPanel>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.BackupInfo, Mode=OneWay}" />
+                                    <Expander Header="离线诊断" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="识别 A106 屏幕、灯光、音量、音效及社区校时、能力报告格式。不会连接音响或发送报文。" />
+                                            <TextBox Header="一条 64 字节回包（可选）" MaxLength="200" Text="{x:Bind ViewModel.TraceHex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <Button Content="检查模拟状态" Command="{x:Bind ViewModel.SimulateSettingCommand}" CommandParameter="Check"  />
+                                                <Button Content="解析回包" Command="{x:Bind ViewModel.SimulateSettingCommand}" CommandParameter="Trace"  />
+                                            </controls:WrapPanel>
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.TraceResult, Mode=OneWay}" />
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsLab, Mode=OneWay}">
                             <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.LabReady, Mode=OneWay}">

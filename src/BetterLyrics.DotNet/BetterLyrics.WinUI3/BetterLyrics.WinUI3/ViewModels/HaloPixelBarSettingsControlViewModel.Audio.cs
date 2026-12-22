@@ -98,7 +98,11 @@ public partial class HaloPixelBarSettingsControlViewModel
         (!ChooseVirtual || CanConfirmVirtual && VirtualChoices[VirtualIndex] == _virtual.Name);
     public bool EditingEq => VirtualUsb && VirtualPreset == 3;
 
-    partial void OnIsSpeakerPreviewChanged(bool value) { if (value) BeginVirtual(); }
+    partial void OnIsSpeakerPreviewChanged(bool value)
+    {
+        if (value) BeginVirtual();
+        else ClearDeviceDraft();
+    }
     partial void OnDeviceCaseChanged(int value) => BeginVirtual();
     partial void OnVirtualInputChanged(int value) => BeginVirtual();
     partial void OnVirtualIndexChanged(int value) => ReadVirtual();
@@ -129,7 +133,8 @@ public partial class HaloPixelBarSettingsControlViewModel
             var state = VirtualUsb ? _virtual.Active?.Read() : null;
             VirtualVolume = state?.Volume ?? 0;
             VirtualPreset = state is { } saved ? Array.FindIndex(HaloAudioState.Presets, p => p.Id == saved.Preset) : -1;
-            if (!VirtualUsb) BassGain = MidGain = TrebleGain = 0;
+            ClearDeviceDraft();
+            LoadDeviceDraft(VirtualUsb ? _virtual.Active?.Lab.Settings : null);
         }
         finally { _loadingVirtual = false; }
         OnPropertyChanged(nameof(CanConfirmVirtual));
@@ -187,6 +192,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             return;
         }
         VirtualStatus = _virtual.Name + " · " + state.Summary;
+        if (DevicePreview(speaker)) return;
         if (!EditingEq)
         {
             PreviewFrame = new(state.Summary, Protocol.Layout.Center);

@@ -32,6 +32,8 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
     private void ClearAnniversary(object sender, RoutedEventArgs e) => ViewModel.EventDate = null;
     private readonly LinearGradientBrush _stripBrush = new() { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
 
+    private readonly LinearGradientBrush _deviceBrush = new() { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
+    private LinearGradientBrush DeviceBrush(AppColor[] colors) => PaintBrush(_deviceBrush, colors);
     private readonly LinearGradientBrush _signalBrush = new() { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
     private LinearGradientBrush SignalBrush(AppColor[] colors) => PaintBrush(_signalBrush, colors);
     private LinearGradientBrush StripBrush(AppColor[] colors) => PaintBrush(_stripBrush, colors);

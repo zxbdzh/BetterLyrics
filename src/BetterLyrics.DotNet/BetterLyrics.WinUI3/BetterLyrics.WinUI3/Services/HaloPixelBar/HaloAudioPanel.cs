@@ -100,6 +100,7 @@ internal sealed class HaloVirtualTargets
 // 模拟端完全在内存中运行，只通过同一套查询解析器产生读数，不提供真实写入通道。
 internal sealed class HaloVirtualSpeaker
 {
+    public HaloDeviceLab Lab { get; } = new();
     private byte _level = 10, _preset;
     public bool Usb { get; set; } = true;
     public HaloAudioState? Read() => HaloAudioState.Read(Reply);
