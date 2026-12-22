@@ -274,10 +274,8 @@ public class HaloPixelBarTests
 
         // 明确回拖到 B 的位置：允许重新定位到正确的前缀。
         engine.SendLyric("ABC", 1150, 6000, timings, 1, 1000, rewind: true);
-        await Task.Delay(200);
-
-        Assert.Contains(device.Packets.Skip(mark),
-            packet => IsTextPacket(packet) && DecodeText(packet) == "AB");
+        await device.WaitForPacketAsync(IsTextPacket, mark);
+        Assert.Equal("AB", DecodeText(device.Packets.Skip(mark).First(IsTextPacket)));
     }
 
     [Fact]
@@ -292,9 +290,8 @@ public class HaloPixelBarTests
 
         // 不同行恰好同文本，即使位置差小于 500ms 也要重新显示。
         engine.SendLyric("再见", 100, 1000, null, 1, 2000);
-        await Task.Delay(200);
-
-        Assert.Contains(device.Packets.Skip(mark), IsTextPacket);
+        await device.WaitForPacketAsync(IsTextPacket, mark);
+        Assert.Equal("再见", DecodeText(device.Packets.Skip(mark).First(IsTextPacket)));
     }
 
     [Fact]
@@ -382,10 +379,9 @@ public class HaloPixelBarTests
         // 暂停显示时钟后再播放：按当前进度恢复，而不是从第一个字重打。
         engine.ShowClock();
         engine.SendLyric("ABC", 5200, 6000, timings, 1, 1000);
-        await Task.Delay(200);
-
-        Assert.Contains(device.Packets.Skip(mark),
-            packet => IsTextPacket(packet) && DecodeText(packet) == "ABC");
+        // 时钟包和布局包都不算恢复。检查第一条新文字，不能被暂停前的同名歌词满足。
+        await device.WaitForPacketAsync(IsTextPacket, mark);
+        Assert.Equal("ABC", DecodeText(device.Packets.Skip(mark).First(IsTextPacket)));
     }
 
     [Fact]
@@ -1589,10 +1585,10 @@ public class HaloPixelBarTests
         public Task WaitForTextAsync(string expected) =>
             WaitForPacketAsync(packet => packet[3] == 0xE8 && DecodeText(packet) == expected);
 
-        public async Task WaitForPacketAsync(Func<byte[], bool> predicate)
+        public async Task WaitForPacketAsync(Func<byte[], bool> predicate, int skip = 0)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            while (!Packets.Any(predicate))
+            while (!Packets.Skip(skip).Any(predicate))
                 await _packetSignal.WaitAsync(timeout.Token);
         }
 
