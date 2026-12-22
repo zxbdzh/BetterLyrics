@@ -250,7 +250,10 @@ internal sealed class HaloClockHome
         var full = Join(right.Length == 0 ? prefix : prefix + (face == 2 ? "  " : "    ") + right);
         if (FitsFrame(full)) return full;
         var compact = Join(date + "  " + right);
-        return FitsFrame(compact) ? compact : Join(right);
+        if (FitsFrame(compact)) return compact;
+        // 12 小时制下，进行中的五字日程只差一格。单项先收窄间距再考虑省略日期。
+        var tight = Join(date + " " + right);
+        return FitsFrame(tight) ? tight : Join(right);
     }
 
     private static bool FitsFrame(string frame) =>

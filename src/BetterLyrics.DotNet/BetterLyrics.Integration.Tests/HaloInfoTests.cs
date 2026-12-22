@@ -388,4 +388,19 @@ public class HaloInfoTests
         Assert.DoesNotContain("晴", second);
         Assert.EndsWith($"{agenda}  晴 15°C", home.Render(theme with { Date = false }, Morning, 5));
     }
+
+    [Fact]
+    public void LongOngoingMeetingKeepsDateWhenSplitFromWeatherOnTwelveHourClock()
+    {
+        var theme = new HaloClockTheme(Date: true) { Desk = true, Face = 2 };
+        var meeting = new HaloMeeting(Morning.AddMinutes(-10), Morning.AddMinutes(20), "海边散步吧", false);
+        var home = new HaloClockHome { Desk = new(null, "晴 5°C", null, null, null, Agenda: HaloMeeting.Next([meeting], Morning),
+            Template: 3, Pair: new(HaloDeskField.Agenda, HaloDeskField.Weather)) };
+        Assert.EndsWith("晴 5°C", home.Render(theme, Morning, 0));
+        home.Next(1);
+        var page = home.Render(theme, Morning, 1);
+        Assert.Equal("09:00AM  12/22 进行中 海边散步吧", page);
+        Assert.Equal(Protocol.LineCells, Protocol.DisplayWidth(page));
+        Assert.True(Protocol.FitsSinglePacket(page));
+    }
 }
