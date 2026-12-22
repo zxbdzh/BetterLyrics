@@ -38,16 +38,16 @@
                             <ComboBoxItem Content="样式 11" />
                         </ComboBox>
                     </controls:SettingsCard>
-                    <controls:SettingsCard Header="暂停后返回时钟" Description="保留当前歌词 0–60 秒，设为 0 立即返回">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <local:SafeNumberBox AutomationProperties.Name="暂停后返回时钟（秒）" Width="124"
-                                                 Minimum="0" Maximum="60" IsIntegerOnly="True" DefaultValue="10"
-                                                 SpinButtonPlacementMode="Inline" Value="0"
-                                                 IntValue="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.PauseReturnSeconds, Mode=TwoWay}" />
-                            <TextBlock Text="秒" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </controls:SettingsCard>
                 </StackPanel>
+                <controls:SettingsCard Header="暂停后返回时钟" Description="保留当前歌词 0–60 秒，设为 0 立即返回">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <local:SafeNumberBox AutomationProperties.Name="暂停后返回时钟（秒）" Width="124"
+                                             Minimum="0" Maximum="60" IsIntegerOnly="True" DefaultValue="10"
+                                             SpinButtonPlacementMode="Inline" Value="0"
+                                             IntValue="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.PauseReturnSeconds, Mode=TwoWay}" />
+                        <TextBlock Text="秒" VerticalAlignment="Center" />
+                    </StackPanel>
+                </controls:SettingsCard>
                 <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
                     <StackPanel Spacing="8">
                         <Grid ColumnSpacing="8">
@@ -103,38 +103,66 @@
                             </controls:WrapPanel>
                         </controls:SettingsCard>
                         <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="6" VerticalSpacing="6">
-                                <TextBlock Text="白天" VerticalAlignment="Center" />
-                                <TimePicker ClockIdentifier="24HourClock" AutomationProperties.Name="白天开始时间"
-                                            Time="{x:Bind ViewModel.DayStart, Mode=TwoWay}" />
-                                <CheckBox Content="日期" MinWidth="0" AutomationProperties.Name="白天日期"
-                                          IsChecked="{x:Bind ViewModel.DayDate, Mode=TwoWay}" />
-                                <CheckBox Content="电脑状态" MinWidth="0" AutomationProperties.Name="白天电脑状态"
-                                          IsChecked="{x:Bind ViewModel.DayComputer, Mode=TwoWay}" />
+                            <StackPanel Spacing="6">
                                 <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="6" VerticalSpacing="6">
-                                    <CheckBox Content="短句" MinWidth="0" AutomationProperties.Name="白天短句"
-                                              IsChecked="{x:Bind ViewModel.DayPhrases, Mode=TwoWay}" />
-                                    <CheckBox Content="待处理" MinWidth="0" AutomationProperties.Name="白天待处理"
-                                              IsChecked="{x:Bind ViewModel.DayReminders, Mode=TwoWay}" />
+                                    <TextBlock Text="白天" VerticalAlignment="Center" />
+                                    <TimePicker ClockIdentifier="24HourClock" AutomationProperties.Name="白天开始时间"
+                                                Time="{x:Bind ViewModel.DayStart, Mode=TwoWay}" />
+                                    <CheckBox Content="日期" MinWidth="0" AutomationProperties.Name="白天日期"
+                                              IsChecked="{x:Bind ViewModel.DayDate, Mode=TwoWay}" />
+                                    <CheckBox Content="电脑状态" MinWidth="0" AutomationProperties.Name="白天电脑状态"
+                                              IsChecked="{x:Bind ViewModel.DayComputer, Mode=TwoWay}" />
+                                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="6" VerticalSpacing="6">
+                                        <CheckBox Content="短句" MinWidth="0" AutomationProperties.Name="白天短句"
+                                                  IsChecked="{x:Bind ViewModel.DayPhrases, Mode=TwoWay}" />
+                                        <CheckBox Content="待处理" MinWidth="0" AutomationProperties.Name="白天待处理"
+                                                  IsChecked="{x:Bind ViewModel.DayReminders, Mode=TwoWay}" />
+                                    </controls:WrapPanel>
                                 </controls:WrapPanel>
-                            </controls:WrapPanel>
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="16" VerticalSpacing="6">
+                                    <CheckBox Content="只显示时间时居中" MinWidth="0" AutomationProperties.Name="白天仅时间居中"
+                                              IsChecked="{x:Bind ViewModel.DayCenterTime, Mode=TwoWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
+                                        <local:SafeNumberBox AutomationProperties.Name="白天轮播间隔（秒）" Width="122"
+                                                             Minimum="5" Maximum="60" DefaultValue="5" IsIntegerOnly="True"
+                                                             SpinButtonPlacementMode="Inline" Value="5"
+                                                             IntValue="{x:Bind ViewModel.DayRotationSeconds, Mode=TwoWay}" />
+                                        <TextBlock Text="秒" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </controls:WrapPanel>
+                            </StackPanel>
                         </controls:SettingsCard>
                         <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="6" VerticalSpacing="6">
-                                <TextBlock Text="夜间" VerticalAlignment="Center" />
-                                <TimePicker ClockIdentifier="24HourClock" AutomationProperties.Name="夜间开始时间"
-                                            Time="{x:Bind ViewModel.NightStart, Mode=TwoWay}" />
-                                <CheckBox Content="日期" MinWidth="0" AutomationProperties.Name="夜间日期"
-                                          IsChecked="{x:Bind ViewModel.NightDate, Mode=TwoWay}" />
-                                <CheckBox Content="电脑状态" MinWidth="0" AutomationProperties.Name="夜间电脑状态"
-                                          IsChecked="{x:Bind ViewModel.NightComputer, Mode=TwoWay}" />
+                            <StackPanel Spacing="6">
                                 <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="6" VerticalSpacing="6">
-                                    <CheckBox Content="短句" MinWidth="0" AutomationProperties.Name="夜间短句"
-                                              IsChecked="{x:Bind ViewModel.NightPhrases, Mode=TwoWay}" />
-                                    <CheckBox Content="待处理" MinWidth="0" AutomationProperties.Name="夜间待处理"
-                                              IsChecked="{x:Bind ViewModel.NightReminders, Mode=TwoWay}" />
+                                    <TextBlock Text="夜间" VerticalAlignment="Center" />
+                                    <TimePicker ClockIdentifier="24HourClock" AutomationProperties.Name="夜间开始时间"
+                                                Time="{x:Bind ViewModel.NightStart, Mode=TwoWay}" />
+                                    <CheckBox Content="日期" MinWidth="0" AutomationProperties.Name="夜间日期"
+                                              IsChecked="{x:Bind ViewModel.NightDate, Mode=TwoWay}" />
+                                    <CheckBox Content="电脑状态" MinWidth="0" AutomationProperties.Name="夜间电脑状态"
+                                              IsChecked="{x:Bind ViewModel.NightComputer, Mode=TwoWay}" />
+                                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="6" VerticalSpacing="6">
+                                        <CheckBox Content="短句" MinWidth="0" AutomationProperties.Name="夜间短句"
+                                                  IsChecked="{x:Bind ViewModel.NightPhrases, Mode=TwoWay}" />
+                                        <CheckBox Content="待处理" MinWidth="0" AutomationProperties.Name="夜间待处理"
+                                                  IsChecked="{x:Bind ViewModel.NightReminders, Mode=TwoWay}" />
+                                    </controls:WrapPanel>
                                 </controls:WrapPanel>
-                            </controls:WrapPanel>
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="16" VerticalSpacing="6">
+                                    <CheckBox Content="只显示时间时居中" MinWidth="0" AutomationProperties.Name="夜间仅时间居中"
+                                              IsChecked="{x:Bind ViewModel.NightCenterTime, Mode=TwoWay}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
+                                        <local:SafeNumberBox AutomationProperties.Name="夜间轮播间隔（秒）" Width="122"
+                                                             Minimum="5" Maximum="60" DefaultValue="5" IsIntegerOnly="True"
+                                                             SpinButtonPlacementMode="Inline" Value="5"
+                                                             IntValue="{x:Bind ViewModel.NightRotationSeconds, Mode=TwoWay}" />
+                                        <TextBlock Text="秒" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </controls:WrapPanel>
+                            </StackPanel>
                         </controls:SettingsCard>
                         <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
                             <StackPanel Spacing="6">
@@ -148,6 +176,8 @@
                                 <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
                                     <Button Content="{x:Bind ViewModel.SaveClockLabel, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}"
                                             IsEnabled="{x:Bind ViewModel.CanSaveClock, Mode=OneWay}" Command="{x:Bind ViewModel.SaveClockCommand}" />
+                                    <Button Content="撤销修改" IsEnabled="{x:Bind ViewModel.HasClockChanges, Mode=OneWay}"
+                                            Command="{x:Bind ViewModel.DiscardClockChangesCommand}" />
                                     <Button Content="改用内置时钟" Visibility="{x:Bind ViewModel.ClockEnabled, Mode=OneWay}"
                                             Command="{x:Bind ViewModel.UseBuiltInClockCommand}" />
                                 </controls:WrapPanel>
@@ -217,6 +247,24 @@
                                 IsEnabled="{x:Bind ViewModel.CanToggleMusicLight, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.ToggleMusicLightCommand}" />
                     </controls:SettingsCard>
+                    <controls:SettingsCard Header="内置频谱" Description="会临时切换音响屏幕，可能响应其他应用的声音">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ComboBox AutomationProperties.Name="频谱样式"
+                                      IsEnabled="{x:Bind ViewModel.CanSelectStyle, Mode=OneWay}"
+                                      SelectedIndex="{x:Bind ViewModel.SpectrumIndex, Mode=TwoWay}">
+                                <ComboBoxItem Content="柱状" />
+                                <ComboBoxItem Content="波浪" />
+                                <ComboBoxItem Content="对称" />
+                                <ComboBoxItem Content="密集" />
+                            </ComboBox>
+                            <Button Content="{x:Bind ViewModel.PreviewButtonText, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanPreview, Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.TogglePreviewCommand}" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                </StackPanel>
+                <StackPanel Spacing="{StaticResource SettingsCardSpacing}">
+                    <TextBlock Text="歌词设置" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
                     <controls:SettingsCard Header="歌词显示模式">
                         <ComboBox SelectedIndex="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.LyricMode, Mode=TwoWay}">
                             <ComboBoxItem Content="原文" />
@@ -236,21 +284,6 @@
                     </controls:SettingsCard>
                     <controls:SettingsCard Header="开唱倒计时" Description="前奏和至少 6 秒的间奏结束前显示 3、2、1">
                         <ToggleSwitch IsOn="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.ShowCountdown, Mode=TwoWay}" />
-                    </controls:SettingsCard>
-                    <controls:SettingsCard Header="内置频谱" Description="会临时切换音响屏幕，可能响应其他应用的声音">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <ComboBox AutomationProperties.Name="频谱样式"
-                                      IsEnabled="{x:Bind ViewModel.CanSelectStyle, Mode=OneWay}"
-                                      SelectedIndex="{x:Bind ViewModel.SpectrumIndex, Mode=TwoWay}">
-                                <ComboBoxItem Content="柱状" />
-                                <ComboBoxItem Content="波浪" />
-                                <ComboBoxItem Content="对称" />
-                                <ComboBoxItem Content="密集" />
-                            </ComboBox>
-                            <Button Content="{x:Bind ViewModel.PreviewButtonText, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.CanPreview, Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.TogglePreviewCommand}" />
-                        </StackPanel>
                     </controls:SettingsCard>
                     <TextBlock Text="显示效果" Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
                     <controls:SettingsExpander Header="自动滚动" Description="长文本超过阈值时自动滚动显示"

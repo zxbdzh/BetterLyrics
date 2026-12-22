@@ -55,14 +55,26 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         AppSettings = settingsService.AppSettings;
         _haloPixelBarService = haloPixelBarService;
-        var clock = Settings.ClockHome is { IsValid: true } saved ? saved : new HaloClockSettings();
+        _savedPhrases = HaloPixelBarService.ReadClockPhrases();
+        LoadClockDraft();
+        var clock = SavedClock;
+        PreviewPeriod = ReferenceEquals(clock.At(DateTime.Now.TimeOfDay), clock.Night) ? 1 : 0;
+    }
+
+    private HaloClockSettings SavedClock => Settings.ClockHome is { IsValid: true } saved ? saved : new();
+
+    private void LoadClockDraft()
+    {
+        var clock = SavedClock;
         DayStart = clock.DayStart;
         NightStart = clock.NightStart;
         (DayDate, DayComputer, DayPhrases, DayReminders) = clock.Day;
         (NightDate, NightComputer, NightPhrases, NightReminders) = clock.Night;
-        _savedPhrases = HaloPixelBarService.ReadClockPhrases();
+        DayCenterTime = clock.Day.CenterTimeOnly;
+        NightCenterTime = clock.Night.CenterTimeOnly;
+        DayRotationSeconds = clock.Day.RotationSeconds;
+        NightRotationSeconds = clock.Night.RotationSeconds;
         ClockPhrases = _savedPhrases ?? "";
-        PreviewPeriod = ReferenceEquals(clock.At(DateTime.Now.TimeOfDay), clock.Night) ? 1 : 0;
     }
 
     private HaloScreenSimulator? _simulator;
@@ -74,11 +86,15 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     [ObservableProperty] public partial bool DayComputer { get; set; }
     [ObservableProperty] public partial bool DayPhrases { get; set; }
     [ObservableProperty] public partial bool DayReminders { get; set; }
+    [ObservableProperty] public partial bool DayCenterTime { get; set; }
+    [ObservableProperty] public partial int DayRotationSeconds { get; set; }
     [ObservableProperty] public partial TimeSpan NightStart { get; set; }
     [ObservableProperty] public partial bool NightDate { get; set; }
     [ObservableProperty] public partial bool NightComputer { get; set; }
     [ObservableProperty] public partial bool NightPhrases { get; set; }
     [ObservableProperty] public partial bool NightReminders { get; set; }
+    [ObservableProperty] public partial bool NightCenterTime { get; set; }
+    [ObservableProperty] public partial int NightRotationSeconds { get; set; }
     [ObservableProperty] public partial int PreviewPeriod { get; set; }
     [ObservableProperty] public partial string ClockPhrases { get; set; } = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PreviewSize))]
@@ -91,6 +107,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     [ObservableProperty] public partial string SaveClockLabel { get; set; } = "保存并启用";
     [ObservableProperty] public partial bool CanPreviewNext { get; set; }
     [ObservableProperty] public partial bool CanSaveClock { get; set; }
+    [ObservableProperty] public partial bool HasClockChanges { get; set; }
     [ObservableProperty] public partial bool ClockEnabled { get; set; }
     [ObservableProperty] public partial bool CanNextPage { get; set; }
     [ObservableProperty] public partial bool CanPinPage { get; set; }
@@ -100,8 +117,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     private HaloClockSettings Draft => new()
     {
         Enabled = true, DayStart = DayStart, NightStart = NightStart,
-        Day = new(DayDate, DayComputer, DayPhrases, DayReminders),
+        Day = new(DayDate, DayComputer, DayPhrases, DayReminders)
+            { CenterTimeOnly = DayCenterTime, RotationSeconds = DayRotationSeconds },
         Night = new(NightDate, NightComputer, NightPhrases, NightReminders)
+            { CenterTimeOnly = NightCenterTime, RotationSeconds = NightRotationSeconds }
     };
 
     partial void OnPreviewPeriodChanged(int value)
@@ -139,7 +158,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             if (_statusTimer != null)
                 _statusTimer.Interval = TimeSpan.FromMilliseconds(PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
         }
-        CanSaveClock = Settings.Enable && _validDraft && (clock != Settings.ClockHome || ClockPhrases != _savedPhrases);
+        var saved = SavedClock;
+        HasClockChanges = (clock with { Enabled = saved.Enabled }) != saved || ClockPhrases != (_savedPhrases ?? "");
+        CanSaveClock = _validDraft && (HasClockChanges || Settings.Enable && !saved.Enabled);
         PreviewFrame = _simulator.Render(DateTime.Now, now);
         CanPreviewNext = _simulator.Home.CanAdvance;
         RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : "暂停轮播";
@@ -149,10 +170,11 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Reminder => "待处理数量仅为示例",
             HaloPreviewScene.Lyrics => "按歌词设置循环演示，不播放声音",
             _ when !clock.IsValid => "请设置不同的白天和夜间开始时间",
-            _ when PreviewFrame.Cells == 5 => "当前只显示时间，可在下方勾选日期或电脑状态",
+            _ when PreviewFrame.Cells == 5 => PreviewFrame.Layout == Protocol.Layout.Center
+                ? "仅显示时间，居中对齐" : "仅显示时间，可在下方勾选居中或添加日期",
             _ when _simulator.Home.Pinned => "轮播已暂停，可逐页查看",
-            _ when CanPreviewNext && !_simulator.Home.NeedsComputer => "每 5 秒轮换一段短句",
-            _ when CanPreviewNext => "每 5 秒轮换，CPU 和内存为示例值",
+            _ when CanPreviewNext && !_simulator.Home.NeedsComputer => $"每 {_simulator.Home.RotationSeconds} 秒轮换一段短句",
+            _ when CanPreviewNext => $"每 {_simulator.Home.RotationSeconds} 秒轮换，CPU 和内存为示例值",
             _ => "当前只有一页"
         };
     }
@@ -174,11 +196,20 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     }
 
     [RelayCommand]
+    private void DiscardClockChanges()
+    {
+        LoadClockDraft();
+        RefreshClockPreview();
+    }
+
+    [RelayCommand]
     private void SaveClock()
     {
         RefreshClockPreview();
         if (!CanSaveClock) return;
-        if (!_haloPixelBarService.SaveClock(Draft, ClockPhrases))
+        // 离线编辑只保存内容，不改变此前是否启用首页的选择，也不打开音响歌词。
+        var clock = Draft with { Enabled = Settings.Enable || SavedClock.Enabled };
+        if (!_haloPixelBarService.SaveClock(clock, ClockPhrases))
         {
             ClockHint = "未能保存本机短句，请检查后重试。";
             return;
@@ -242,8 +273,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         CanAutoPage = actions.Auto;
         CanResumeScreen = actions.Resume;
         ClockEnabled = Settings.Enable && Settings.ClockHome is { Enabled: true, IsValid: true };
-        SaveClockLabel = ClockEnabled ? "保存更改" : "保存并启用";
-        ClockStatus = !Settings.Enable ? "可离线预览，启用音响歌词后可保存"
+        SaveClockLabel = !Settings.Enable ? "保存到本机" : ClockEnabled ? "保存更改" : "保存并启用";
+        ClockStatus = !Settings.Enable ? (SavedClock.Enabled
+                ? "音响歌词已关 · 重新开启后使用自定义时钟" : "离线编辑 · 保存不会启用音响")
             : !ClockEnabled ? "未启用 · 可先在本机预览"
             : !connected ? "已启用 · 等待连接音响" : yielded ? "已暂停更新 · 请恢复控制"
             : actions.Auto ? "已固定当前页 · 播放时仍显示歌词" : "已启用 · 按时段自动切换";
