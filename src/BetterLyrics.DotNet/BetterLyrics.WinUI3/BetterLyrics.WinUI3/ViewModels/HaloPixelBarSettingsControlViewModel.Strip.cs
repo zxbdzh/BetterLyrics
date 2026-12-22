@@ -33,11 +33,11 @@ public partial class HaloPixelBarSettingsControlViewModel
         var text = mode switch
         {
             HaloAmbientLightMode.Breathing => "氛围呼吸",
-            HaloAmbientLightMode.RainbowTide => "彩虹潮汐",
+            HaloAmbientLightMode.RainbowTide => "幻彩潮汐",
             HaloAmbientLightMode.SolidColor => "纯色静光",
-            HaloAmbientLightMode.ColorRipple => "色彩涟漪",
+            HaloAmbientLightMode.ColorRipple => "炫彩涟漪",
             HaloAmbientLightMode.FlowingTrail => "流光逐影",
-            _ => "动感光效"
+            _ => "动态光影"
         };
         PreviewFrame = new(text, Protocol.Layout.Center);
     }

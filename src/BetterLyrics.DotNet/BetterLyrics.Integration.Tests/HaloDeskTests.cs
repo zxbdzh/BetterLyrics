@@ -37,6 +37,22 @@ public class HaloDeskTests
     }
 
     [Fact]
+    public void TimerUsesTheCurrentClockFaceAndRestoresPinnedPage()
+    {
+        var home = new HaloClockHome { Desk = new(null, "晴 25°C", "生日今天", null, null) };
+        var face = new HaloClockTheme(Date: true) { Desk = true, Face = 2 };
+        Assert.Contains("晴", home.Render(face, Today, 0));
+        home.Next(1);
+        home.Pin();
+        home.Desk = home.Desk with { Timer = "倒计时 99:59:59" };
+        var text = home.Render(face, Today.AddHours(4), 1000);
+        Assert.Equal("02:30PM  倒计时 99:59:59", text);
+        Assert.InRange(Protocol.DisplayWidth(text), 1, Protocol.LineCells);
+        home.Desk = home.Desk with { Timer = null };
+        Assert.Contains("生日今天", home.Render(face, Today.AddHours(4), 12_000));
+    }
+
+    [Fact]
     public void PersonalPagesOptInSeparatelyAndExpireWithoutLosingPinnedMeaning()
     {
         var home = new HaloClockHome { Desk = new(null, "多云 -12°C", "生日-123456天", "开机 25h12", "电量 89%") };
@@ -81,6 +97,30 @@ public class HaloDeskTests
         Assert.False(weather.Fresh(8000));
         Assert.False(weather.Fresh(14401));
         Assert.Throws<JsonException>(() => HaloWeather.Parse("""{"current":{"time":1,"temperature_2m":24,"weather_code":-1}}"""));
+    }
+
+    [Fact]
+    public async Task WeatherFailureKeepsOnlyFreshReadingsAndDoesNotHideOtherPages()
+    {
+        var clock = Environment.TickCount64;
+        var utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var attempts = 0;
+        var desk = new HaloDesk(new(new("测试", 1, 2), new(2026, 12, 23), "出发", Battery: true), (_, _) =>
+            ++attempts == 1 ? Task.FromResult(new HaloWeather(utc, "晴")) : throw new HttpRequestException());
+        await desk.RefreshAsync(clock);
+        await desk.RefreshAsync(clock + 1_000);
+        Assert.Equal(1, attempts);
+        await desk.RefreshAsync(clock + 1_900_000);
+        Assert.Equal(2, attempts);
+        var before = desk.Snapshot(Today, clock, utc + 1900, true, () => null);
+        Assert.Equal("晴", before.Weather);
+        Assert.Null(before.Battery);
+        Assert.Equal("出发-1天", before.Event);
+        Assert.Contains("更新失败", desk.WeatherStatus(utc + 1900));
+        var tomorrow = desk.Snapshot(Today.AddDays(1), clock + 100_000, utc + 6000, true, () => 255);
+        Assert.Null(tomorrow.Weather);
+        Assert.Null(tomorrow.Battery);
+        Assert.Equal("出发今天", tomorrow.Event);
     }
 
     [Fact]

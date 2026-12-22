@@ -14,7 +14,7 @@ internal sealed class HaloClockHome
     private HaloClockTheme? _theme;
     private int _page;
     private long _until;
-    private string[] _phrases = [], _datedPhrases = [];
+    private string[] _phrases = [], _datedPhrases = [], _twelveHourPhrases = [];
     private int _pending;
     private long _expires;
     private long _noticeUntil;
@@ -30,7 +30,8 @@ internal sealed class HaloClockHome
     public int RotationSeconds => _theme?.RotationSeconds ?? 5;
     public Protocol.Layout Layout { get; private set; } = Protocol.Layout.Left;
     private bool HasComputer => NeedsComputer && Computer.HasValue;
-    private string[] Phrases => _theme?.Date == true ? _datedPhrases : _phrases;
+    private string[] Phrases => _theme?.Date == true ? _datedPhrases :
+        _theme?.Face == 2 ? _twelveHourPhrases : _phrases;
     public bool CanAdvance
     {
         get
@@ -50,7 +51,8 @@ internal sealed class HaloClockHome
     public void SetPhrases(string[] lines)
     {
         _phrases = lines.Where(Fits).ToArray();
-        _datedPhrases = _phrases.SelectMany(SplitForDate).ToArray();
+        _datedPhrases = _phrases.SelectMany(line => Split(line, "00:00  周一 01/01    ")).ToArray();
+        _twelveHourPhrases = _phrases.SelectMany(line => Split(line, "12:00AM  ")).ToArray();
         Auto();
     }
 
@@ -90,10 +92,12 @@ internal sealed class HaloClockHome
             _theme = theme;
             _page = 0;
         }
+        var face = _theme?.Face ?? 0;
+        var clock = local.ToString(face == 2 ? "hh:mmtt" : "HH:mm", CultureInfo.InvariantCulture);
         if (Desk.Timer is { } timer)
         {
             Layout = Protocol.Layout.Left;
-            return Format(local, timer);
+            return clock + "  " + timer;
         }
         if (!Pinned && (now >= _until || _page == 0 || _page <= 2 && !HasComputer ||
             _page is >= 3 and <= 6 && Desk.Page(_page) == null)) Next(now);
@@ -109,9 +113,6 @@ internal sealed class HaloClockHome
         // 固定页跨时段时仍使用原主题。带内容时固定左端，避免轮换长短不同的文字让时间跳动。
         Layout = _theme is { CenterTimeOnly: true, Date: false } && right.Length == 0
             ? Protocol.Layout.Center : Protocol.Layout.Left;
-        var face = _theme?.Face ?? 0;
-        string clock = face == 2 ? local.ToString("hh:mmtt", CultureInfo.InvariantCulture)
-            : local.ToString("HH:mm", CultureInfo.InvariantCulture);
         string Join(string value) => value.Length == 0 ? clock : clock + "  " + value;
         if (_theme?.Date != true) return Join(right);
         var date = local.ToString("MM/dd", CultureInfo.InvariantCulture);
@@ -125,21 +126,14 @@ internal sealed class HaloClockHome
 
     private static bool FitsFrame(string frame) =>
         Protocol.DisplayWidth(frame) <= Protocol.LineCells && Protocol.FitsSinglePacket(frame);
-    private static string WithDate(DateTime local, string right)
-    {
-        var date = "周" + "日一二三四五六"[(int)local.DayOfWeek] + local.ToString(" MM/dd", CultureInfo.InvariantCulture);
-        return Format(local, right.Length == 0 ? date : date + "    " + right);
-    }
-
-    // 日期占位后，旧短句仍须完整可读。仅在短句变化时分页，同时核对屏宽和 UTF-8 报文上限。
-    private static IEnumerable<string> SplitForDate(string phrase)
+    // 只在短句变化时分页，同时核对屏宽和 UTF-8 报文上限。
+    private static IEnumerable<string> Split(string phrase, string prefix)
     {
         var part = "";
         foreach (var rune in phrase.EnumerateRunes())
         {
             var next = part + rune.ToString();
-            var frame = WithDate(default, next);
-            if (Protocol.DisplayWidth(frame) <= Protocol.LineCells && Protocol.FitsSinglePacket(frame))
+            if (FitsFrame(prefix + next))
             {
                 part = next;
                 continue;

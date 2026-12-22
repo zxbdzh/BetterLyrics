@@ -341,6 +341,24 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         get { lock (_sync) return _engine?.HasYielded == true; }
     }
 
+    internal Task<HaloAudioState?> ReadAudioAsync(CancellationToken token)
+    {
+        lock (_sync)
+        {
+            if (!_started || !Settings.Enable || _device is not { ConnectionId: { } connection } device ||
+                _musicLightSession != null || _engine?.IsPreviewing == true || HasYielded)
+                return Task.FromResult<HaloAudioState?>(null);
+            return Task.Run(() =>
+            {
+                lock (_sync)
+                {
+                    if (!_started || !Settings.Enable || device != _device || _musicLightSession != null ||
+                        _engine?.IsPreviewing == true || HasYielded || token.IsCancellationRequested) return null;
+                    return device.ReadAudio(connection, token);
+                }
+            }, token);
+        }
+    }
     /// <summary>异步查询当前灯光状态。</summary>
     /// <returns>返回快照及确认、手动关灯、离线、预览、让控或读取失败状态。</returns>
     /// <exception cref="OperationCanceledException">操作在进入设备临界区前被取消。</exception>

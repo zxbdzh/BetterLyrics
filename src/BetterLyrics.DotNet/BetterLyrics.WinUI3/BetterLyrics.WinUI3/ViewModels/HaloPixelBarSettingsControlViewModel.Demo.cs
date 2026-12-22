@@ -44,6 +44,7 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void RenderPreviewFrame(HaloScreenSimulator simulator, long now)
     {
+        if (IsSpeakerPreview) { DrawSpeaker(); return; }
         if (IsStripPreview) { DrawStrip(now); return; }
         if (IsPixelPreview) { DrawPixels(now); return; }
         PreviewFrame = simulator.Render(DateTime.Now, now);

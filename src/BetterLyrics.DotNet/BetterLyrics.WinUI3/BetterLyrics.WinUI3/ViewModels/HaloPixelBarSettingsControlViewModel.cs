@@ -209,6 +209,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             _simulator = new HaloScreenSimulator(Settings, clock, lines, (HaloPreviewScene)PreviewPeriod, now);
             SelectPixels((HaloPreviewScene)PreviewPeriod);
             IsStripPreview = PreviewPeriod == (int)HaloPreviewScene.Strip;
+            IsSpeakerPreview = PreviewPeriod == (int)HaloPreviewScene.Speaker;
             _stripTick = now;
             if (_statusTimer != null)
                 _statusTimer.Interval = TimeSpan.FromMilliseconds(IsStripPreview || IsPixelPreview ||
@@ -229,6 +230,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Desk => PreviewFrame.Cells == 5 ? "请在「桌面信息」中选择并保存内容" : "本机桌面信息 · 可在日夜时钟中启用",
             _ when IsPixelPreview => PixelHint,
             HaloPreviewScene.Strip => "动画为近似效果 · 速度和颜色仅供模拟，不会写入音响",
+            HaloPreviewScene.Speaker => EditingEq ? "均衡器曲线 · 从左至右为低到高频，虚线为 0 dB"
+                : "仅模拟 USB 和蓝牙切换，不改变系统或音响声音。选择 DIY 可调节均衡器。",
             HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
             HaloPreviewScene.Reminder => "待处理数量仅为示例",
             HaloPreviewScene.Herdr when _simulator.LiveCount == null => CanInstallHerdr
@@ -242,7 +245,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             _ when !clock.IsValid => "请设置不同的白天和夜间开始时间",
             _ when _simulator.Home.Desk.Timer != null => "重置计时后恢复轮播",
             _ when _simulator.Home.NeedsDesk => $"桌面信息 · 每 {_simulator.Home.RotationSeconds} 秒轮换，CPU 和内存为示例值",
-            _ when PreviewFrame.Cells == 5 => PreviewFrame.Layout == Protocol.Layout.Center
+            _ when PreviewFrame.Cells is 5 or 7 => PreviewFrame.Layout == Protocol.Layout.Center
                 ? "仅显示时间，居中对齐" : "仅显示时间，可在下方勾选居中或添加日期",
             _ when _simulator.Home.Pinned => "轮播已暂停，可逐页查看",
             _ when CanPreviewNext && !_simulator.Home.NeedsComputer => $"每 {_simulator.Home.RotationSeconds} 秒轮换一段短句",
@@ -339,6 +342,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     private void RefreshStatus()
     {
         var connected = _haloPixelBarService.IsDeviceConnected;
+        if (!connected) AudioInfo = AudioIdle;
         var yielded = _haloPixelBarService.HasYielded;
         var actions = _haloPixelBarService.ClockActions;
         CanNextPage = actions.Next;
@@ -544,6 +548,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     public void StopStatusPolling()
     {
         FindCityCommand.Cancel();
+        AudioInfo = AudioIdle;
         SelectPixels(HaloPreviewScene.Day);
         _spectrum = null;
         _art = null;

@@ -91,6 +91,14 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
         }
     }
 
+    internal HaloAudioState? ReadAudio(object connection, System.Threading.CancellationToken token)
+    {
+        lock (_sync)
+        {
+            if (_stream == null || !ReferenceEquals(_connectionId, connection)) return null;
+            return HaloAudioState.Read(packet => token.IsCancellationRequested ? null : ReadReport(packet));
+        }
+    }
     public byte[]? ReadAmbientLight(out object? connectionId)
     {
         lock (_sync)

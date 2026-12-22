@@ -51,7 +51,7 @@ internal sealed class HaloSpectrum
         while (used < samples.Length)
         {
             token.ThrowIfCancellationRequested();
-            int count = source.Read(samples, used, samples.Length - used);
+            int count = source.Read(samples.AsSpan(used));
             if (count == 0) break;
             used += count;
         }

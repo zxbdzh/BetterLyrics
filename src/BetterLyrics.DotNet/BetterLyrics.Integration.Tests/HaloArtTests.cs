@@ -1,12 +1,53 @@
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using NAudio.Wave;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 
 namespace BetterLyrics.Core.Tests;
 
 public class HaloArtTests
 {
+    [Fact]
+    public void PngCentersAndKeepsTransparentPixelsDarkAfterInverting()
+    {
+        using var image = new Image<Rgba32>(32, 32);
+        image[0, 0] = new Rgba32(128, 128, 128, 255);
+        image[1, 0] = new Rgba32(0, 0, 0, 255);
+        image[2, 0] = new Rgba32(255, 255, 255, 0);
+        using var input = new MemoryStream();
+        image.SaveAsPng(input);
+        input.Position = 0;
+        var art = HaloPixelArt.Load(input, false, default);
+        var normal = Assert.Single(art.Convert(128, false));
+        var inverted = Assert.Single(art.Convert(128, true));
+        Assert.True(normal[112, 0]);
+        Assert.False(normal[113, 0]);
+        Assert.False(inverted[112, 0]);
+        Assert.True(inverted[113, 0]);
+        Assert.False(inverted[114, 0]);
+        Assert.False(inverted[111, 0]);
+        Assert.False(art.Convert(129, false)[0][112, 0]);
+    }
+
+    [Fact]
+    public void FullSlotMatchesStudioEncoder()
+    {
+        // 参考值由 dsh-pixelbar-studio 81835947 的 encode_payload 和 encode_wire_multi
+        // 用同一组 20 帧生成，覆盖 160 个记录号、跨字节帧延时和四组垂直位平面。
+        var frames = new HaloPixels[20];
+        for (var i = 0; i < frames.Length; i++)
+        {
+            var frame = frames[i] = new();
+            for (var y = 0; y < 32; y++)
+                for (var x = 0; x < 256; x++)
+                    frame[x, y] = (x * 3 + y * 7 + i * 11) % 17 < 6;
+        }
+        var wire = HaloPixels.Encode(frames, 300, 4);
+        Assert.Equal("4ADFE5B7B06019B323EE5D0A28BDDAD5FA796201FC89C86DD52994DD3660F08D",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(wire)));
+    }
     [Fact]
     public void StudioWireMatchesReferenceRecordsAcrossFrames()
     {
@@ -68,6 +109,21 @@ public class HaloArtTests
                 Assert.DoesNotContain(Enumerable.Range(0, 256), x => frames[^1][x, 16]);
                 Assert.NotEqual(HaloPixels.Encode(silence.Draw(style, bars, 0), 100), HaloPixels.Encode(frames, 100));
             }
+    }
+
+    [Theory]
+    [InlineData("1234567890123456789012345")]
+    [InlineData("一二三四五六七八九十一二")]
+    public void TwelveHourClockWithoutDatePaginatesLongPhrases(string phrase)
+    {
+        var home = new HaloClockHome();
+        home.SetPhrases([phrase]);
+        var theme = new HaloClockTheme(Phrases: true) { Face = 2 };
+        var first = home.Render(theme, DateTime.UnixEpoch, 0);
+        var next = home.Render(theme, DateTime.UnixEpoch, 5000);
+        Assert.Equal(phrase, first[9..] + next[9..]);
+        Assert.True(Protocol.FitsSinglePacket(first));
+        Assert.True(Protocol.DisplayWidth(first) <= 32);
     }
 
     [Theory]

@@ -36,7 +36,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void LoadDesk()
     {
         var saved = Desk.Options;
-        SetCities(saved.Place == null ? [] : [saved.Place]);
+        SetCities([]);
         EventName = saved.Label;
         EventDate = saved.Anniversary is { } date ? new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue)) : null;
         AnnualEvent = saved.Annual;
@@ -46,9 +46,11 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void SetCities(HaloPlace[] places)
     {
-        _places = places;
-        CityNames = ["关闭天气", .. places.Select(p => p.Label)];
-        CityIndex = places.Length > 0 ? 1 : 0;
+        // 城市搜索只更新候选。保存其他桌面选项时不能顺带启用天气或改成搜索结果的第一座城市。
+        var saved = Desk.Options.Place;
+        _places = saved == null ? places : [saved, .. places.Where(p => p != saved)];
+        CityNames = ["关闭天气", .. _places.Select(p => p.Label)];
+        CityIndex = saved == null ? 0 : 1;
     }
 
     [RelayCommand]
@@ -63,7 +65,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             if (token.IsCancellationRequested || CityQuery.Trim() != name) { CityHint = ""; return; }
             if (results.Length == 0) { CityHint = "未找到地点，可试试拼音。"; return; }
             SetCities(results);
-            CityHint = "请选择匹配的城市，保存后开始更新。";
+            CityHint = "请在列表中选定城市，再点「保存桌面信息」。";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { CityHint = ""; }
         catch (Exception) { CityHint = "暂时无法查询，已保留原有设置。"; }
@@ -96,7 +98,10 @@ public partial class HaloPixelBarSettingsControlViewModel
         var timer = Desk.Timer;
         switch (action)
         {
-            case "Reset": Desk.SetTimer(null); break;
+            case "Reset":
+                Desk.SetTimer(null);
+                TimerStatus = "未计时";
+                break;
             case "Toggle" when timer is { } running && !running.Done(now): Desk.SetTimer(running.Toggle(now)); break;
             case "Stopwatch" when timer == null || timer.Value.Done(now):
                 Desk.SetTimer(new(now, null, 0)); break;

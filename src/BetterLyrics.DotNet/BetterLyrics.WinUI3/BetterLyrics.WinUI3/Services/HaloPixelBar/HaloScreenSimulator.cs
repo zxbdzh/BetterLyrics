@@ -5,7 +5,7 @@ using System.Text;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
-internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr, Desk, Spectrum, Animation, Pet, Strip }
+internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr, Desk, Spectrum, Animation, Pet, Strip, Speaker }
 
 public sealed record HaloScreenFrame(string Text, Protocol.Layout Layout)
 {
