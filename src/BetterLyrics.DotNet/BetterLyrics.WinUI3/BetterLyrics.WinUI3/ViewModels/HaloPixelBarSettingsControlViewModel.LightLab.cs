@@ -36,7 +36,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial AppColor LabDesired { get; set; }
     [ObservableProperty] public partial AppColor LabActual { get; set; }
     public string LabSourceName => LabSource != Tempos.Length ? "合成 16 拍 · 只对比颜色，不播放音频" :
-        _clip == null ? "请先在「自定义频谱」选择 WAV。" : $"已选 WAV · 从 {_clip.OffsetMs / 1000d:0.###} 秒起的 2 秒";
+        _clip == null ? "请先在「自定义频谱」选择 WAV。" : $"已选 WAV · 从 {_clip.OffsetMs / 1000d:0.###} 秒起的 2 秒" + (_voice == null ? "" : " · 含独立人声轨");
 
     partial void OnLabSourceChanged(int value) { OnPropertyChanged(nameof(LabSourceName)); ResetLab(); }
     partial void OnLabDelayChanged(int value) => ResetLab();
@@ -108,6 +108,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         ResetLab();
         int index = LabSource;
         var clip = _clip;
+        var voice = index == Tempos.Length ? _voice : null;
         if ((uint)index > Tempos.Length || index == Tempos.Length && clip == null)
         {
             LabHint = "没有可对比的片段";
@@ -127,7 +128,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             var runs = await Task.Run(() =>
             {
                 var audio = index == Tempos.Length ? clip! : HaloLightLab.Example(Tempos[index]);
-                var lab = new HaloLightLab(audio, accent, style, token);
+                var lab = new HaloLightLab(audio, accent, style, token, voice);
                 token.ThrowIfCancellationRequested();
                 return (new HaloLightLab.Run(lab, false, latency, jitter, fault), new HaloLightLab.Run(lab, true, latency, jitter, fault));
             }, token);
@@ -190,14 +191,15 @@ public partial class HaloPixelBarSettingsControlViewModel
         (LabDesired, LabActual) = run.Colors(LabTime);
         var (low, mid, high) = run.Bands(LabTime);
         var level = run.LevelDb(LabTime) is { } db ? $"{db:0.0} dBFS" : "静音";
-        BandSummary = $"强度 {level} · 低 {low:P0} · 中 {mid:P0} · 高 {high:P0}";
+        var vocal = !run.HasVoice ? "" : run.VoiceDb(LabTime) is double v ? $" · 人声 {v:0.0} dBFS" : " · 人声静音";
+        BandSummary = $"强度 {level} · 低 {low:P0} · 中 {mid:P0} · 高 {high:P0}" + vocal;
         int column = 255 * LabTime / run.Duration;
         if (column == _lastColumn) return;
         _lastColumn = column;
         LabPosition = $"{LabTime / 1000d:0.00} / {run.Duration / 1000d:0.00} 秒";
         if (ShowBands)
         {
-            PreviewFrame = new("低、中、高频能量占比", Protocol.Layout.Center) { Pixels = run.BandGraph(LabTime) };
+            PreviewFrame = new(run.HasVoice ? "低、中、高频能量与人声强度" : "低、中、高频能量占比", Protocol.Layout.Center) { Pixels = run.BandGraph(LabTime) };
             return;
         }
         PreviewFrame = new("上轨：平滑亮度和检测点；下轨：模拟回读", Protocol.Layout.Center) { Pixels = run.Timeline(LabTime) };

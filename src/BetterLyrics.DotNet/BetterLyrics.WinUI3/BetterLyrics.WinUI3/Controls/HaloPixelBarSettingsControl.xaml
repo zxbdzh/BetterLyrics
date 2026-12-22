@@ -397,6 +397,12 @@
                                     <Button Content="使用这 2 秒" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Seek" />
                                     <Button Content="对比已选段灯光" Command="{x:Bind ViewModel.UseWaveForLightsCommand}" />
                                 </controls:WrapPanel>
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <Button Content="附加人声 WAV" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Voice"  />
+                                    <Button Content="移除人声轨" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="RemoveVoice"  />
+                                </controls:WrapPanel>
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="可选与原曲等长、同步的人声分轨。勾选三频轨迹后，第四行显示人声强度。" />
+                                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.VoiceHint, Mode=OneWay}" Visibility="{x:Bind ViewModel.VoiceHint, Converter={StaticResource StringToVisibilityConverter}, Mode=OneWay}" />
                             </StackPanel>
                             <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.PendingImport, Mode=OneWay}">
                                 <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.ImportSummary, Mode=OneWay}" />

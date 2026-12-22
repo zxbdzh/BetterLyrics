@@ -212,6 +212,14 @@ public partial class HaloPixelBarSettingsControlViewModel
         RefreshClockPreview();
     }
 
+    private HaloWave? _voice;
+    [ObservableProperty] public partial string VoiceHint { get; set; } = "";
+    private void ClearVoice()
+    {
+        _voice = null;
+        VoiceHint = "";
+    }
+
     private HaloWave? _clip;
     private string? _wavePath;
     public bool CanSeekWave => IsSpectrum && _wavePath != null;
@@ -306,6 +314,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (PendingImport || !IsAnimation && !IsSpectrum) return;
         var generation = _generation;
         var wave = IsSpectrum;
+        bool voice = mode == "Voice";
+        if (voice && (!wave || _clip == null)) return;
+        if (mode == "RemoveVoice") { ClearVoice(); FileHint = ""; return; }
         var append = mode == "Append";
         var sheet = mode == "Sheet";
         int columns = SheetColumns, rows = SheetRows;
@@ -314,7 +325,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         try
         {
             var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
-            var offset = wave && mode == "Seek" ? WaveOffset : 0;
+            var offset = voice ? _clip!.OffsetMs : wave && mode == "Seek" ? WaveOffset : 0;
             var path = wave && mode == "Seek" ? _wavePath : (await picker.PickSingleFileAsync(
                 wave ? [".wav"] : sheet ? [".png"] : [".png", ".gif", ".wire", ".haloart"], WindowType.SettingsWindow)).path;
             if (path == null || generation != _generation || token.IsCancellationRequested) return;
@@ -333,7 +344,7 @@ public partial class HaloPixelBarSettingsControlViewModel
                 if (wave)
                 {
                     clip = HaloWave.Read(file, offset, budget.Token);
-                    audio = HaloSpectrum.FromClip(clip, budget.Token);
+                    if (!voice) audio = HaloSpectrum.FromClip(clip, budget.Token);
                 }
                 else if (sheet) image = HaloPixelArt.Sheet(file, columns, rows, budget.Token);
                 else if (Path.GetExtension(path).Equals(".haloart", StringComparison.OrdinalIgnoreCase))
@@ -342,8 +353,21 @@ public partial class HaloPixelBarSettingsControlViewModel
                 budget.Token.ThrowIfCancellationRequested();
             }, token);
             if (generation != _generation || token.IsCancellationRequested) return;
+            if (voice)
+            {
+                if (clip!.LengthMs != _clip!.LengthMs)
+                {
+                    FileHint = "人声轨须与原曲等长。原选段和已有音轨未改变。";
+                    return;
+                }
+                _voice = clip;
+                VoiceHint = $"已附加人声轨 · 从 {clip.OffsetMs / 1000d:0.###} 秒起 · 重选原曲或选段后清除";
+                FileHint = "";
+                return;
+            }
             if (wave)
             {
+                ClearVoice();
                 _spectrum = audio;
                 _wavePath = path;
                 _clip = clip!;

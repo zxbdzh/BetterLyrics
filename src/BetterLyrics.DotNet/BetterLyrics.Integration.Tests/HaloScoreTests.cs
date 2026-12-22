@@ -91,4 +91,26 @@ public class HaloScoreTests
         var score = new HaloScore(new(), true, [], 1, 3);
         Assert.Equal(3, HaloScore.Decode(score.Encode())!.Gap);
     }
+
+    [Fact]
+    public void SeparateVocalUsesTimeAcrossSampleRatesWithoutChangingTheLightInput()
+    {
+        var clip = new HaloWave(48000, 2, HaloLightLab.Drums(48000, 2000, 500, 1000), 2000, 4000);
+        float[] voice = new float[16000];
+        Array.Fill(voice, .5f, 8000, 8000);
+        var track = new HaloWave(8000, 1, voice, 2000, 4000);
+        HaloLightLab.Run Run(HaloWave? layer) => new(new HaloLightLab(clip, Blue, new(), default, layer), true, 0, false, HaloLightFault.None);
+        var single = Run(null);
+        var dual = Run(track);
+        Assert.False(single.HasVoice);
+        Assert.True(dual.HasVoice);
+        Assert.Null(dual.VoiceDb(900));
+        Assert.InRange(dual.VoiceDb(1200)!.Value, -6.03, -6.01);
+        Assert.True(dual.BandGraph(500)[200, 31]);
+        Assert.False(dual.BandGraph(500)[80, 31]);
+        Assert.Equal(single.Colors(1100), dual.Colors(1100));
+        Assert.Equal(single.Bands(1100), dual.Bands(1100));
+        Assert.Throws<InvalidDataException>(() => Run(track with { OffsetMs = 0 }));
+        Assert.Throws<InvalidDataException>(() => Run(track with { LengthMs = 3000 }));
+    }
 }

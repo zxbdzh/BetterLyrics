@@ -20,7 +20,8 @@ internal sealed class HaloLightLab
     private readonly record struct Point(int Ms, HaloLightFrame Frame);
     private readonly List<Point> _smooth = [], _pulses = [];
     private readonly List<int> _beats = [];
-    private readonly List<(int Ms, double Low, double Mid, double High, double Rms)> _bands = [];
+    private readonly List<(int Ms, double Low, double Mid, double High, double Rms, double Voice)> _bands = [];
+    private bool HasVoice { get; }
     public int Duration { get; }
     public int Detected => _beats.Count;
     public int Generated => _pulses.Count(p => p.Frame.IsPulse);
@@ -65,9 +66,11 @@ internal sealed class HaloLightLab
         }
     }
 
-    public HaloLightLab(HaloWave clip, AppColor accent, HaloRhythmSettings style, CancellationToken token)
+    public HaloLightLab(HaloWave clip, AppColor accent, HaloRhythmSettings style, CancellationToken token, HaloWave? voice = null)
     {
         token.ThrowIfCancellationRequested();
+        if (voice != null && (voice.OffsetMs != clip.OffsetMs || voice.LengthMs != clip.LengthMs))
+            throw new InvalidDataException();
         ISampleProvider pcm = new ClipProvider(clip);
         if (clip.Channels == 1) pcm = new MonoToStereoSampleProvider(pcm);
         if (clip.Rate is not (44100 or 48000)) pcm = new WdlResamplingSampleProvider(pcm, 48000);
@@ -80,6 +83,7 @@ internal sealed class HaloLightLab
         _pulses.Add(new(0, pulse.AlbumBase));
         _smooth.Add(new(0, smooth.AlbumBase));
         int Time(long sample) => (int)(sample * 1000 / rate);
+        HasVoice = voice != null;
         int frames = 0;
         var buffer = new float[rate / 25];
         while (pcm.Read(buffer) is var count && count > 0)
@@ -87,11 +91,20 @@ internal sealed class HaloLightLab
             token.ThrowIfCancellationRequested();
             pulse.Process(buffer.AsSpan(0, count), (at, frame) => _pulses.Add(new(Time(at), frame)), at => _beats.Add(Time(at)));
             smooth.Process(buffer.AsSpan(0, count), (at, frame) => _smooth.Add(new(Time(at), frame)));
+            // 两个 WAV 允许不同采样率。用同一时间窗计算独立人声轨的 RMS，绝不混入灯光输入。
+            double vocal = 0;
+            if (voice != null)
+            {
+                int Index(int sample) => Math.Min(voice.Samples.Length, (int)((long)sample * voice.Rate / rate) * voice.Channels);
+                int start = Index(frames), end = Index(frames + count / 2);
+                for (int i = start; i < end; i++) vocal += (double)voice.Samples[i] * voice.Samples[i];
+                vocal = end > start ? Math.Sqrt(vocal / (end - start)) : 0;
+            }
             frames += count / 2;
             var (low, mid, high) = smooth.Bands;
             double energy = 0;
             for (int i = 0; i < count; i++) energy += (double)buffer[i] * buffer[i];
-            _bands.Add((Time(frames), low, mid, high, Math.Sqrt(energy / count)));
+            _bands.Add((Time(frames), low, mid, high, Math.Sqrt(energy / count), vocal));
         }
     }
 
@@ -219,6 +232,14 @@ internal sealed class HaloLightLab
             return (point.Low, point.Mid, point.High);
         }
 
+        public bool HasVoice => _source.HasVoice;
+        public double? VoiceDb(int ms)
+        {
+            int index = SampleAt(ms);
+            if (index < 0 || _source._bands[index].Voice <= 0) return null;
+            return 20 * Math.Log10(_source._bands[index].Voice);
+        }
+
         public double? LevelDb(int ms)
         {
             int i = SampleAt(ms);
@@ -231,12 +252,18 @@ internal sealed class HaloLightLab
             var map = new HaloPixels();
             for (int x = 0; x < 256; x++)
             {
-                var bands = Bands(x * Duration / 255);
+                int time = x * Duration / 255;
+                var bands = Bands(time);
                 void Bar(int y, double amount)
                 {
-                    for (int i = 0; i < Math.Round(9 * amount); i++) map[x, y - i] = true;
+                    for (int i = 0; i < Math.Round((HasVoice ? 7 : 9) * amount); i++) map[x, y - i] = true;
                 }
-                Bar(9, bands.Low); Bar(20, bands.Mid); Bar(31, bands.High);
+                if (HasVoice)
+                {
+                    Bar(7, bands.Low); Bar(15, bands.Mid); Bar(23, bands.High);
+                    if (VoiceDb(time) is double level) Bar(31, Math.Clamp(1 + level / 60, 0, 1));
+                }
+                else { Bar(9, bands.Low); Bar(20, bands.Mid); Bar(31, bands.High); }
             }
             for (int y = 0; y < 32; y += 2) map[255 * ms / Duration, y] = true;
             return map;
