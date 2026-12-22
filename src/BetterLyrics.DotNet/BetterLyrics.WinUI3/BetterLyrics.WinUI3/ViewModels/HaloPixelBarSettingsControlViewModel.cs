@@ -37,12 +37,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     [ObservableProperty] public partial bool LightExpanded { get; set; }
     [ObservableProperty] public partial bool CanReadLight { get; set; }
-    [ObservableProperty] public partial bool CanSwitchLight { get; set; }
     [ObservableProperty] public partial bool CanEditLight { get; set; }
     [ObservableProperty] public partial bool LightIsOn { get; set; }
-    [ObservableProperty] public partial bool LightKnown { get; set; }
     [ObservableProperty] public partial string LightStatus { get; set; } = "展开后读取音响设置";
-    [ObservableProperty] public partial string LightPowerLabel { get; set; } = "开关灯";
     [ObservableProperty] public partial int LightModeIndex { get; set; } = -1;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(LightHex))]
     public partial AppColor LightColor { get; set; }
@@ -342,7 +339,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     private void RefreshStatus()
     {
         var connected = _haloPixelBarService.IsDeviceConnected;
-        if (!connected) AudioInfo = AudioIdle;
+        RefreshTargets(connected);
         var yielded = _haloPixelBarService.HasYielded;
         var actions = _haloPixelBarService.ClockActions;
         CanNextPage = actions.Next;
@@ -396,7 +393,6 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         }
         // 跟随期间设备正被会话写入，手动读灯和改灯都等结束跟随后再做。
         CanReadLight = Settings.Enable && connected && !yielded && !_previewing && !musicRunning && _lightRequest == null;
-        CanSwitchLight = CanReadLight && _light != null;
         CanEditLight = CanReadLight && _light?.IsOn == true;
         PreviewButtonText = _previewing ? "结束预览" : "在音响上预览 5 秒";
         DeviceStatusText = !connected ? "未连接"
@@ -466,14 +462,6 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     private Task ReadLightAsync() => RunLightAsync(_haloPixelBarService.ReadAmbientLightAsync, "正在读取…");
 
     [RelayCommand]
-    private Task SwitchLightAsync()
-    {
-        if (!CanSwitchLight || _light is not { } snapshot) return Task.CompletedTask;
-        return RunLightAsync(token => _haloPixelBarService.SetAmbientLightPowerAsync(
-            snapshot, !snapshot.IsOn, token), snapshot.IsOn ? "正在关灯…" : "正在开灯…");
-    }
-
-    [RelayCommand]
     private Task ApplyLightAsync()
     {
         if (!CanEditLight || _light is not { IsOn: true } snapshot) return Task.CompletedTask;
@@ -501,12 +489,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             var result = await operation(request.Token);
             if (request.IsCancellationRequested) return;
             if (result.Status is HaloAmbientLightStatus.Confirmed or HaloAmbientLightStatus.ManualOff
-                && result.Snapshot is { } snapshot)
+                && result.Snapshot is { } snapshot && _haloPixelBarService.IsCurrentLight(snapshot))
             {
                 _light = snapshot;
-                LightKnown = true;
                 LightIsOn = snapshot.IsOn;
-                LightPowerLabel = snapshot.IsOn ? "关灯" : "开灯";
                 LightStatus = snapshot.IsOn ? "音响已确认 · 灯光开启" : "灯光已关闭";
                 // 刷新时模式可能没变，但颜色和亮度可能已由实体按键或其他软件修改。
                 var index = snapshot.IsOn ? (int)snapshot.ActiveMode - 1 : -1;
@@ -540,7 +526,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     private void ClearLight()
     {
         _light = null;
-        LightKnown = LightIsOn = false;
+        LightIsOn = false;
         LightStatus = "读取音响设置后可调节";
     }
 
@@ -565,7 +551,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _lightRequest?.Cancel();
         _lightRequest = null;
         ClearLight();
-        CanReadLight = CanSwitchLight = CanEditLight = false;
+        CanReadLight = CanEditLight = false;
         if (_previewing) _haloPixelBarService.StopPreview();
         _statusTimer.Stop();
         _statusTimer.Tick -= OnStatusTick;

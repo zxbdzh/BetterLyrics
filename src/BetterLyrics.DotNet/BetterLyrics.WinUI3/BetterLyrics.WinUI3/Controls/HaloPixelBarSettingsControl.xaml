@@ -14,12 +14,19 @@
                 </controls:SettingsCard>
                 <StackPanel Spacing="{StaticResource SettingsCardSpacing}"
                     Visibility="{x:Bind ViewModel.AppSettings.HaloPixelBarSettings.Enable, Mode=OneWay}">
-                    <controls:SettingsCard Header="设备状态">
+                    <controls:SettingsCard Header="设备状态" Description="{x:Bind ViewModel.TargetStatus, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.DeviceStatusText, Mode=OneWay}" />
                             <Button Content="恢复控制" Visibility="{x:Bind ViewModel.CanResumeScreen, Mode=OneWay}"
                                     Command="{x:Bind ViewModel.ChangePageCommand}" CommandParameter="Resume" />
                         </StackPanel>
+                    </controls:SettingsCard>
+                    <controls:SettingsCard Header="选择目标" Description="仅本次连接有效，确认后重新核对接口" Visibility="{x:Bind ViewModel.NeedsTarget, Mode=OneWay}">
+                        <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                            <ComboBox AutomationProperties.Name="目标音响" ItemsSource="{x:Bind ViewModel.Targets, Mode=OneWay}"
+                                      SelectedIndex="{x:Bind ViewModel.TargetIndex, Mode=TwoWay}" PlaceholderText="请选择 A106" />
+                            <Button Content="确认连接" Command="{x:Bind ViewModel.ChooseTargetCommand}" />
+                        </controls:WrapPanel>
                     </controls:SettingsCard>
                     <controls:SettingsCard Header="音响参数" Description="{x:Bind ViewModel.AudioInfo, Mode=OneWay}">
                         <Button Content="读取音响" IsEnabled="{x:Bind ViewModel.CanReadLight, Mode=OneWay}"
@@ -146,6 +153,14 @@
                         </controls:WrapPanel>
                         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsSpeakerPreview, Mode=OneWay}">
                             <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6">
+                                <ComboBox AutomationProperties.Name="模拟设备情况" SelectedIndex="{x:Bind ViewModel.DeviceCase, Mode=TwoWay}">
+                                    <ComboBoxItem Content="A106 · 单台" />
+                                    <ComboBoxItem Content="同名 A160" />
+                                    <ComboBoxItem Content="两台 A106" />
+                                    <ComboBoxItem Content="重新插线" />
+                                    <ComboBoxItem Content="手动关灯" />
+                                    <ComboBoxItem Content="回复不完整" />
+                                </ComboBox>
                                 <ComboBox AutomationProperties.Name="模拟输入源" SelectedIndex="{x:Bind ViewModel.VirtualInput, Mode=TwoWay}">
                                     <ComboBoxItem Content="USB" />
                                     <ComboBoxItem Content="蓝牙" />
@@ -527,14 +542,10 @@
                     <controls:SettingsExpander Header="氛围灯" Description="{x:Bind ViewModel.LightStatus, Mode=OneWay}"
                                                IsExpanded="{x:Bind ViewModel.LightExpanded, Mode=TwoWay}">
                         <controls:SettingsExpander.Items>
-                            <controls:SettingsCard Header="灯光控制">
+                            <controls:SettingsCard Header="灯光控制" Description="独立开关未通过实测，请使用音响实体键。">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Content="读取设备" IsEnabled="{x:Bind ViewModel.CanReadLight, Mode=OneWay}"
                                             Command="{x:Bind ViewModel.ReadLightCommand}" />
-                                    <Button Content="{x:Bind ViewModel.LightPowerLabel, Mode=OneWay}"
-                                            Visibility="{x:Bind ViewModel.LightKnown, Mode=OneWay}"
-                                            IsEnabled="{x:Bind ViewModel.CanSwitchLight, Mode=OneWay}"
-                                            Command="{x:Bind ViewModel.SwitchLightCommand}" />
                                 </StackPanel>
                             </controls:SettingsCard>
                             <controls:SettingsCard Header="灯效" Description="切换时载入该灯效的颜色和亮度"

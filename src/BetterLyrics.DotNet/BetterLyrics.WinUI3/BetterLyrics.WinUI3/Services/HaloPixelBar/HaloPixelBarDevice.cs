@@ -21,20 +21,25 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
         get { lock (_sync) return _connectionId; }
     }
 
-    public static HidDevice? FindDevice()
+    private readonly HaloTargets _targets = new();
+    internal string[] Choices { get { lock (_sync) return _stream == null ? _targets.Paths : []; } }
+    internal string Status { get { lock (_sync) return _stream == null ? _targets.Status : HaloCapabilities.Summary; } }
+    internal bool Choose(string path)
     {
-        try
-        {
-            return DeviceList.Local.GetHidDevices().FirstOrDefault(device =>
-                (device.GetProductName() ?? "").Contains(Protocol.DeviceName) &&
-                device.GetMaxOutputReportLength() > 0 &&
-                device.GetReportDescriptor().DeviceItems.Any(item =>
-                    item.Usages.GetAllValues().Any(Protocol.MatchesDeviceUsagePage)));
-        }
-        catch
-        {
-            return null;
-        }
+        lock (_sync) return !_disposed && _stream == null && _targets.Choose(path);
+    }
+
+    private HidDevice? FindDevice()
+    {
+        var candidates = DeviceList.Local.GetHidDevices(0x2D99)
+            .Where(d => d.ProductID is 0xA106 or 0xA160).ToArray();
+        var endpoints = candidates.Select(device => device.ProductID == 0xA160
+            ? new HaloEndpoint(device.DevicePath, device.VendorID, device.ProductID, 0, 0, 0)
+            : new HaloEndpoint(device.DevicePath, device.VendorID,
+            device.ProductID, device.GetReportDescriptor().DeviceItems.SelectMany(item => item.Usages.GetAllValues())
+                .FirstOrDefault(usage => usage == 0xFF140001), device.GetMaxInputReportLength(), device.GetMaxOutputReportLength())).ToArray();
+        var path = _targets.Resolve(endpoints);
+        return path == null ? null : candidates.Single(d => d.DevicePath == path);
     }
 
     public bool Open()
@@ -46,9 +51,14 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
             try
             {
                 var device = FindDevice();
-                if (device == null || !device.TryOpen(out var stream)) return false;
-                stream.WriteTimeout = 500;
+                if (device == null) return false;
+                if (!device.TryOpen(out var stream))
+                {
+                    _targets.Disconnected();
+                    return false;
+                }
                 _stream = stream;
+                stream.WriteTimeout = 500;
                 // 同一设备实例重开底层流时，旧快照也必须失效。
                 _connectionId = new object();
                 return true;
@@ -65,7 +75,7 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
     {
         lock (_sync)
         {
-            if (_stream == null) return false;
+            if (_stream == null || !HaloCapabilities.AllowsOutput(packet)) return false;
             try
             {
                 _stream.Write(packet);
@@ -149,6 +159,7 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
         {
             try { _stream?.Dispose(); }
             catch { }
+            _targets.Disconnected();
             _stream = null;
             _connectionId = null;
         }

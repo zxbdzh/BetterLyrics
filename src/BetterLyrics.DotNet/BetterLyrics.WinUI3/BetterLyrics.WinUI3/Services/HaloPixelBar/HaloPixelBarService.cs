@@ -326,6 +326,15 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         catch { return false; }
     }
 
+    internal object? ConnectionId { get { lock (_sync) return _device?.ConnectionId; } }
+    internal string TargetStatus { get { lock (_sync) return _device?.Status ?? "离线 · 仅本机预览"; } }
+    internal string[] Targets { get { lock (_sync) return _device?.Choices ?? []; } }
+    internal void ChooseTarget(string path)
+    {
+        lock (_sync)
+            if (_started && Settings.Enable && _musicLightSession == null) _device?.Choose(path);
+    }
+
     internal bool IsCurrentLight(HaloAmbientLightSnapshot snapshot)
     {
         lock (_sync) return ReferenceEquals(snapshot.ConnectionId, _device?.ConnectionId);
@@ -376,14 +385,13 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         HaloAmbientLightMode mode, uint rgb24, int brightness, CancellationToken cancellationToken = default) =>
         RunAmbientLightOperationAsync(controller => controller.Apply(expected, mode, rgb24, brightness), cancellationToken);
 
-    /// <summary>显式开关氛围灯。</summary>
-    /// <param name="expected">当前设备连接上最近一次查询返回的完整状态快照。</param>
-    /// <param name="isOn">true 显式开灯，false 显式关灯。</param>
-    /// <returns>仅回读确认目标状态时返回 Confirmed；状态过期、离线、让控和写入不确定返回对应状态。</returns>
-    /// <exception cref="OperationCanceledException">设备尚未写入，操作已取消。</exception>
+    // 保留调用兼容性，但 A106 独立电源未通过实测。拒绝而非排队或尝试预设替代。
     public Task<HaloAmbientLightResult> SetAmbientLightPowerAsync(HaloAmbientLightSnapshot expected,
-        bool isOn, CancellationToken cancellationToken = default) =>
-        RunAmbientLightOperationAsync(controller => controller.SetPower(expected, isOn), cancellationToken);
+        bool isOn, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(new HaloAmbientLightResult(HaloAmbientLightStatus.InvalidRequest, null));
+    }
 
     private Task<HaloAmbientLightResult> RunAmbientLightOperationAsync(
         Func<HaloAmbientLightController, HaloAmbientLightResult> operation, CancellationToken cancellationToken)
@@ -613,7 +621,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
         _reconnectTimer = new Timer(_ => Execute(() =>
         {
-            if (_device is not { IsConnected: false } || !_device.Open()) return;
+            if (_musicLightSession != null || _device is not { IsConnected: false } || !_device.Open()) return;
             _deviceGeneration++;
             _display?.Home.ResetWaiting();
             _display?.Reset();

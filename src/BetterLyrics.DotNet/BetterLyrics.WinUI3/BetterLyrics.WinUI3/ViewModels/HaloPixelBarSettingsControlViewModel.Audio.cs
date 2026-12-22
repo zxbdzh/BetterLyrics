@@ -10,6 +10,42 @@ namespace BetterLyrics.WinUI3.ViewModels;
 
 public partial class HaloPixelBarSettingsControlViewModel
 {
+    private object? _audioConnection;
+    private string[] _paths = [];
+    [ObservableProperty] public partial string[] Targets { get; set; } = [];
+    [ObservableProperty] public partial int TargetIndex { get; set; } = -1;
+    [ObservableProperty] public partial bool NeedsTarget { get; set; }
+    [ObservableProperty] public partial string TargetStatus { get; set; } = "";
+
+    private void RefreshTargets(bool connected)
+    {
+        if (!connected || !ReferenceEquals(_audioConnection, _haloPixelBarService.ConnectionId))
+        {
+            AudioInfo = AudioIdle;
+            _audioConnection = null;
+        }
+        TargetStatus = _haloPixelBarService.TargetStatus;
+        var paths = _haloPixelBarService.Targets;
+        if (!_paths.SequenceEqual(paths))
+        {
+            _paths = paths;
+            TargetIndex = -1;
+            Targets = paths.Select((path, i) =>
+            {
+                var id = path.Split('#').ElementAtOrDefault(2) ?? path;
+                return $"A106 · {i + 1} · {id[Math.Max(0, id.Length - 12)..]}";
+            }).ToArray();
+        }
+        NeedsTarget = !connected && _paths.Length > 0;
+    }
+
+    [RelayCommand]
+    private void ChooseTarget()
+    {
+        if ((uint)TargetIndex < _paths.Length) _haloPixelBarService.ChooseTarget(_paths[TargetIndex]);
+        RefreshStatus();
+    }
+
     private const string AudioIdle = "手动读取硬件音量和音效编号";
     [ObservableProperty] public partial string AudioInfo { get; set; } = AudioIdle;
 
@@ -23,8 +59,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         RefreshStatus();
         try
         {
+            _audioConnection = _haloPixelBarService.ConnectionId;
             var snapshot = await _haloPixelBarService.ReadAudioAsync(request.Token);
-            if (!request.IsCancellationRequested)
+            if (!request.IsCancellationRequested && ReferenceEquals(_audioConnection, _haloPixelBarService.ConnectionId))
                 AudioInfo = snapshot is { } state ? $"上次读取 {DateTime.Now:HH:mm:ss} · {state.Summary}"
                     : "未获得完整读数，请稍后再试。";
         }
@@ -51,7 +88,9 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial int TrebleGain { get; set; }
     [ObservableProperty] public partial string VirtualStatus { get; set; } = "";
     public string[] PresetNames { get; } = HaloAudioState.Presets.Select(p => $"{p.Id} · {p.Name}").ToArray();
-    public bool VirtualUsb => VirtualInput == 0;
+    [ObservableProperty] public partial int DeviceCase { get; set; }
+    public bool VirtualUsb => VirtualInput == 0 && DeviceCase == 0;
+    partial void OnDeviceCaseChanged(int value) => OnVirtualInputChanged(VirtualInput);
     public bool EditingEq => VirtualUsb && VirtualPreset == 3;
 
     partial void OnVirtualInputChanged(int value)
@@ -81,6 +120,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void ResetVirtualSpeaker()
     {
+        DeviceCase = 0;
         VirtualInput = 0;
         VirtualPreset = 0;
         VirtualVolume = 10;
@@ -91,6 +131,21 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void DrawSpeaker()
     {
         if (!IsSpeakerPreview) return;
+        if (DeviceCase > 0)
+        {
+            HaloEndpoint sample = new("A", 0x2D99, DeviceCase == 1 ? 0xA160 : 0xA106, 0xFF140001, 64, 64);
+            var targets = new HaloTargets();
+            if (DeviceCase == 3) targets.Disconnected();
+            targets.Resolve(DeviceCase == 2 ? [sample, sample with { Path = "B" }] : [sample]);
+            VirtualStatus = DeviceCase switch
+            {
+                4 => "模拟手动关灯 · 让出灯光，续播不重亮",
+                5 => "模拟回复不完整 · 不沿用旧读数，不重发",
+                _ => targets.Status
+            };
+            PreviewFrame = new(DeviceCase switch { 1 => "A160 未适配", 2 => "请选择目标", 3 => "请重新连接", 4 => "灯光已让出", _ => "状态未知" }, Protocol.Layout.Center);
+            return;
+        }
         if (!_virtual.Apply(VirtualVolume, VirtualPreset) || _virtual.Read() is not { } state)
         {
             VirtualStatus = "模拟蓝牙模式 · USB 参数不可读，请切回 USB";

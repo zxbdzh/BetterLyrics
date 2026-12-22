@@ -69,4 +69,34 @@ public class HaloAudioPanelTests
         Assert.True(curve[57, 7]);
         Assert.True(curve[227, 22]);
     }
+
+    [Fact]
+    public void MatchInterfaceNotProductNameAndNeverFallBackToAnotherDevice()
+    {
+        var a = new HaloEndpoint("a", 0x2D99, 0xA106, 0xFF140001, 64, 64);
+        var b = a with { Path = "b" };
+        var targets = new HaloTargets();
+        Assert.Null(targets.Resolve([a with { Product = 0xA160 }, a with { Usage = 0xFF140002 },
+            a with { Vendor = 1 }, a with { Input = 63 }, a with { Output = 65 }]));
+        Assert.Equal("a", targets.Resolve([a]));
+        Assert.Null(targets.Resolve([a, b]));
+        Assert.False(targets.Choose("unknown"));
+        Assert.True(targets.Choose("b"));
+        Assert.Equal("b", targets.Resolve([b, a]));
+        Assert.Null(targets.Resolve([a]));
+        Assert.True(targets.Choose("a"));
+        targets.Disconnected();
+        Assert.Null(targets.Resolve([a]));
+    }
+
+    [Fact]
+    public void HardwareGateBlocksBothPowerPacketsButNotPresets()
+    {
+        Assert.False(HaloCapabilities.AllowsOutput(HaloLightReportEncoder.EncodePower(false)));
+        Assert.False(HaloCapabilities.AllowsOutput(HaloLightReportEncoder.EncodePower(true)));
+        var preset = HaloLightReportEncoder.EncodePreset(1, [1, 2, 3, 20, 8]);
+        Assert.True(HaloCapabilities.AllowsOutput(preset));
+        preset[6] = 0x20;
+        Assert.False(HaloCapabilities.AllowsOutput(preset));
+    }
 }
