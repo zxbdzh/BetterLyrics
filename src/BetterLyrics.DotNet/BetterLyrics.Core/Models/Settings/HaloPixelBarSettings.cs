@@ -29,7 +29,16 @@ public partial class HaloPixelBarSettings : ObservableObject
     [ObservableProperty] public partial int AlternateInterval { get; set; } = 3000;
 }
 
-public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bool Phrases = false, bool Reminders = false);
+public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bool Phrases = false, bool Reminders = false)
+{
+    // 不改变旧配置的对齐方式或提高设备写入频率。
+    public bool CenterTimeOnly { get; init; }
+    public int RotationSeconds
+    {
+        get;
+        init => field = Math.Clamp(value, 5, 60);
+    } = 5;
+}
 
 // 整份替换：编辑和预览期间不触发保存，也不会将未确认的内容发到音响。
 public sealed record HaloClockSettings

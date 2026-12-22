@@ -23,6 +23,8 @@ internal sealed class HaloClockHome
     public bool Pinned { get; private set; }
     public (int Cpu, int Memory)? Computer { get; set; }
     public bool NeedsComputer => _theme?.Computer == true;
+    public int RotationSeconds => _theme?.RotationSeconds ?? 5;
+    public Protocol.Layout Layout { get; private set; } = Protocol.Layout.Left;
     private bool HasComputer => NeedsComputer && Computer.HasValue;
     private string[] Phrases => _theme?.Date == true ? _datedPhrases : _phrases;
     public bool CanAdvance
@@ -60,7 +62,7 @@ internal sealed class HaloClockHome
     {
         if (_theme == null) return;
         _page = NextPage();
-        _until = now + 5000;
+        _until = now + _theme.RotationSeconds * 1000L;
     }
 
     // 0 只在没有信息时兜底。1、2 分别为 CPU、内存，短句从 3 开始，采样暂缺不会改变固定页的含义。
@@ -88,6 +90,9 @@ internal sealed class HaloClockHome
             >= 3 => Phrases[_page - 3],
             _ => ""
         };
+        // 固定页跨时段时仍使用原主题。带内容时固定左端，避免轮换长短不同的文字让时间跳动。
+        Layout = _theme is { CenterTimeOnly: true, Date: false } && right.Length == 0
+            ? Protocol.Layout.Center : Protocol.Layout.Left;
         return _theme?.Date == true ? WithDate(local, right) : Format(local, right);
     }
 

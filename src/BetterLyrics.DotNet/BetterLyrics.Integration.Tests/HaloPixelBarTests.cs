@@ -428,13 +428,53 @@ public class HaloPixelBarTests
         Assert.False(settings.ClockHome.Enabled);
         Assert.Equal(10, settings.PauseReturnSeconds);
         settings.PauseReturnSeconds = 0;
-        settings.ClockHome = new() { Enabled = true, NightStart = TimeSpan.FromHours(21), Night = new(Date: true) };
+        Assert.False(settings.ClockHome.Night.CenterTimeOnly);
+        Assert.Equal(5, settings.ClockHome.Day.RotationSeconds);
+        settings.ClockHome = new()
+        {
+            Enabled = true, NightStart = TimeSpan.FromHours(21),
+            Night = new() { CenterTimeOnly = true, RotationSeconds = 15 }
+        };
         var saved = System.Text.Json.JsonSerializer.Serialize(settings, json);
         var restored = System.Text.Json.JsonSerializer.Deserialize(saved, json)!;
         Assert.Equal(11, restored.ClockStyle);
         Assert.Equal(0, restored.PauseReturnSeconds);
         Assert.Equal(settings.ClockHome, restored.ClockHome);
         Assert.DoesNotContain("IsValid", saved);
+    }
+
+    [Fact]
+    public void ClockPositionUpdatesEvenWithinTheSameMinuteAndDoesNotMoveWhenContentRotates()
+    {
+        var night = Daytime.Date.AddHours(23);
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Update(0, 0, false, localTime: night);
+        Assert.Equal(Protocol.BuildLayoutPacket(Protocol.Layout.Left), device.Packets.First());
+        var theme = new HaloClockTheme { CenterTimeOnly = true };
+        settings.ClockHome = settings.ClockHome with { Night = theme };
+        display.Update(0, 1, false, localTime: night);
+        Assert.Equal(Protocol.BuildLayoutPacket(Protocol.Layout.Center), device.Packets.Last(p => p[3] == 0xef));
+        Assert.Equal("23:00", DecodeText(device.Packets.Last()));
+        var count = device.Packets.Count;
+        display.Update(0, 2, false, localTime: night);
+        Assert.Equal(count, device.Packets.Count);
+        using var sim = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Night, 0);
+        Assert.Equal(108, sim.Render(night, 1).Left);
+        var draft = settings.ClockHome with { Night = theme with { Computer = true, RotationSeconds = 12 } };
+        using var rotating = new HaloScreenSimulator(settings, draft, [], HaloPreviewScene.Night, 0);
+        var cpu = rotating.Render(night, 0);
+        Assert.Equal(0, cpu.Left);
+        Assert.Equal(cpu, rotating.Render(night, 11999));
+        var memory = rotating.Render(night, 12000);
+        Assert.Equal(("23:00  内存 62%", 0), (memory.Text, memory.Left));
+        rotating.Home.Next(13000);
+        Assert.Equal(cpu, rotating.Render(night, 24999));
+        Assert.Equal(memory, rotating.Render(night, 25000));
+        Assert.Equal(5, (theme with { RotationSeconds = 0 }).RotationSeconds);
+        Assert.Equal(60, (theme with { RotationSeconds = 999 }).RotationSeconds);
     }
 
     [Theory]

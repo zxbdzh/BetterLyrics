@@ -24,7 +24,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private bool _showingLyric;
     private long? _pausedAt;
     private double _progressAt = double.NaN;
-    private bool _fixedLine;
+    private Protocol.Layout? _fixedLayout;
     public HaloClockHome Home { get; } = new();
     public bool ShowingHome { get; private set; }
     private bool Custom => settings.ClockHome is { Enabled: true, IsValid: true };
@@ -156,7 +156,8 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
                 var theme = settings.ClockHome.At(local.TimeOfDay);
                 var notice = Home.Notice(local, now, theme.Reminders, double.PositiveInfinity);
                 ShowingHome = notice == null;
-                ShowCaption(notice ?? Home.Render(theme, local, now), fixedLine: true);
+                if (notice != null) ShowCaption(notice, Protocol.Layout.Left);
+                else ShowHome(theme, local, now);
             }
             else ShowCaption("");
             return;
@@ -222,23 +223,29 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         var notice = Home.Notice(local, now, settings.ClockHome.At(local.TimeOfDay).Reminders, gapMs);
         if (notice != null)
         {
-            ShowCaption(notice, fixedLine: true);
+            ShowCaption(notice, Protocol.Layout.Left);
             return;
         }
         // 按上次真正展示的位置限频；拖动时不等下一个五秒刻度，也不回放中间进度。
         if (double.IsNaN(_progressAt) || _furthestMs - _progressAt >= 5000 || force)
             _progressAt = _furthestMs;
-        ShowCaption(HaloClockHome.Progress(local, _progressAt, durationMs), fixedLine: true, progress: true);
+        ShowCaption(HaloClockHome.Progress(local, _progressAt, durationMs), Protocol.Layout.Left, progress: true);
     }
 
-    internal void ShowCaption(string text, bool fixedLine = false, bool progress = false)
+    internal void ShowHome(HaloClockTheme theme, DateTime local, long now)
+    {
+        var text = Home.Render(theme, local, now);
+        ShowCaption(text, Home.Layout);
+    }
+
+    internal void ShowCaption(string text, Protocol.Layout? fixedLayout = null, bool progress = false)
     {
         if (!progress) _progressAt = double.NaN;
-        if (text == _caption && fixedLine == _fixedLine) return;
-        _fixedLine = fixedLine;
+        if (text == _caption && fixedLayout == _fixedLayout) return;
+        _fixedLayout = fixedLayout;
         _caption = text;
         _showingLyric = false;
         if (text.Length == 0) engine.ShowClock();
-        else engine.ShowText(text, fixedLine ? Protocol.Layout.Left : Protocol.Layout.Center, fixedLine);
+        else engine.ShowText(text, fixedLayout ?? Protocol.Layout.Center, fixedLayout.HasValue);
     }
 }

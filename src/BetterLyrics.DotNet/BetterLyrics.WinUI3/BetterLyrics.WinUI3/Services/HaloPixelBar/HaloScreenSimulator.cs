@@ -62,27 +62,25 @@ internal sealed class HaloScreenSimulator : IDisposable
             _cycle = elapsed / DemoDuration;
             _display.Update(elapsed % DemoDuration, now, true, localTime: local);
         }
+        else if (_scene is HaloPreviewScene.Day or HaloPreviewScene.Night && _clock.IsValid)
+        {
+            var night = _scene == HaloPreviewScene.Night;
+            var theme = night ? _clock.Night : _clock.Day;
+            if (!ReferenceEquals(_clock.At(local.TimeOfDay), theme))
+                local = local.Date + (night ? _clock.NightStart : _clock.DayStart);
+            _display.ShowHome(theme, local, now);
+        }
         else
         {
             var text = _scene switch
             {
                 HaloPreviewScene.Progress => HaloClockHome.Progress(local, 135000 + elapsed % 135000 / 5000 * 5000, 270000),
                 HaloPreviewScene.Reminder => Home.Notice(local, 0, true, 5000) ?? "—",
-                _ => ClockText(local, now)
+                _ => "—"
             };
-            _display.ShowCaption(text, fixedLine: true);
+            _display.ShowCaption(text, Protocol.Layout.Left);
         }
         return _screen.Frame;
-    }
-
-    private string ClockText(DateTime local, long now)
-    {
-        if (!_clock.IsValid) return "—";
-        var night = _scene == HaloPreviewScene.Night;
-        var theme = night ? _clock.Night : _clock.Day;
-        if (!ReferenceEquals(_clock.At(local.TimeOfDay), theme))
-            local = local.Date + (night ? _clock.NightStart : _clock.DayStart);
-        return Home.Render(theme, local, now);
     }
 
     public void Dispose() => _engine.Dispose();
