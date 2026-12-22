@@ -25,7 +25,18 @@ public partial class HaloPixelBarSettingsControlViewModel
     private AppColor? _coverTint, _sceneTint;
     private CancellationTokenSource? _coverWork;
     private long _checkCoverAt;
-    private string? _coverSong;
+    private object? _coverSong;
+    private string? _draftSong;
+    private bool _boundScore;
+    private void BindScore()
+    {
+        if (_boundScore) return;
+        _draftSong = _haloPixelBarService.SongKey;
+        _boundScore = true;
+    }
+
+    partial void OnGapArtChanged(int value) { if (IsLyricDemo) BindScore(); }
+    partial void OnFadeTimeChanged(int value) { if (IsLyricDemo) BindScore(); }
     private HaloPixels[]? _walking;
     private (HaloPixelArt? Source, int Threshold, bool Invert, HaloPixels[] Frames) _gap;
 
@@ -50,25 +61,27 @@ public partial class HaloPixelBarSettingsControlViewModel
         ScoreStatus = "";
         _gap = default;
         GapArt = 0;
+        _draftSong = null;
+        _boundScore = false;
         _sceneTint = null;
     }
 
     private async Task RefreshCoverAsync()
     {
-        var key = _haloPixelBarService.SongKey;
+        var identity = _haloPixelBarService.SongIdentity;
         var art = _haloPixelBarService.Cover;
-        if (_coverSong == key && ReferenceEquals(_coverImage, art) && CoverStatus != "") return;
+        if (ReferenceEquals(_coverSong, identity) && ReferenceEquals(_coverImage, art) && CoverStatus != "") return;
         ForgetCover();
-        _coverSong = key;
+        _coverSong = identity;
         _coverImage = art;
         CoverStatus = "无可用封面 · 使用示例色";
-        if (art == null || key == null) return;
+        if (art == null || identity == null) return;
         using var request = new CancellationTokenSource();
         _coverWork = request;
         try
         {
             var color = await _haloPixelBarService.ReadCoverAsync(request.Token);
-            if (request.IsCancellationRequested || key != _haloPixelBarService.SongKey || !ReferenceEquals(art, _haloPixelBarService.Cover)) return;
+            if (request.IsCancellationRequested || !ReferenceEquals(identity, _haloPixelBarService.SongIdentity) || !ReferenceEquals(art, _haloPixelBarService.Cover)) return;
             if (color is not { } tint) return;
             _coverTint = tint;
             CoverStatus = $"模拟屏 · 当前封面 #{tint.R:X2}{tint.G:X2}{tint.B:X2}";
@@ -79,6 +92,8 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private HaloScreenFrame ScoreScreen(HaloScreenFrame screen, HaloScreenSimulator simulator)
     {
+        if (LinkCover && (!ReferenceEquals(_coverSong, _haloPixelBarService.SongIdentity) || !ReferenceEquals(_coverImage, _haloPixelBarService.Cover)))
+            ForgetCover();
         if (LinkCover && Environment.TickCount64 >= _checkCoverAt)
         {
             _ = RefreshCoverAsync();
@@ -128,6 +143,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         switch (action)
         {
             case "Preset":
+                BindScore();
                 ApplyRhythm(HaloScore.Preset(Mood));
                 ScoreStatus = "已更新通用律动偏好，不影响已开始的跟随。";
                 return;
@@ -136,6 +152,7 @@ public partial class HaloPixelBarSettingsControlViewModel
                 if (!HaloScore.Usable(MarkerTint)) { ScoreStatus = "请选择更明亮的颜色。"; return; }
                 var others = _cues.Where(c => c.Ms != time).ToArray();
                 if (others.Length >= 16) { ScoreStatus = "最多 16 个色标，请先移除一个。"; return; }
+                BindScore();
                 SetMarkers(others.Append(new(time, MarkerTint)).OrderBy(c => c.Ms).ToArray());
                 MarkerIndex = Array.FindIndex(_cues, c => c.Ms == time);
                 break;
@@ -161,12 +178,21 @@ public partial class HaloPixelBarSettingsControlViewModel
             switch (action)
             {
                 case "Save":
+                    BindScore();
+                    if (_draftSong != key)
+                    {
+                        ScoreStatus = "播放器已切歌，未覆盖新歌曲。请先载入本曲或重置编排。";
+                        return;
+                    }
                     _haloPixelBarService.StoreScore(key, new(Rhythm, Settings.SmoothMusicLight, _cues, FadeTime, GapArt));
                     ScoreStatus = "已按当前播放器歌曲保存到本机，未保存封面和作品。";
                     break;
                 case "Load":
                     var saved = _haloPixelBarService.ReadScore(key);
                     if (saved == null) { ScoreStatus = "当前歌曲没有有效编排。"; return; }
+                    if (key != _haloPixelBarService.SongKey) { ScoreStatus = "播放器已切歌，请重试。"; return; }
+                    _draftSong = key;
+                    _boundScore = true;
                     SetMarkers(saved.Cues);
                     FadeTime = saved.Transition;
                     GapArt = saved.Gap;

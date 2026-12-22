@@ -46,6 +46,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             RehearsalStatus = kind == "Song" ? "没有可用的歌词副本，请等待歌词加载完成。" : "请输入一行文字，避免控制字符或过长的组合字符。";
             return;
         }
+        if (kind == "Song") BindScore();
         SetRehearsal(snapshot);
         RefreshClockPreview();
     }

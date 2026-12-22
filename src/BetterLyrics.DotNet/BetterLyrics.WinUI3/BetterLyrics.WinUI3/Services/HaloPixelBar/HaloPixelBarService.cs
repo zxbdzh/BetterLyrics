@@ -329,6 +329,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
     internal string? SongKey => _gsmtcService.IsCurrentSongPending || _gsmtcService.CurrentSongInfo == SongInfoExtensions.Placeholder
         ? null : HaloScore.Key(_gsmtcService.CurrentSongInfo);
+    internal object? SongIdentity => _gsmtcService.IsCurrentSongPending ? null : _gsmtcService.CurrentSongInfo;
     internal object? Cover => _gsmtcService.AlbumArtBytes;
     internal async Task<AppColor?> ReadCoverAsync(CancellationToken token)
     {
