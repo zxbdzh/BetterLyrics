@@ -48,6 +48,11 @@ public partial class HaloPixelBarSettingsControlViewModel
         get => Rhythm.Style;
         set { if (value is >= 0 and <= 3) ApplyRhythm(Rhythm with { Style = value }); }
     }
+    public int SmoothResponse
+    {
+        get => Rhythm.Response;
+        set { if (value is >= 0 and <= 2) ApplyRhythm(Rhythm with { Response = value }); }
+    }
     public int Sensitivity
     {
         get => Rhythm.Sensitivity;
@@ -82,6 +87,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (options == Rhythm) return;
         Settings.Rhythm = options;
         OnPropertyChanged(nameof(ColorStyle));
+        OnPropertyChanged(nameof(SmoothResponse));
         OnPropertyChanged(nameof(Sensitivity));
         OnPropertyChanged(nameof(UseAccent));
         OnPropertyChanged(nameof(AccentColor));

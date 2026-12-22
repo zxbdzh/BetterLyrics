@@ -164,6 +164,81 @@
                                 </StackPanel>
                             </controls:WrapPanel>
                         </StackPanel>
+                        <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsLab, Mode=OneWay}">
+                            <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.LabReady, Mode=OneWay}">
+                                <Grid ColumnSpacing="12" RowSpacing="4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="音乐目标" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    <TextBlock Grid.Row="1" Text="模拟回读" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    <Border Grid.Column="1" Background="#080F19" Padding="3" CornerRadius="6">
+                                        <Border CornerRadius="4">
+                                            <Border.Background>
+                                                <SolidColorBrush Color="{x:Bind ViewModel.LabDesired, Converter={StaticResource AppColorToColorConverter}, Mode=OneWay}" />
+                                            </Border.Background>
+                                        </Border>
+                                    </Border>
+                                    <Border Grid.Column="1" Grid.Row="1" Background="#080F19" Padding="3" CornerRadius="6">
+                                        <Border CornerRadius="4">
+                                            <Border.Background>
+                                                <SolidColorBrush Color="{x:Bind ViewModel.LabActual, Converter={StaticResource AppColorToColorConverter}, Mode=OneWay}" />
+                                            </Border.Background>
+                                        </Border>
+                                    </Border>
+                                </Grid>
+                                <Slider AutomationProperties.Name="灯光对照进度（毫秒）" Maximum="{x:Bind ViewModel.LabLength, Mode=OneWay}" StepFrequency="1"
+                                        Value="{x:Bind ViewModel.LabTime, Mode=TwoWay}" />
+                                <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="4">
+                                    <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.LabPosition, Mode=OneWay}" />
+                                    <CheckBox MinWidth="0" Content="定格对比" IsChecked="{x:Bind ViewModel.LabPaused, Mode=TwoWay}" />
+                                    <controls:Segmented AutomationProperties.Name="同段对照" SelectedIndex="{x:Bind ViewModel.LabMode, Mode=TwoWay}">
+                                        <controls:SegmentedItem Content="重拍" />
+                                        <controls:SegmentedItem Content="平滑" />
+                                    </controls:Segmented>
+                                </controls:WrapPanel>
+                                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LabStats, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LabResult, Mode=OneWay}" />
+                            </StackPanel>
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LabHint, Mode=OneWay}"
+                                       Visibility="{x:Bind ViewModel.LabHint, Converter={StaticResource StringToVisibilityConverter}, Mode=OneWay}" />
+                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                <ComboBox AutomationProperties.Name="节奏样本" SelectedIndex="{x:Bind ViewModel.LabSource, Mode=TwoWay}">
+                                    <ComboBoxItem Content="90 BPM" /><ComboBoxItem Content="120 BPM" />
+                                    <ComboBoxItem Content="128 BPM" /><ComboBoxItem Content="130 BPM" />
+                                    <ComboBoxItem Content="132 BPM" /><ComboBoxItem Content="140 BPM" />
+                                    <ComboBoxItem Content="150 BPM" /><ComboBoxItem Content="160 BPM" />
+                                    <ComboBoxItem Content="频谱所选 WAV" />
+                                </ComboBox>
+                                <ComboBox AutomationProperties.Name="模拟送达延迟" SelectedIndex="{x:Bind ViewModel.LabDelay, Mode=TwoWay}">
+                                    <ComboBoxItem Content="无延迟" /><ComboBoxItem Content="延迟 60 ms" />
+                                    <ComboBoxItem Content="延迟 61 ms" /><ComboBoxItem Content="交替 60 / 0 ms" />
+                                </ComboBox>
+                                <ComboBox AutomationProperties.Name="模拟设备行为" SelectedIndex="{x:Bind ViewModel.LabFault, Mode=TwoWay}">
+                                    <ComboBoxItem Content="正常回读" /><ComboBoxItem Content="首次旧回包" />
+                                    <ComboBoxItem Content="实体键关灯" /><ComboBoxItem Content="外部改灯" />
+                                    <ComboBoxItem Content="连接中断" /><ComboBoxItem Content="恢复未生效" />
+                                    <ComboBoxItem Content="写入未生效" />
+                                </ComboBox>
+                                <ComboBox AutomationProperties.Name="对照风格" SelectedIndex="{x:Bind ViewModel.LabPreset, Mode=TwoWay}">
+                                    <ComboBoxItem Content="当前配色" /><ComboBoxItem Content="阅读 · 低对比" />
+                                    <ComboBoxItem Content="人声 · 慢回落" /><ComboBoxItem Content="鼓点 · 低频" />
+                                </ComboBox>
+                            </controls:WrapPanel>
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LabSourceName, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />
+                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                <Button Content="开始对照" Command="{x:Bind ViewModel.CompareLightsCommand}" />
+                                <Button Content="重新读取模拟状态" Command="{x:Bind ViewModel.InspectVirtualLightCommand}" IsEnabled="{x:Bind ViewModel.LabReady, Mode=OneWay}" />
+                                <Button Content="保存为律动偏好" Command="{x:Bind ViewModel.SaveLabStyleCommand}" IsEnabled="{x:Bind ViewModel.LabReady, Mode=OneWay}" />
+                            </controls:WrapPanel>
+                            <TextBlock TextWrapping="Wrap" Text="{x:Bind ViewModel.LabSaved, Mode=OneWay}"
+                                       Visibility="{x:Bind ViewModel.LabSaved, Converter={StaticResource StringToVisibilityConverter}, Mode=OneWay}" />
+                        </StackPanel>
                         <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsStripPreview, Mode=OneWay}">
                             <Border Background="#080F19" Padding="5" CornerRadius="8">
                                 <Border Height="15" CornerRadius="7" AutomationProperties.Name="氛围灯模拟"
@@ -214,6 +289,7 @@
                                 <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
                                     <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.WaveTime, Mode=OneWay}" />
                                     <Button Content="使用这 2 秒" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Seek" />
+                                    <Button Content="对比已选段灯光" Command="{x:Bind ViewModel.UseWaveForLightsCommand}" />
                                 </controls:WrapPanel>
                             </StackPanel>
                             <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.PendingImport, Mode=OneWay}">
@@ -600,6 +676,9 @@
                                         <ComboBox AutomationProperties.Name="律动配色" SelectedIndex="{x:Bind ViewModel.ColorStyle, Mode=TwoWay}">
                                             <ComboBoxItem Content="三频混色" /><ComboBoxItem Content="单色起伏" />
                                             <ComboBoxItem Content="突出低频" /><ComboBoxItem Content="突出高频" />
+                                        </ComboBox>
+                                        <ComboBox AutomationProperties.Name="平滑响应" SelectedIndex="{x:Bind ViewModel.SmoothResponse, Mode=TwoWay}">
+                                            <ComboBoxItem Content="标准响应" /><ComboBoxItem Content="低对比" /><ComboBoxItem Content="慢回落" />
                                         </ComboBox>
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <TextBlock Text="灵敏度 (dB)" VerticalAlignment="Center" />

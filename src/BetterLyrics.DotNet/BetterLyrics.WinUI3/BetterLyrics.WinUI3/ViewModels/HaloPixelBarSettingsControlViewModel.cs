@@ -183,7 +183,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
     }
 
-    private bool FastPreview => IsLyricDemo || IsPixelPreview || IsStripPreview;
+    private bool FastPreview => IsLyricDemo || IsPixelPreview || IsStripPreview || IsLab;
     private void RefreshClockPreview()
     {
         var clock = Draft;
@@ -212,11 +212,12 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             _simulator?.Dispose();
             _simulator = new HaloScreenSimulator(Settings, clock, lines, (HaloPreviewScene)PreviewPeriod, now, _rehearsal);
             SelectPixels((HaloPreviewScene)PreviewPeriod);
+            IsLab = PreviewPeriod == (int)HaloPreviewScene.LightLab;
             IsStripPreview = PreviewPeriod == (int)HaloPreviewScene.Strip;
             IsSpeakerPreview = PreviewPeriod == (int)HaloPreviewScene.Speaker;
             _stripTick = now;
             if (_statusTimer != null)
-                _statusTimer.Interval = TimeSpan.FromMilliseconds(IsStripPreview || IsPixelPreview ||
+                _statusTimer.Interval = TimeSpan.FromMilliseconds(IsLab || IsStripPreview || IsPixelPreview ||
                     PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
         }
         var saved = SavedClock;
@@ -235,6 +236,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Desk when _simulator.Home.Desk.Timer != null => "计时中不轮播 · 锁屏和歌词优先",
             HaloPreviewScene.Desk => PreviewFrame.Cells == 5 ? "请在「桌面信息」中选择并保存内容" : "本机桌面信息 · 可在日夜时钟中启用",
             _ when IsPixelPreview => PixelHint,
+            HaloPreviewScene.LightLab => "上轨：平滑亮度与重拍检测点 · 下轨：模拟回读。时间仅供软件对照，不代表音响延迟。",
             HaloPreviewScene.Strip => "动画为近似效果 · 速度和颜色仅供模拟，不会写入音响",
             HaloPreviewScene.Speaker => EditingEq ? "均衡器曲线 · 从左至右为低到高频，虚线为 0 dB"
                 : "仅模拟 USB 和蓝牙切换，不改变系统或音响声音。选择 DIY 可调节均衡器。",
@@ -547,6 +549,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         FindCityCommand.Cancel();
         AudioInfo = AudioIdle;
         SelectPixels(HaloPreviewScene.Day);
+        IsLab = false;
         _rehearsal = null;
         RehearsalText = RehearsalStatus = "";
         _clip = null;

@@ -86,6 +86,7 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void RenderPreviewFrame(HaloScreenSimulator simulator, long now)
     {
+        if (IsLab) { DrawLab(now); return; }
         if (IsSpeakerPreview) { DrawSpeaker(); return; }
         if (IsStripPreview) { DrawStrip(now); return; }
         if (IsPixelPreview) { DrawPixels(now); return; }
