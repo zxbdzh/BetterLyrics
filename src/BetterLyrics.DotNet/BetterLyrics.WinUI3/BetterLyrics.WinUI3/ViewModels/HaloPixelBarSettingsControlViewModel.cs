@@ -144,7 +144,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     private async Task RefreshHerdrAsync(long now)
     {
-        if ((!ClockExpanded && !IsHerdrPreview) || _checkingHerdr || now < _nextHerdrCheck || InstallHerdrCommand.IsRunning) return;
+        if ((!ClockExpanded && !IsHerdrPreview && !(IsLyricDemo && SignalMode == 1)) || _checkingHerdr || now < _nextHerdrCheck || InstallHerdrCommand.IsRunning) return;
         _nextHerdrCheck = now + (IsHerdrPreview ? 1000 : 2000);
         _checkingHerdr = true;
         var timer = _statusTimer;
@@ -183,7 +183,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
     }
 
-    private bool FastPreview => IsLyricDemo || IsPixelPreview || IsStripPreview || IsLab;
+    private bool FastPreview => IsHerdrPreview && SignalMode > 0 || IsLyricDemo || IsPixelPreview || IsStripPreview || IsLab;
     private void RefreshClockPreview()
     {
         var clock = Draft;
@@ -217,7 +217,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             IsSpeakerPreview = PreviewPeriod == (int)HaloPreviewScene.Speaker;
             _stripTick = now;
             if (_statusTimer != null)
-                _statusTimer.Interval = TimeSpan.FromMilliseconds(IsLab || IsStripPreview || IsPixelPreview ||
+                _statusTimer.Interval = TimeSpan.FromMilliseconds(IsHerdrPreview && SignalMode > 0 || IsLab || IsStripPreview || IsPixelPreview ||
                     PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
         }
         var saved = SavedClock;
@@ -572,6 +572,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _simulator = null;
         _previewDraft = null;
         _herdrSnapshot = null;
+        SignalColors = [];
+        SignalText = "";
+        _signal = -1;
         _nextHerdrCheck = 0;
         CanInstallHerdr = false;
         HerdrStatus = "正在检查本机 Herdr…";

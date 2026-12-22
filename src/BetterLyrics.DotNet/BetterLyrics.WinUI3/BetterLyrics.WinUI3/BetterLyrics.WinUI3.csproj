@@ -49,6 +49,7 @@
         <Manifest Include="$(ApplicationManifest)" />
     </ItemGroup>
     <ItemGroup>
+        <PackageReference Include="Ical.Net" Version="5.2.4" />
         <PackageReference Include="CommunityToolkit.Labs.WinUI.Controls.OpacityMaskView" Version="0.1.260617-build.2640" />
         <PackageReference Include="CommunityToolkit.Labs.WinUI.Shimmer" Version="0.1.250828-build.2223" />
         <PackageReference Include="CommunityToolkit.WinUI.Behaviors" Version="8.3.261208" />

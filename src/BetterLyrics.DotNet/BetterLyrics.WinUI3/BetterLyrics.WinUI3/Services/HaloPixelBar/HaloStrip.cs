@@ -36,4 +36,18 @@ internal static class HaloStrip
         }
         return colors;
     }
+
+    public static AppColor[] Signal(int state, long elapsed)
+    {
+        var phase = elapsed / 3000d;
+        return state switch
+        {
+            5 when elapsed % 60000 < 5000 => Preview(HaloAmbientLightMode.DynamicLight, new(255, 255, 162, 48), 2, phase / 2),
+            4 => Preview(HaloAmbientLightMode.SolidColor, new(255, 240, 56, 66), 1, phase),
+            3 => Preview(HaloAmbientLightMode.FlowingTrail, new(255, 54, 190, 236), 2, phase),
+            2 => Preview(HaloAmbientLightMode.Breathing, new(255, 152, 125, 255), 2, phase),
+            1 when elapsed < 5000 => Preview(HaloAmbientLightMode.ColorRipple, new(255, 80, 230, 170), 2, phase),
+            _ => []
+        };
+    }
 }

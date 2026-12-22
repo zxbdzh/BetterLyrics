@@ -16,9 +16,10 @@ internal sealed record HaloPlace(string Label, double Latitude, double Longitude
 }
 
 internal sealed record HaloDeskOptions(HaloPlace? Place = null, DateOnly? Anniversary = null,
-    string Label = "", bool Annual = false, bool Uptime = false, bool Battery = false)
+    string Label = "", bool Annual = false, bool Uptime = false, bool Battery = false,
+    bool Hardware = false, bool Peripherals = false, bool Game = false, bool Rain = false, int Template = 0)
 {
-    public bool Valid() => Place?.Valid() != false && Label != null && Label.Length <= 8 &&
+    public bool Valid() => Template is >= 0 and <= 2 && Place?.Valid() != false && Label != null && Label.Length <= 8 &&
         Protocol.DisplayWidth(Label) <= 6 && HaloClockHome.Fits(Label);
 
     public string Encode() => JsonSerializer.Serialize(this, HaloDeskJson.Default.HaloDeskOptions);
@@ -52,7 +53,7 @@ internal sealed record HaloDeskOptions(HaloPlace? Place = null, DateOnly? Annive
 [JsonSerializable(typeof(HaloDeskOptions))]
 internal partial class HaloDeskJson : JsonSerializerContext { }
 
-internal readonly record struct HaloTimer(long Start, long? Pause, long Duration)
+internal readonly record struct HaloTimer(long Start, long? Pause, long Duration, bool Focus = false)
 {
     public HaloTimer Toggle(long now) => Pause is long p
         ? this with { Start = Start + Math.Max(0, now - p), Pause = null } : this with { Pause = now };
@@ -63,14 +64,23 @@ internal readonly record struct HaloTimer(long Start, long? Pause, long Duration
         var elapsed = Math.Max(0, (Pause ?? now) - Start);
         if (Done(now)) return elapsed < Duration + 10_000 ? "时间到" : null;
         long seconds = Duration == 0 ? elapsed / 1000 : (Duration - elapsed + 999) / 1000;
+        if (Focus && !Pause.HasValue)
+        {
+            var phase = elapsed % 1800000;
+            var work = phase < 1500000;
+            seconds = ((work ? 1500000 : 1800000) - phase + 999) / 1000;
+            return $"{(work ? "专注" : "休息")} {elapsed / 1800000 + 1}/4 {seconds / 60:00}:{seconds % 60:00}";
+        }
         var prefix = Pause.HasValue ? "暂停" : Duration == 0 ? "秒表" : "倒计时";
         return FormattableString.Invariant($"{prefix} {seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}");
     }
 }
 
-internal readonly record struct HaloDeskPages(string? Timer, string? Weather, string? Event, string? Uptime, string? Battery)
+internal readonly record struct HaloDeskPages(string? Timer, string? Weather, string? Event, string? Uptime, string? Battery,
+    string? Agenda = null, string? Rain = null, string[]? Meters = null, int Template = 0)
 {
-    public string? Page(int index) => index switch { 3 => Weather, 4 => Event, 5 => Uptime, 6 => Battery, _ => null };
+    public string? Page(int index) => index switch { 3 => Weather, 4 => Event, 5 => Uptime, 6 => Battery,
+        8 => Agenda, 9 => Rain, >= 10 when Meters != null && index - 10 < Meters.Length => Meters[index - 10], _ => null };
 }
 
 // 音响后台和设置窗口共享同一份计时与天气，不依赖窗口定时器。网络操作不占用设备锁。
@@ -85,6 +95,10 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
     private bool _failed;
     private long _batteryAt;
     private int? _battery;
+    private readonly HaloSensors _sensors = new();
+    private HaloMeeting[] _meetings = [];
+    public void Agenda(HaloMeeting[] items) { lock (_gate) _meetings = items; }
+    public int Meetings { get { lock (_gate) return _meetings.Length; } }
 
     public HaloDeskOptions Options { get { lock (_gate) return _options; } }
     public HaloTimer? Timer { get { lock (_gate) return _timer; } }
@@ -124,6 +138,7 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
                 _next = 0;
                 _failed = false;
             }
+            if (_options != value) _sensors.Reset();
             _options = value;
         }
     }
@@ -188,7 +203,10 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
             return new(timer, _weather?.Fresh(utc) == true ? _weather.Caption : null,
                 _options.Event(DateOnly.FromDateTime(local)),
                 _options.Uptime ? FormattableString.Invariant($"开机 {now / 3600000}h{now / 60000 % 60:00}") : null,
-                _options.Battery && _battery is >= 0 and <= 100 ? $"电量 {_battery}%" : null);
+                _options.Battery && _battery is >= 0 and <= 100 ? $"电量 {_battery}%" : null,
+                HaloMeeting.Next(_meetings, local),
+                _options.Rain && _weather?.Fresh(utc) == true && _weather.Rain is int chance ? $"3h 降水 {chance}%" : null,
+                _sensors.Sample(now, _options), _options.Template);
         }
     }
 }

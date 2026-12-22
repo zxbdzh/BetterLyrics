@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { agents, appHome, checking, machines, readTextFile, terminals, theme, writeTextFile } from "herdr";
-import { PendingSessions } from "./waits.js";
+import { PendingSessions, signal } from "./waits.js";
 
 export default class HaloReminders extends View {
   init(_props, cx) {
@@ -11,16 +11,18 @@ export default class HaloReminders extends View {
     cx.timer.every(2000, c => {
       if (this.closed) return;
       if (this.refresh()) c.notify();
-      else if (!this.current.count && !this.failed && Date.now() - this.writtenAt < 30000) return;
+      else if (!this.extended && !this.current.count && !this.failed && Date.now() - this.writtenAt < 30000) return;
       this.publish(c);
     });
   }
 
   refresh() {
     const visible = agents();
-    const live = visible.some(a => a.status === "blocked") ? terminals() : [];
-    const next = this.sessions.update(visible, live, machines(), Date.now());
-    if (this.current?.count === next.count && this.current.latest === next.latest) return false;
+    const live = this.extended || visible.some(a => a.status === "blocked") ? terminals() : [];
+    const now = Date.now(), connected = machines();
+    const next = this.sessions.update(visible, live, connected, now);
+    if (this.extended) next.signal = signal(visible, live, connected, now, next.count);
+    if (this.current?.count === next.count && this.current.latest === next.latest && this.current.signal === next.signal) return false;
     this.current = next;
     return true;
   }
@@ -31,7 +33,15 @@ export default class HaloReminders extends View {
     const t = theme();
     const label = this.failed ? "BetterLyrics · 无法更新本机提醒" : `BetterLyrics · 等待回答或批准 ${next.count}`;
     return div().size_full().flex().items_center().px(10).bg(t.chrome).text_size(12)
-      .text_color(this.failed || next.count ? t.foreground : t.muted).child(label);
+      .text_color(this.failed || next.count ? t.foreground : t.muted).child(label)
+      .child(div().id("halo-signal").px(10).child(this.extended ? "停用状态灯" : "本次共享任务阶段")
+        .on_click(() => {
+          if (checking() || this.closed) return;
+          this.extended = !this.extended;
+          this.refresh();
+          this.publish(cx);
+          cx.notify();
+        }));
   }
 
   publish(cx) {
@@ -46,7 +56,7 @@ export default class HaloReminders extends View {
           if (this.closed) return;
           sent = this.current;
           const at = Date.now();
-          await writeTextFile(this.path, JSON.stringify({ version: 1, at, ...sent }), before);
+          await writeTextFile(this.path, JSON.stringify({ version: sent.signal == null ? 1 : 2, at, ...sent }), before);
           this.writtenAt = at;
         } while (!this.closed && sent !== this.current);
         this.failed = false;

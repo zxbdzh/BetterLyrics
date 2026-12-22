@@ -57,7 +57,7 @@ public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bo
     public int Hidden { get; init => field = value & 127; }
     public bool Visible(int slot) => (Hidden & (1 << (slot - 1))) == 0;
     public bool Desk { get; init; }
-    public int Face { get; init => field = Math.Clamp(value, 0, 2); }
+    public int Face { get; init => field = Math.Clamp(value, 0, 4); }
     public bool CenterTimeOnly { get; init; }
     public int RotationSeconds
     {

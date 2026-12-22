@@ -1,3 +1,7 @@
+using BetterLyrics.Core.Enums;
+using BetterLyrics.Core.Interfaces.Providers;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using System.IO;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -33,6 +37,41 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial string DeskInfo { get; set; } = "";
     private HaloPlace[] _places = [];
 
+    [ObservableProperty] public partial bool ShowHardware { get; set; }
+    [ObservableProperty] public partial bool ShowPeripherals { get; set; }
+    [ObservableProperty] public partial bool ShowGame { get; set; }
+    [ObservableProperty] public partial bool ShowRain { get; set; }
+    [ObservableProperty] public partial int DeskTemplate { get; set; }
+    [ObservableProperty] public partial bool AgendaTitles { get; set; }
+    [ObservableProperty] public partial string AgendaStatus { get; set; } = "";
+    [ObservableProperty] public partial string MeterStatus { get; set; } = "";
+
+    [RelayCommand]
+    private async Task ImportAgendaAsync(string action)
+    {
+        if (action == "Clear") { Desk.Agenda([]); AgendaStatus = "已清除日程。"; return; }
+        var generation = _generation;
+        var titles = AgendaTitles;
+        try
+        {
+            var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
+            var (_, path) = await picker.PickSingleFileAsync([".ics"], WindowType.SettingsWindow);
+            if (path == null || generation != _generation) return;
+            var items = await Task.Run(() =>
+            {
+                using var input = File.OpenRead(path);
+                return HaloMeeting.Read(input, DateTime.Now, titles);
+            });
+            if (generation != _generation) return;
+            Desk.Agenda(items);
+            AgendaStatus = $"本次会话 · {items.Length} 项 · " + (titles ? "显示标题" : "已隐藏标题");
+            PreviewPeriod = (int)HaloPreviewScene.Desk;
+            _simulator?.Home.Auto();
+            RefreshClockPreview();
+        }
+        catch (Exception) { if (generation == _generation) AgendaStatus = "未能读取日历，请检查文件大小、时区和重复规则。原日程不变。"; }
+    }
+
     private void LoadDesk()
     {
         var saved = Desk.Options;
@@ -42,6 +81,12 @@ public partial class HaloPixelBarSettingsControlViewModel
         AnnualEvent = saved.Annual;
         ShowUptime = saved.Uptime;
         ShowBattery = saved.Battery;
+        ShowHardware = saved.Hardware;
+        ShowPeripherals = saved.Peripherals;
+        ShowGame = saved.Game;
+        ShowRain = saved.Rain;
+        DeskTemplate = saved.Template;
+        AgendaStatus = $"本次会话 · {Desk.Meetings} 项";
     }
 
     private void SetCities(HaloPlace[] places)
@@ -81,7 +126,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
         var options = new HaloDeskOptions(CityIndex == 0 ? null : _places[CityIndex - 1],
             EventDate is { } date ? DateOnly.FromDateTime(date.Date) : null,
-            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery);
+            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery, ShowHardware, ShowPeripherals, ShowGame, ShowRain, Math.Max(0, DeskTemplate));
         if (!options.Valid()) { DeskInfo = "纪念日名称最多 3 个汉字或 6 个半角字符。"; return; }
         if (!_haloPixelBarService.SaveDesk(options)) { DeskInfo = "未能写入本机设置。"; return; }
         CityHint = "";
@@ -103,6 +148,8 @@ public partial class HaloPixelBarSettingsControlViewModel
                 TimerStatus = "未计时";
                 break;
             case "Toggle" when timer is { } running && !running.Done(now): Desk.SetTimer(running.Toggle(now)); break;
+            case "Focus" when timer == null || timer.Value.Done(now):
+                Desk.SetTimer(new(now, null, 7200000, true)); break;
             case "Stopwatch" when timer == null || timer.Value.Done(now):
                 Desk.SetTimer(new(now, null, 0)); break;
             case "Countdown" when timer == null || timer.Value.Done(now):
@@ -130,5 +177,6 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (include || DeskExpanded) _ = Desk.RefreshAsync(now);
         WeatherInfo = Desk.WeatherStatus(utc);
         screen.Home.Desk = Desk.Snapshot(DateTime.Now, now, utc, include, HaloDesktopStatus.Battery);
+        MeterStatus = screen.Home.Desk.Meters is { Length: > 0 } pages ? string.Join(" · ", pages) : "在桌面信息页显示可用读数；无来源自动跳过。";
     }
 }

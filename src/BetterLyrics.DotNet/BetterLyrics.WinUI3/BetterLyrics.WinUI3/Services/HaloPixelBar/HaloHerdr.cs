@@ -6,10 +6,10 @@ using System.Threading.Tasks;
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
 // 只接收本机 Herdr 生成的汇总。不启动命令、不读取会话、不连接其他主机。
-internal sealed record HaloWaitSnapshot(long At, int Count, long Latest)
+internal sealed record HaloWaitSnapshot(long At, int Count, long Latest, int Signal = -1)
 {
     internal const int LifetimeMs = 8000;
-    internal bool Fresh(long utc) => At > 0 && utc >= At && utc - At < (Count == 0 ? 65000 : LifetimeMs);
+    internal bool Fresh(long utc) => At > 0 && utc >= At && utc - At < (Count == 0 && Signal < 0 ? 65000 : LifetimeMs);
 
     internal static HaloWaitSnapshot? Read(string path)
     {
@@ -21,26 +21,29 @@ internal sealed record HaloWaitSnapshot(long At, int Count, long Latest)
             if (length == buffer.Length) return null;
             var reader = new Utf8JsonReader(buffer[..length]);
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return null;
-            long at = 0, latest = -1, count = -1, version = 0;
-            // 严格限定四个数值字段，拒绝未知、重复、截断或携带正文的快照。
-            for (var i = 0; i < 4; i++)
+            long at = 0, latest = -1, count = -1, version = 0, signal = -1;
+            // v1 四个数值字段，v2 仅额外允许一个阶段枚举。禁止正文、重复或未知字段。
+            int fields = 0;
+            var keys = new System.Collections.Generic.HashSet<string?>();
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
             {
-                if (!reader.Read() || reader.TokenType != JsonTokenType.PropertyName || reader.ValueIsEscaped) return null;
+                if (++fields > 5 || reader.TokenType != JsonTokenType.PropertyName || reader.ValueIsEscaped) return null;
                 var key = reader.GetString();
-                if (!reader.Read() || reader.TokenType != JsonTokenType.Number || !reader.TryGetInt64(out var value)) return null;
+                if (!keys.Add(key) || !reader.Read() || reader.TokenType != JsonTokenType.Number || !reader.TryGetInt64(out var value)) return null;
                 switch (key)
                 {
                     case "version": version = value; break;
                     case "at": at = value; break;
                     case "count": count = value; break;
                     case "latest": latest = value; break;
+                    case "signal": signal = value; break;
                     default: return null;
                 }
             }
-            if (!reader.Read() || reader.TokenType != JsonTokenType.EndObject || reader.Read() ||
-                version != 1 || count is < 0 or > 9999 || at <= 0 || latest < 0 || latest > at ||
+            if (reader.TokenType != JsonTokenType.EndObject || reader.Read() ||
+                !(version == 1 && fields == 4 && signal == -1 || version == 2 && fields == 5 && signal is >= 0 and <= 5 && (signal == 5) == (count > 0)) || count is < 0 or > 9999 || at <= 0 || latest < 0 || latest > at ||
                 count == 0 && latest != 0) return null;
-            return new(at, (int)count, latest);
+            return new(at, (int)count, latest, (int)signal);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
             InvalidOperationException or NotSupportedException or ArgumentException)

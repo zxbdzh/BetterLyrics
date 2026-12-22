@@ -69,6 +69,7 @@ internal sealed class HaloClockHome
     {
         if (_theme == null) return;
         _page = NextPage();
+        _meter = _page >= Details + 10 ? Desk.Page(_page - Details)?.Split(' ')[0] : null;
         _until = now + _theme.RotationSeconds * 1000L;
     }
 
@@ -78,44 +79,72 @@ internal sealed class HaloClockHome
         if (_theme == null || !_theme.Visible(slot)) return 0;
         return slot switch
         {
+            2 when Combined => 0,
             1 or 2 => HasComputer ? 1 : 0,
             7 => _theme.Phrases ? Phrases.Length : 0,
             _ => NeedsDesk && Desk.Page(slot) != null ? 1 : 0
         };
     }
 
+    private const int Details = 10000;
+    private bool Combined => HasComputer && NeedsDesk && Desk.Template == 1 && _theme!.Visible(1) && _theme.Visible(2);
+    private IEnumerable<int> Pages()
+    {
+        if (_theme == null) yield break;
+        if (NeedsDesk && Desk.Template == 2 && Desk.Agenda != null) yield return Details + 8;
+        foreach (char c in _theme.Order)
+        {
+            int slot = c - '0';
+            for (int i = 0; i < Count(slot); i++) yield return slot + i;
+        }
+        if (!NeedsDesk) yield break;
+        if (Desk.Template != 2 && Desk.Agenda != null) yield return Details + 8;
+        if (Desk.Rain != null && _theme.Visible(3)) yield return Details + 9;
+        for (int i = 0; i < (Desk.Meters?.Length ?? 0); i++) yield return Details + 10 + i;
+    }
+
+    private string? _meter;
+    private string? Extra(int id) => id < Details + 10 ? Desk.Page(id - Details) :
+        Desk.Meters?.FirstOrDefault(value => value.Split(' ')[0] == _meter);
     private int NextPage()
     {
-        if (_theme == null) return 0;
-        // 7 起为短句的连续分页。固定页过期时仍从它在清单里的位置向后找。
-        if (_page >= 7 && _page - 6 < Count(7)) return _page + 1;
-        var order = _theme.Order;
-        var index = order.IndexOf((char)('0' + Math.Min(7, _page)));
-        for (var i = 1; i <= order.Length; i++)
+        var first = 0;
+        bool found = false;
+        foreach (int id in Pages())
         {
-            var slot = order[(index + i) % order.Length] - '0';
-            if (Count(slot) > 0) return slot;
+            if (first == 0) first = id;
+            if (found) return id;
+            found = id == _page;
         }
-        return 0;
+        // 旧数据失效也要从原槽位向后找，而不是跳到自定义顺序的开头。
+        if (!found && _page is >= 1 and <= 6 && _theme != null)
+        {
+            int start = _theme.Order.IndexOf((char)('0' + _page));
+            for (int i = start + 1; i < _theme.Order.Length; i++)
+                if (Count(_theme.Order[i] - '0') > 0) return _theme.Order[i] - '0';
+            foreach (int id in Pages()) if (id >= Details && !(id == Details + 8 && Desk.Template == 2)) return id;
+        }
+        return first;
     }
 
     internal static readonly string[] Labels = ["CPU", "内存", "天气", "纪念日", "开机时长", "电量", "短句"];
     internal string RotationSummary()
     {
         if (_theme == null) return "";
-        int pages = 0;
+        int pages = Pages().Count();
         List<string> skipped = [];
         foreach (var c in _theme.Order)
         {
             var slot = c - '0';
             var count = Count(slot);
-            pages += count;
             if (count > 0 || !_theme.Visible(slot)) continue;
             if (slot == 7 && _theme.Phrases) skipped.Add("未填写短句");
             if (slot is >= 3 and <= 6 && NeedsDesk)
                 skipped.Add(slot switch { 3 => "天气未启用或已过期", 4 => "无纪念日", 5 => "开机时长未启用", _ => "电量未启用或无电池" });
         }
-        var text = pages < 2 ? "常显" : $"{pages} 页 · 一轮 {pages * RotationSeconds} 秒 · 下一页 {Labels[Math.Min(7, NextPage()) - 1]}";
+        var next = NextPage();
+        string label = next switch { Details + 8 => "日程", Details + 9 => "降水", >= Details + 10 => "监测", 0 => "", _ => Labels[Math.Min(7, next) - 1] };
+        var text = pages < 2 ? "常显" : $"{pages} 页 · 一轮 {pages * RotationSeconds} 秒 · 下一页 {label}";
         if (Pinned) text = "已固定 · " + text;
         return skipped.Count == 0 ? text : text + " · 跳过：" + string.Join("、", skipped);
     }
@@ -135,10 +164,12 @@ internal sealed class HaloClockHome
             return clock + "  " + timer;
         }
         if (!Pinned && (now >= _until || _page == 0 || _page <= 2 && !HasComputer ||
-            _page is >= 3 and <= 6 && Desk.Page(_page) == null)) Next(now);
+            _page is >= 3 and <= 6 && Desk.Page(_page) == null || _page >= Details && Extra(_page) == null)) Next(now);
 
         var right = _page switch
         {
+            >= Details => NeedsDesk ? Extra(_page) ?? "" : "",
+            1 when Combined && Computer is { } load => $"CPU {load.Cpu}% 内存 {load.Memory}%",
             1 when Computer is { } cpu => $"CPU {cpu.Cpu}%",
             2 when Computer is { } memory => $"内存 {memory.Memory}%",
             >= 7 => Phrases[_page - 7],
@@ -152,7 +183,11 @@ internal sealed class HaloClockHome
         if (_theme?.Date != true) return Join(right);
         var date = local.ToString("MM/dd", CultureInfo.InvariantCulture);
         var day = "周" + "日一二三四五六"[(int)local.DayOfWeek];
-        var prefix = face == 1 ? $"{date} {day}" : $"{day} {date}";
+        var prefix = face switch
+        {
+            1 => $"{date} {day}", 3 => $"{local:MM月dd日}",
+            4 => $"W{ISOWeek.GetWeekOfYear(local):00} {day}", _ => $"{day} {date}"
+        };
         var full = Join(right.Length == 0 ? prefix : prefix + (face == 2 ? "  " : "    ") + right);
         if (FitsFrame(full)) return full;
         var compact = Join(date + "  " + right);

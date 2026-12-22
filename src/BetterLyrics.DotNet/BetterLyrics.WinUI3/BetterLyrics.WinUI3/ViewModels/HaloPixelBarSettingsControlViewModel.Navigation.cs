@@ -22,6 +22,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     public bool InLights => Section == 2;
     public bool InDevice => Section == 3;
     public bool InReminder => PreviewPeriod == (int)HaloPreviewScene.Reminder;
+    public bool InSignal => IsHerdrPreview || IsLyricDemo;
     public bool InRotation => PreviewPeriod is 0 or 1;
     public int Section
     {
@@ -55,6 +56,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         OnPropertyChanged(nameof(SceneIndex));
         OnPropertyChanged(nameof(InRotation));
         OnPropertyChanged(nameof(InReminder));
+        OnPropertyChanged(nameof(InSignal));
         if (InRotation) EditNight = PreviewPeriod == 1;
     }
 

@@ -33,3 +33,25 @@ export class PendingSessions {
     return { count: current.size, latest };
   }
 }
+
+// 只有本次主动打开状态灯后才读取任务阶段，不看消息、标题、路径和进程参数。
+// 只返回一个最高优先级的状态；未知阶段一律不猜。
+export function signal(agents, terminals, machines, now, waiting) {
+  if (waiting > 0) return 5;
+  const ready = new Set(machines.filter(m => m.layout === "ready").map(m => m.name));
+  const live = new Map(terminals.filter(t => t.state === "live").map(t => [t.address, t]));
+  let state = 0;
+  for (const { address, status, since } of agents) {
+    if (!address || !ready.has(address.includes("/") ? address.split("/")[0] : null)) continue;
+    const t = live.get(address);
+    if (!t?.report) continue;
+    const stamp = t.status_ms ?? since;
+    const recent = Number.isSafeInteger(stamp) && now >= stamp && now - stamp < 8000;
+    const { state: mode, kind } = t.report;
+    if (recent && (mode === "error" || kind === "error")) state = 4;
+    else if (status === "working" && mode === "working")
+      state = Math.max(state, kind === "thinking" ? 2 : 3);
+    else if (status === "done" && mode === "done" && recent) state = Math.max(state, 1);
+  }
+  return state;
+}

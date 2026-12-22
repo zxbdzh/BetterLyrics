@@ -73,6 +73,13 @@
                                 </controls:WrapPanel>
                             </controls:WrapPanel>
                         </controls:WrapPanel>
+                        <StackPanel Visibility="{x:Bind ViewModel.InSignal, Mode=OneWay}" Spacing="4">
+                            <Border Height="8" CornerRadius="4" Background="{x:Bind SignalBrush(ViewModel.SignalColors), Mode=OneWay}" />
+                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                <ComboBox Header="任务灯 · 仅预览" Width="156" SelectedIndex="{x:Bind ViewModel.SignalMode, Mode=TwoWay}"><x:String>关闭</x:String><x:String>Herdr 实时</x:String><x:String>完成</x:String><x:String>思考</x:String><x:String>执行</x:String><x:String>异常</x:String><x:String>长等待</x:String></ComboBox>
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.SignalText, Mode=OneWay}" />
+                            </controls:WrapPanel>
+                        </StackPanel>
                         <Grid ColumnSpacing="12" Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -477,6 +484,7 @@
                                         </StackPanel>
                                         <Button IsEnabled="{x:Bind ViewModel.CanStartTimer, Mode=OneWay}" Content="开始倒计时" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Countdown" />
                                         <Button IsEnabled="{x:Bind ViewModel.CanStartTimer, Mode=OneWay}" Content="启动秒表" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Stopwatch" />
+                                        <Button IsEnabled="{x:Bind ViewModel.CanStartTimer, Mode=OneWay}" Content="番茄钟 · 25+5 分 × 4" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Focus" />
                                     </controls:WrapPanel>
                                     <TextBlock Text="计时会临时替代时钟轮播，退出程序即结束。到时静默显示 10 秒，托盘「花再时钟页」可查结束时间。"
                                                TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
@@ -503,6 +511,26 @@
                                         <CheckBox Content="每年重复" MinWidth="0" IsChecked="{x:Bind ViewModel.AnnualEvent, Mode=TwoWay}" />
                                         <Button Content="清除日期" Click="ClearAnniversary" />
                                     </controls:WrapPanel>
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                        <CheckBox MinWidth="0" Content="未来 3 小时最高降水概率" IsChecked="{x:Bind ViewModel.ShowRain, Mode=TwoWay}" />
+                                        <CheckBox MinWidth="0" Content="硬件与网速" IsChecked="{x:Bind ViewModel.ShowHardware, Mode=TwoWay}" />
+                                        <CheckBox MinWidth="0" Content="外设电量" IsChecked="{x:Bind ViewModel.ShowPeripherals, Mode=TwoWay}" />
+                                        <CheckBox MinWidth="0" Content="游戏帧率" IsChecked="{x:Bind ViewModel.ShowGame, Mode=TwoWay}" />
+                                        <ComboBox Header="信息组合" Width="190" SelectedIndex="{x:Bind ViewModel.DeskTemplate, Mode=TwoWay}"><x:String>分项轮换</x:String><x:String>CPU 与内存合页</x:String><x:String>今日日程优先</x:String></ComboBox>
+                                    </controls:WrapPanel>
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="每 15 秒按需读取本机指标。温度和帧率需已有监测源。外设读取系统报告，不扫描附近设备。" />
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.MeterStatus, Mode=OneWay}" />
+                                    <Expander Header="导入本地日程" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="导入后直接加入桌面轮播。仅保留本次会话未来 31 天的日程，每天显示下一项。限 512 KB，标题开关在导入时生效。" />
+                                            <CheckBox MinWidth="0" Content="导入时显示标题" IsChecked="{x:Bind ViewModel.AgendaTitles, Mode=TwoWay}" />
+                                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                                <Button Content="导入 ICS" Command="{x:Bind ViewModel.ImportAgendaCommand}" CommandParameter="Open"  />
+                                                <Button Content="清除日程" Command="{x:Bind ViewModel.ImportAgendaCommand}" CommandParameter="Clear"  />
+                                            </controls:WrapPanel>
+                                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.AgendaStatus, Mode=OneWay}" />
+                                        </StackPanel>
+                                    </Expander>
                                     <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6">
                                         <CheckBox Content="开机时长" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowUptime, Mode=TwoWay}" />
                                         <CheckBox Content="电池电量（如有）" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowBattery, Mode=TwoWay}" />
@@ -554,6 +582,8 @@
                                             <ComboBoxItem Content="星期在前" />
                                             <ComboBoxItem Content="日期在前" />
                                             <ComboBoxItem Content="12 小时制" />
+                                            <ComboBoxItem Content="中文月日" />
+                                            <ComboBoxItem Content="周次与星期" />
                                         </ComboBox>
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
@@ -592,6 +622,8 @@
                                             <ComboBoxItem Content="星期在前" />
                                             <ComboBoxItem Content="日期在前" />
                                             <ComboBoxItem Content="12 小时制" />
+                                            <ComboBoxItem Content="中文月日" />
+                                            <ComboBoxItem Content="周次与星期" />
                                         </ComboBox>
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
@@ -645,7 +677,7 @@
                             <controls:SettingsCard HorizontalContentAlignment="Stretch" ContentAlignment="Vertical">
                                 <StackPanel Spacing="6">
                                     <TextBlock Text="Herdr 待处理提醒" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="勾选对应时段的「待处理」并保存。有人等你回答或批准时，在歌词空档显示数量 5 秒。只在本机传递数量和时间，不含会话内容。"
+                                    <TextBlock Text="勾选对应时段的「待处理」并保存。有人等你回答或批准时，在歌词空档显示数量 5 秒。默认只在本机传递数量和时间。主动开启任务阶段后，另传一个状态编号，不含会话内容。"
                                                TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="12" VerticalSpacing="6">

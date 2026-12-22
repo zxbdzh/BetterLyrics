@@ -90,8 +90,43 @@ public partial class HaloPixelBarSettingsControlViewModel
         RefreshClockPreview();
     }
 
+    [ObservableProperty] public partial int SignalMode { get; set; }
+    [ObservableProperty] public partial string SignalText { get; set; } = "";
+    [ObservableProperty] public partial AppColor[] SignalColors { get; set; } = [];
+    private long _signalStart;
+    private int _signal = -1;
+    partial void OnSignalModeChanged(int value)
+    {
+        _signal = -1;
+        _nextHerdrCheck = 0;
+        _signalStart = Environment.TickCount64;
+        if (_statusTimer != null) { _previewDraft = null; RefreshClockPreview(); }
+    }
+
+    private void RenderSignal(long now)
+    {
+        if (!InSignal || SignalMode <= 0)
+        {
+            if (SignalColors.Length > 0) SignalColors = [];
+            SignalText = "";
+            return;
+        }
+        var utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var state = SignalMode != 1 ? SignalMode - 1 : _herdrSnapshot is { } s && s.Fresh(utc) ? s.Signal : -1;
+        if (state != _signal) { _signal = state; _signalStart = now; }
+        SignalText = state switch
+        {
+            5 => "等待回答或批准 · 每分钟再亮一次", 4 => "异常", 3 => "执行中", 2 => "思考中", 1 => "完成",
+            0 => "暂无任务", _ => "请在新版提醒栏点击「本次共享任务阶段」。"
+        };
+        if (SignalMode > 1) SignalText = "示例 · " + SignalText;
+        var values = HaloStrip.Signal(state, now - _signalStart);
+        if (!values.AsSpan().SequenceEqual(SignalColors)) SignalColors = values;
+    }
+
     private void RenderPreviewFrame(HaloScreenSimulator simulator, long now)
     {
+        RenderSignal(now);
         if (IsLab) { DrawLab(now); return; }
         if (IsSpeakerPreview) { DrawSpeaker(); return; }
         if (IsStripPreview) { DrawStrip(now); return; }
@@ -135,6 +170,7 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     partial void OnIsLyricDemoChanged(bool value)
     {
+        OnPropertyChanged(nameof(InSignal));
         if (!value) ShowDemoLight = false;
     }
 

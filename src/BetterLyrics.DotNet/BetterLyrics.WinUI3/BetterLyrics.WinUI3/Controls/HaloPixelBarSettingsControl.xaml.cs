@@ -32,10 +32,13 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
     private void ClearAnniversary(object sender, RoutedEventArgs e) => ViewModel.EventDate = null;
     private readonly LinearGradientBrush _stripBrush = new() { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
 
-    private LinearGradientBrush StripBrush(AppColor[] colors)
+    private readonly LinearGradientBrush _signalBrush = new() { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
+    private LinearGradientBrush SignalBrush(AppColor[] colors) => PaintBrush(_signalBrush, colors);
+    private LinearGradientBrush StripBrush(AppColor[] colors) => PaintBrush(_stripBrush, colors);
+    private static LinearGradientBrush PaintBrush(LinearGradientBrush brush, AppColor[] colors)
     {
         // 只更新色值，避免在每个动画帧重新创建一整组 WinUI 对象。
-        var stops = _stripBrush.GradientStops;
+        var stops = brush.GradientStops;
         if (stops.Count != colors.Length)
         {
             stops.Clear();
@@ -44,7 +47,7 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         }
         for (var i = 0; i < colors.Length; i++)
             stops[i].Color = ColorExtensions.FromAppColor(colors[i]);
-        return _stripBrush;
+        return brush;
     }
     private WriteableBitmap? _previewBitmap;
 

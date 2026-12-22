@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PendingSessions } from "./betterlyrics-halo/waits.js";
+import { PendingSessions, signal } from "./betterlyrics-halo/waits.js";
 
 const local = { name: null, layout: "ready" };
 const remote = { name: "work", layout: "ready" };
@@ -102,4 +102,18 @@ test("a hidden view rechecks waits before renewal, retries failed writes and rev
   assert.equal((await sample()).count, 0);
   await view.close();
   assert.deepEqual(await sample(), {});
+});
+
+test("optional signal prioritizes only explicit live reports and expires done", () => {
+  const item = (address, state, kind) => ({ ...session(address, kind, 3000, state), status: state });
+  const done = item("t1", "done"), work = item("t2", "working"), thought = item("t3", "working", "thinking"),
+    error = item("t4", "error"), other = item("work/t5", "error");
+  const probe = (items, now = 3100, wait = 0) => signal(items, items, [local], now, wait);
+  assert.equal(probe([other]), 0);
+  assert.equal(probe([done]), 1);
+  assert.equal(probe([done, thought]), 2);
+  assert.equal(probe([done, work, thought]), 3);
+  assert.equal(probe([error, work]), 4);
+  assert.equal(probe([error], 3200, 1), 5);
+  assert.equal(probe([done, error], 11000), 0);
 });

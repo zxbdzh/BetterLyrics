@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
 // Open-Meteo / GeoNames。用户显式查找城市后才发起查询，不读取定位、IP 查询或系统区域。
-internal sealed record HaloWeather(long At, string Caption)
+internal sealed record HaloWeather(long At, string Caption, int? Rain = null)
 {
     private static readonly HttpClient Http = new(new SocketsHttpHandler
     {
@@ -48,7 +48,7 @@ internal sealed record HaloWeather(long At, string Caption)
     public static async Task<HaloWeather> GetAsync(HaloPlace place, CancellationToken token)
     {
         if (!place.Valid()) throw new ArgumentException(nameof(place));
-        var url = FormattableString.Invariant($"https://api.open-meteo.com/v1/forecast?latitude={place.Latitude:F2}&longitude={place.Longitude:F2}&current=temperature_2m,weather_code&timeformat=unixtime");
+        var url = FormattableString.Invariant($"https://api.open-meteo.com/v1/forecast?latitude={place.Latitude:F2}&longitude={place.Longitude:F2}&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_days=2&timeformat=unixtime");
         return Parse(await Http.GetStringAsync(url, token).ConfigureAwait(false));
     }
 
@@ -66,7 +66,24 @@ internal sealed record HaloWeather(long At, string Caption)
             80 or 81 or 82 => "阵雨", 85 or 86 => "阵雪", 95 or 96 or 99 => "雷雨",
             _ => throw new JsonException()
         };
-        return new(current.GetProperty("time").GetInt64(),
-            FormattableString.Invariant($"{sky} {(int)Math.Round(temperature)}°C"));
+        long now = current.GetProperty("time").GetInt64();
+        int? rain = null;
+        if (doc.RootElement.TryGetProperty("hourly", out var h) && h.ValueKind == JsonValueKind.Object &&
+            h.TryGetProperty("time", out var times) && times.ValueKind == JsonValueKind.Array &&
+            h.TryGetProperty("precipitation_probability", out var values) && values.ValueKind == JsonValueKind.Array &&
+            times.GetArrayLength() == values.GetArrayLength() && times.GetArrayLength() <= 72)
+        {
+            int count = 0;
+            for (int i = 0; i < times.GetArrayLength(); i++)
+                if (times[i].ValueKind == JsonValueKind.Number && times[i].TryGetInt64(out var t) &&
+                    t > now && t <= now + 10800 && values[i].ValueKind == JsonValueKind.Number &&
+                    values[i].TryGetInt32(out int v) && v is >= 0 and <= 100)
+                {
+                    count++;
+                    rain = Math.Max(rain ?? 0, v);
+                }
+            if (count != 3) rain = null;
+        }
+        return new(now, FormattableString.Invariant($"{sky} {(int)Math.Round(temperature)}°C"), rain);
     }
 }
