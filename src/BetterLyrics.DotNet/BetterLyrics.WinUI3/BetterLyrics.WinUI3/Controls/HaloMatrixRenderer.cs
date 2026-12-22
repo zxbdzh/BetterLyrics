@@ -32,7 +32,7 @@ internal static class HaloMatrixRenderer
         _ => []
     };
 
-    public static void Draw(WriteableBitmap bitmap, HaloScreenFrame frame)
+    private static Windows.UI.Color[] RenderText(HaloScreenFrame frame)
     {
         // 固定 96 DPI，逐字定位以免系统字距、缩放或替代字体改变后续内容的位置。
         using var target = new CanvasRenderTarget(CanvasDevice.GetSharedDevice(true), Width, Height, 96);
@@ -64,8 +64,13 @@ internal static class HaloMatrixRenderer
             }
         }
 
-        // 每个灯点画成 4×4，缩放整块屏幕而非这行字。行缓冲避免每帧分配整张放大图。
-        var dots = target.GetPixelColors();
+        return target.GetPixelColors();
+    }
+
+    public static void Draw(WriteableBitmap bitmap, HaloScreenFrame frame)
+    {
+        // 位图直接逐点显示，不经字形栅格化或 GPU 回读。
+        var dots = frame.Pixels == null ? RenderText(frame) : null;
         using var pixels = bitmap.PixelBuffer.AsStream();
         Span<uint> row = stackalloc uint[Width * 4];
         for (var y = 0; y < Height * 4; y++)
@@ -73,7 +78,7 @@ internal static class HaloMatrixRenderer
             var edge = y % 4 is 0 or 3;
             for (var x = 0; x < Width; x++)
             {
-                var lit = dots[y / 4 * Width + x].A >= 128;
+                var lit = frame.Pixels is { } map ? map[x, y / 4] : dots![y / 4 * Width + x].A >= 128;
                 row[4 * x] = row[4 * x + 3] = lit ? (edge ? 0xff32648b : 0xff60bcfa) : 0xff080f19;
                 row[4 * x + 1] = row[4 * x + 2] = lit
                     ? (edge ? 0xff60bcfa : 0xffacf0ff)

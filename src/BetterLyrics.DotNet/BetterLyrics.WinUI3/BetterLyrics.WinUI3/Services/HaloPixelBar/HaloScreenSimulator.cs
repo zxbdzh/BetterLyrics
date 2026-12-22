@@ -5,10 +5,11 @@ using System.Text;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
-internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr, Desk }
+internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr, Desk, Spectrum, Animation, Pet }
 
 public sealed record HaloScreenFrame(string Text, Protocol.Layout Layout)
 {
+    internal HaloPixels? Pixels { get; init; }
     internal const int CellWidth = 8, Width = Protocol.LineCells * CellWidth, Height = 32;
     internal int Cells => Protocol.DisplayWidth(Text);
     private int FreeWidth => Math.Max(0, Width - Cells * CellWidth);

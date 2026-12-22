@@ -109,12 +109,18 @@ internal sealed class HaloClockHome
         // 固定页跨时段时仍使用原主题。带内容时固定左端，避免轮换长短不同的文字让时间跳动。
         Layout = _theme is { CenterTimeOnly: true, Date: false } && right.Length == 0
             ? Protocol.Layout.Center : Protocol.Layout.Left;
-        if (_theme?.Date != true) return Format(local, right);
-        var full = WithDate(local, right);
-        // 纪念日比短句更适合整项显示。先收窄空白，再在本页省略星期。
+        var face = _theme?.Face ?? 0;
+        string clock = face == 2 ? local.ToString("hh:mmtt", CultureInfo.InvariantCulture)
+            : local.ToString("HH:mm", CultureInfo.InvariantCulture);
+        string Join(string value) => value.Length == 0 ? clock : clock + "  " + value;
+        if (_theme?.Date != true) return Join(right);
+        var date = local.ToString("MM/dd", CultureInfo.InvariantCulture);
+        var day = "周" + "日一二三四五六"[(int)local.DayOfWeek];
+        var prefix = face == 1 ? $"{date} {day}" : $"{day} {date}";
+        var full = Join(right.Length == 0 ? prefix : prefix + (face == 2 ? "  " : "    ") + right);
         if (FitsFrame(full)) return full;
-        var compact = Format(local, local.ToString("MM/dd", CultureInfo.InvariantCulture) + "  " + right);
-        return FitsFrame(compact) ? compact : Format(local, right);
+        var compact = Join(date + "  " + right);
+        return FitsFrame(compact) ? compact : Join(right);
     }
 
     private static bool FitsFrame(string frame) =>

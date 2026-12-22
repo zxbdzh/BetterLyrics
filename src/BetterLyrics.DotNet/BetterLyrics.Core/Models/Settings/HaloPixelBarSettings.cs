@@ -34,6 +34,7 @@ public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bo
 {
     // 不改变旧配置的对齐方式或提高设备写入频率。
     public bool Desk { get; init; }
+    public int Face { get; init => field = Math.Clamp(value, 0, 2); }
     public bool CenterTimeOnly { get; init; }
     public int RotationSeconds
     {

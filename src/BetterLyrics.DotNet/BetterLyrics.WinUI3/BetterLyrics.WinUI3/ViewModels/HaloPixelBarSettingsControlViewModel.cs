@@ -71,6 +71,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         NightStart = clock.NightStart;
         (DayDate, DayComputer, DayPhrases, DayReminders) = clock.Day;
         (NightDate, NightComputer, NightPhrases, NightReminders) = clock.Night;
+        DayFace = clock.Day.Face;
+        NightFace = clock.Night.Face;
         DayDesk = clock.Day.Desk;
         NightDesk = clock.Night.Desk;
         DayCenterTime = clock.Day.CenterTimeOnly;
@@ -85,6 +87,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     private bool _validDraft;
     private (HaloClockSettings Clock, string Phrases, int Period)? _previewDraft;
     [ObservableProperty] public partial TimeSpan DayStart { get; set; }
+    [ObservableProperty] public partial int DayFace { get; set; }
+    [ObservableProperty] public partial int NightFace { get; set; }
     [ObservableProperty] public partial bool DayDate { get; set; }
     [ObservableProperty] public partial bool DayComputer { get; set; }
     [ObservableProperty] public partial bool DayPhrases { get; set; }
@@ -104,7 +108,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     public partial HaloScreenFrame PreviewFrame { get; set; } = new("", Protocol.Layout.Left);
     [ObservableProperty] public partial string PreviewHint { get; set; } = "";
     [ObservableProperty] public partial string RotationLabel { get; set; } = "暂停轮播";
-    public string PreviewSize => $"{PreviewFrame.Cells} / {Protocol.LineCells} 格";
+    public string PreviewSize => PreviewFrame.Pixels != null ? "256 × 32" : $"{PreviewFrame.Cells} / {Protocol.LineCells} 格";
     [ObservableProperty] public partial string ClockHint { get; set; } = "";
     [ObservableProperty] public partial string ClockStatus { get; set; } = "";
     [ObservableProperty] public partial string HerdrStatus { get; set; } = "正在检查本机 Herdr…";
@@ -164,9 +168,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         Enabled = true, DayStart = DayStart, NightStart = NightStart,
         Day = new(DayDate, DayComputer, DayPhrases, DayReminders)
-            { Desk = DayDesk, CenterTimeOnly = DayCenterTime, RotationSeconds = DayRotationSeconds },
+            { Face = DayFace, Desk = DayDesk, CenterTimeOnly = DayCenterTime, RotationSeconds = DayRotationSeconds },
         Night = new(NightDate, NightComputer, NightPhrases, NightReminders)
-            { Desk = NightDesk, CenterTimeOnly = NightCenterTime, RotationSeconds = NightRotationSeconds }
+            { Face = NightFace, Desk = NightDesk, CenterTimeOnly = NightCenterTime, RotationSeconds = NightRotationSeconds }
     };
 
     partial void OnPreviewPeriodChanged(int value)
@@ -175,6 +179,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
     }
 
+    private bool FastPreview => IsLyricDemo || IsPixelPreview;
     private void RefreshClockPreview()
     {
         var clock = Draft;
@@ -202,8 +207,9 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             _previewDraft = (clock, ClockPhrases, PreviewPeriod);
             _simulator?.Dispose();
             _simulator = new HaloScreenSimulator(Settings, clock, lines, (HaloPreviewScene)PreviewPeriod, now);
+            SelectPixels((HaloPreviewScene)PreviewPeriod);
             if (_statusTimer != null)
-                _statusTimer.Interval = TimeSpan.FromMilliseconds(PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
+                _statusTimer.Interval = TimeSpan.FromMilliseconds(IsPixelPreview || PreviewPeriod == (int)HaloPreviewScene.Lyrics ? 50 : 500);
         }
         var saved = SavedClock;
         HasClockChanges = (clock with { Enabled = saved.Enabled }) != saved || ClockPhrases != (_savedPhrases ?? "");
@@ -212,12 +218,13 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         UpdateDesk(_simulator, now);
         if (IsHerdrPreview) _simulator.UpdateHerdr(_herdrSnapshot, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         RenderPreviewFrame(_simulator, now);
-        CanPreviewNext = !IsLyricDemo && _simulator.Home.CanAdvance;
+        CanPreviewNext = !FastPreview && _simulator.Home.CanAdvance;
         RotationLabel = _simulator.Home.Pinned ? "恢复轮播" : "暂停轮播";
         PreviewHint = (HaloPreviewScene)PreviewPeriod switch
         {
             HaloPreviewScene.Desk when _simulator.Home.Desk.Timer != null => "计时中不轮播 · 锁屏和歌词优先",
             HaloPreviewScene.Desk => PreviewFrame.Cells == 5 ? "请在「桌面信息」中选择并保存内容" : "本机桌面信息 · 可在日夜时钟中启用",
+            _ when IsPixelPreview => PixelHint,
             HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
             HaloPreviewScene.Reminder => "待处理数量仅为示例",
             HaloPreviewScene.Herdr when _simulator.LiveCount == null => CanInstallHerdr
@@ -313,7 +320,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     {
         // 逐字动画要及时取帧，但不提高设备状态轮询频率。
         var now = Environment.TickCount64;
-        if (now < _nextStatusAt && _simulator != null && PreviewPeriod == (int)HaloPreviewScene.Lyrics)
+        if (now < _nextStatusAt && _simulator != null && FastPreview)
         {
             RenderPreviewFrame(_simulator, now);
             return;
@@ -533,6 +540,10 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     public void StopStatusPolling()
     {
         FindCityCommand.Cancel();
+        SelectPixels(HaloPreviewScene.Day);
+        _spectrum = null;
+        _art = null;
+        _audioName = _imageName = null;
         IsLyricDemo = false;
         _simulator?.Dispose();
         _simulator = null;

@@ -44,6 +44,7 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void RenderPreviewFrame(HaloScreenSimulator simulator, long now)
     {
+        if (IsPixelPreview) { DrawPixels(now); return; }
         PreviewFrame = simulator.Render(DateTime.Now, now);
         if (!IsLyricDemo) return;
         // 计时器推动滑块时不走用户拖动路径，避免每帧重置逐字动画。

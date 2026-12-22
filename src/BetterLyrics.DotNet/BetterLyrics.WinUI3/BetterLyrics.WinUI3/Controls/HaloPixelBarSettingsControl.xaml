@@ -90,6 +90,9 @@
                                 <ComboBoxItem Content="歌词演示" />
                                 <ComboBoxItem Content="Herdr 实时" />
                                 <ComboBoxItem Content="桌面信息" />
+                                <ComboBoxItem Content="自定义频谱" />
+                                <ComboBoxItem Content="导入动画" />
+                                <ComboBoxItem Content="像素宠物" />
                             </ComboBox>
                             <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.CanPreviewNext, Mode=OneWay}">
                                 <Button Content="预览下一页" Command="{x:Bind ViewModel.PreviewNextPageCommand}" />
@@ -135,6 +138,54 @@
                                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </controls:WrapPanel>
+                        <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.IsPixelPreview, Mode=OneWay}">
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
+                                                Visibility="{x:Bind ViewModel.IsSpectrum, Mode=OneWay}">
+                                <ComboBox AutomationProperties.Name="频谱形态" SelectedIndex="{x:Bind ViewModel.SpectrumStyle, Mode=TwoWay}">
+                                    <ComboBoxItem Content="柱状" /><ComboBoxItem Content="镜像" /><ComboBoxItem Content="分段" />
+                                </ComboBox>
+                                <ComboBox AutomationProperties.Name="频带数量" SelectedIndex="{x:Bind ViewModel.BarCountIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="16 频带" /><ComboBoxItem Content="32 频带" /><ComboBoxItem Content="64 频带" />
+                                </ComboBox>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="增益 (dB)" VerticalAlignment="Center" />
+                                    <local:SafeNumberBox Width="118" IsIntegerOnly="True" SpinButtonPlacementMode="Inline" Minimum="-18" Maximum="18" Value="0"
+                                        AutomationProperties.Name="频谱增益" IntValue="{x:Bind ViewModel.SpectrumGain, Mode=TwoWay}" />
+                                </StackPanel>
+                                <Button Content="选择 WAV" Command="{x:Bind ViewModel.OpenArtCommand}" />
+                            </controls:WrapPanel>
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6"
+                                                Visibility="{x:Bind ViewModel.IsAnimation, Mode=OneWay}">
+                                <Button Content="选择文件" Command="{x:Bind ViewModel.OpenArtCommand}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="亮度阈值" VerticalAlignment="Center" />
+                                    <Slider Width="142" Minimum="1" Maximum="255" AutomationProperties.Name="亮度阈值"
+                                            Value="{x:Bind ViewModel.Threshold, Mode=TwoWay}" />
+                                </StackPanel>
+                                <CheckBox Content="反色" MinWidth="0" IsChecked="{x:Bind ViewModel.InvertArt, Mode=TwoWay}" />
+                            </controls:WrapPanel>
+                            <CheckBox Content="小憩" MinWidth="0" Visibility="{x:Bind ViewModel.IsPet, Mode=OneWay}"
+                                      IsChecked="{x:Bind ViewModel.Sleeping, Mode=TwoWay}" />
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6"
+                                                Visibility="{x:Bind ViewModel.HasFrames, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Content="上一帧" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Back" />
+                                    <Button Content="{x:Bind ViewModel.FrameAction, Mode=OneWay}" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Toggle" />
+                                    <Button Content="下一帧" Command="{x:Bind ViewModel.PlayFrameCommand}" CommandParameter="Next" />
+                                    <TextBlock VerticalAlignment="Center" Text="{x:Bind ViewModel.FrameNumber, Mode=OneWay}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="帧间隔 (ms)" VerticalAlignment="Center" />
+                                    <local:SafeNumberBox Width="124" Minimum="50" Maximum="1000" SmallChange="10" DefaultValue="100" IsIntegerOnly="True"
+                                        AutomationProperties.Name="帧间隔" SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.FrameInterval, Mode=TwoWay}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Content="导出 GIF" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="gif" />
+                                    <Button Content="导出 .wire" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="wire" />
+                                </StackPanel>
+                            </controls:WrapPanel>
+                            <TextBlock Text="{x:Bind ViewModel.FileHint, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
                         <TextBlock Text="{x:Bind ViewModel.PreviewHint, Mode=OneWay}" TextWrapping="Wrap"
                                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
@@ -237,6 +288,11 @@
                                               IsChecked="{x:Bind ViewModel.DayCenterTime, Mode=TwoWay}" />
                                     <CheckBox Content="桌面信息" MinWidth="0" AutomationProperties.Name="白天桌面信息"
                                               IsChecked="{x:Bind ViewModel.DayDesk, Mode=TwoWay}" />
+                                    <ComboBox AutomationProperties.Name="白天时钟排版" SelectedIndex="{x:Bind ViewModel.DayFace, Mode=TwoWay}">
+                                        <ComboBoxItem Content="星期在前" />
+                                        <ComboBoxItem Content="日期在前" />
+                                        <ComboBoxItem Content="12 小时制" />
+                                    </ComboBox>
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
                                         <local:SafeNumberBox AutomationProperties.Name="白天轮播间隔（秒）" Width="122"
@@ -270,6 +326,11 @@
                                               IsChecked="{x:Bind ViewModel.NightCenterTime, Mode=TwoWay}" />
                                     <CheckBox Content="桌面信息" MinWidth="0" AutomationProperties.Name="夜间桌面信息"
                                               IsChecked="{x:Bind ViewModel.NightDesk, Mode=TwoWay}" />
+                                    <ComboBox AutomationProperties.Name="夜间时钟排版" SelectedIndex="{x:Bind ViewModel.NightFace, Mode=TwoWay}">
+                                        <ComboBoxItem Content="星期在前" />
+                                        <ComboBoxItem Content="日期在前" />
+                                        <ComboBoxItem Content="12 小时制" />
+                                    </ComboBox>
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="轮播间隔" VerticalAlignment="Center" />
                                         <local:SafeNumberBox AutomationProperties.Name="夜间轮播间隔（秒）" Width="122"
