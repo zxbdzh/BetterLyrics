@@ -1,3 +1,4 @@
+using PixelBar.Sdk.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -60,7 +61,24 @@ internal static class HaloCapabilities
 {
     public const string Summary = "A106 · 时钟与歌词 / 灯效预设与亮度 · 音量、音效只读 · 开关灯请用实体键";
 
-    // 只允许现有 A106 的六套预设。拒绝旧开关包、跨组设置和未知模式。
-    public static bool AllowsOutput(ReadOnlySpan<byte> data) => data.Length == Protocol.PacketLen &&
-        (data[3] != 0x6B || data[6] == 0x13 && data[7] is >= 1 and <= 6);
+    // 只放行现有编码器生成的钟面、文字布局、固件频谱与 A106 预设。查询另走只读入口。
+    private static readonly byte[][] Scenes = [
+        Protocol.BuildUIModelPacket(Protocol.UIModel.Clock),
+        .. Enum.GetValues<Protocol.Layout>().Select(Protocol.BuildLayoutPacket),
+        .. Enumerable.Range(1, PatternReportEncoder.MaxPattern).Select(PatternReportEncoder.Encode),
+        .. Enumerable.Range(1, SceneReportEncoder.MaxSpectrumStyle).Select(SceneReportEncoder.EncodeSpectrum)
+    ];
+
+    public static bool AllowsOutput(ReadOnlySpan<byte> data)
+    {
+        if (data.Length != Protocol.PacketLen) return false;
+        if (data[3] == 0xE8) return Protocol.IsTextPacket(data);
+        if (data[3] == 0x6B)
+            return data[6] == 0x13 && data[7] is >= 1 and <= 6 &&
+                data.SequenceEqual(HaloLightReportEncoder.EncodePreset(data[7], data.Slice(8, 5)));
+        if (data[3] == 0xEF)
+            foreach (var scene in Scenes)
+                if (data.SequenceEqual(scene)) return true;
+        return false;
+    }
 }

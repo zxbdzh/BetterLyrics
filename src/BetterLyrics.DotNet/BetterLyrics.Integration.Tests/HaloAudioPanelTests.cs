@@ -1,4 +1,5 @@
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using PixelBar.Sdk.Protocol;
 using Xunit;
 
 namespace BetterLyrics.Core.Tests;
@@ -98,5 +99,48 @@ public class HaloAudioPanelTests
         Assert.True(HaloCapabilities.AllowsOutput(preset));
         preset[6] = 0x20;
         Assert.False(HaloCapabilities.AllowsOutput(preset));
+    }
+
+    [Fact]
+    public void OnlyKnownDisplayAndLightCommandsCanUseTheOutputPath()
+    {
+        Assert.True(HaloCapabilities.AllowsOutput(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock)));
+        foreach (var layout in Enum.GetValues<Protocol.Layout>())
+            Assert.True(HaloCapabilities.AllowsOutput(Protocol.BuildLayoutPacket(layout)));
+        for (int i = 1; i <= 11; i++) Assert.True(HaloCapabilities.AllowsOutput(PatternReportEncoder.Encode(i)));
+        for (int i = 1; i <= 4; i++) Assert.True(HaloCapabilities.AllowsOutput(SceneReportEncoder.EncodeSpectrum(i)));
+        for (byte i = 1; i <= 6; i++) Assert.True(HaloCapabilities.AllowsOutput(HaloLightReportEncoder.EncodePreset(i, [1, 2, 3, 20, 8])));
+        var text = Protocol.BuildTextPacket(new string('a', Protocol.TextByteBudget));
+        Assert.True(HaloCapabilities.AllowsOutput(text));
+        text[8] ^= 1;
+        Assert.False(HaloCapabilities.AllowsOutput(text));
+        text[7] = 255;
+        Assert.False(HaloCapabilities.AllowsOutput(text));
+        Assert.False(HaloCapabilities.AllowsOutput(Protocol.BuildUIModelPacket(Protocol.UIModel.Game)));
+        Assert.False(HaloCapabilities.AllowsOutput(HaloAudioState.Query(true)));
+        Assert.False(HaloCapabilities.AllowsOutput(new byte[64]));
+        Assert.False(HaloCapabilities.AllowsOutput([]));
+    }
+
+    [Fact]
+    public void SimulatedSelectionRequiresConfirmationAndReadsOnlyTheChosenSpeaker()
+    {
+        var targets = new HaloVirtualTargets();
+        targets.Begin(2);
+        targets.Confirm("不存在");
+        Assert.Null(targets.Active);
+        targets.Confirm(targets.Choices[0]);
+        Assert.True(targets.Active!.Apply(4, 3));
+        targets.Confirm(targets.Choices[1]);
+        Assert.Equal(new HaloAudioState(16, 10, 0), targets.Active!.Read());
+        Assert.True(targets.Active.Apply(7, 2));
+        targets.Begin(3);
+        Assert.Null(targets.Active);
+        Assert.Single(targets.Choices);
+        targets.Confirm(targets.Choices[0]);
+        Assert.Equal(new HaloAudioState(16, 4, 3), targets.Active!.Read());
+        targets.Begin(1);
+        Assert.Null(targets.Active);
+        Assert.Empty(targets.Choices);
     }
 }

@@ -58,6 +58,45 @@ internal readonly record struct HaloAudioState(byte Maximum, byte Volume, byte P
     }
 }
 
+// 用同一个目标选择器重演多台设备和重插，模拟实例永不持有硬件路径或设备服务。
+internal sealed class HaloVirtualTargets
+{
+    private static readonly HaloEndpoint A = new("模拟 A", 0x2D99, 0xA106, 0xFF140001, 64, 64);
+    private static readonly HaloEndpoint B = A with { Path = "模拟 B" };
+    private readonly HaloVirtualSpeaker _first = new(), _second = new();
+    private HaloTargets _targets = new();
+    private HaloEndpoint[] _endpoints = [];
+    public string[] Choices => _targets.Paths;
+    public string Status => _targets.Status;
+    public HaloVirtualSpeaker? Active { get; private set; }
+    public string? Name { get; private set; }
+
+    public void Begin(int scenario)
+    {
+        _targets = new();
+        if (scenario == 3) _targets.Disconnected();
+        _endpoints = scenario switch
+        {
+            0 or 3 => [A],
+            1 => [A with { Product = 0xA160 }],
+            2 => [A, B],
+            _ => []
+        };
+        Resolve();
+    }
+
+    public void Confirm(string path)
+    {
+        if (_targets.Choose(path)) Resolve();
+    }
+
+    private void Resolve()
+    {
+        Name = _targets.Resolve(_endpoints);
+        Active = Name == A.Path ? _first : Name == B.Path ? _second : null;
+    }
+}
+
 // 模拟端完全在内存中运行，只通过同一套查询解析器产生读数，不提供真实写入通道。
 internal sealed class HaloVirtualSpeaker
 {

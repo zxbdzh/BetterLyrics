@@ -689,6 +689,27 @@ public class HaloPixelBarTests
     }
 
     [Fact]
+    public void DisplayNeverOpensAnotherDeviceAndDropsPreviousSpectrumOnReconnect()
+    {
+        using var device = new RecordingDevice { IsConnected = false };
+        using var engine = new DisplayEngine(device, new());
+        engine.ShowText("旧歌词");
+        engine.ShowClock();
+        Assert.Empty(device.Packets);
+        Assert.Equal(0, device.OpenCount);
+        device.IsConnected = true;
+        Assert.True(engine.PreviewSpectrum(1, 0));
+        device.IsConnected = false;
+        engine.BeforeReconnect();
+        device.IsConnected = true;
+        Assert.False(engine.IsPreviewing);
+        Assert.True(engine.EndPreview());
+        Assert.Single(device.Packets);
+        engine.ShowText("新歌词");
+        Assert.Equal("新歌词", DecodeText(device.Packets.Last()));
+    }
+
+    [Fact]
     public void OfflineStartWaitsForConnectionAndLayoutFailureStopsAllWrites()
     {
         using var device = new RecordingDevice { IsConnected = false };
@@ -1552,7 +1573,8 @@ public class HaloPixelBarTests
             return null;
         }
         public bool? Write(byte[] packet, object connectionId, Func<bool> canWrite) => null;
-        public bool Open() => true;
+        public int OpenCount { get; private set; }
+        public bool Open() { OpenCount++; return true; }
 
         public bool Write(byte[] packet)
         {

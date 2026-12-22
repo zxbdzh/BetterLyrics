@@ -93,11 +93,21 @@ public static class Protocol
         packet[5] = (byte)(bytes.Length + 2);
         packet[7] = (byte)bytes.Length;
         Array.Copy(bytes, 0, packet, 8, bytes.Length);
-        var checksum = 128;
-        foreach (var value in bytes) checksum += value + 2;
-        packet[8 + bytes.Length] = (byte)(checksum % 256);
+        packet[8 + bytes.Length] = TextChecksum(bytes);
         return packet;
     }
+
+    private static byte TextChecksum(ReadOnlySpan<byte> bytes)
+    {
+        var checksum = 128;
+        foreach (var value in bytes) checksum += value + 2;
+        return (byte)(checksum % 256);
+    }
+
+    internal static bool IsTextPacket(ReadOnlySpan<byte> packet) =>
+        packet.Length == PacketLen && packet.StartsWith(TextHeader) && packet[6] == 0 &&
+        packet[7] <= TextByteBudget && packet[5] == packet[7] + 2 &&
+        packet[8 + packet[7]] == TextChecksum(packet.Slice(8, packet[7]));
 
     internal static byte[]? ReadReply(byte command, Func<int, byte[]> read)
     {

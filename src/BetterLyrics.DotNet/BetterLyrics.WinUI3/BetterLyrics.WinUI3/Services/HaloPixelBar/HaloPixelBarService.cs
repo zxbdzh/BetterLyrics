@@ -346,7 +346,7 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
         get
         {
             lock (_sync) return !IsDeviceConnected ? "未连接音响 · 实时读数仅供预览" : _locked ? "锁屏期间暂停提醒"
-                : HasYielded || IsPreviewing ? "屏幕已让出或正在预览" : !Settings.ClockHome.Enabled ? "自定义时钟未启用"
+                : HasYielded || IsPreviewing ? "屏幕已让出或正在预览" : Settings.ClockHome is not { Enabled: true, IsValid: true } ? "自定义时钟未启用"
                 : _display?.Home.NoticeReason ?? "等待时钟启动";
         }
     }
@@ -644,7 +644,9 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
 
         _reconnectTimer = new Timer(_ => Execute(() =>
         {
-            if (_musicLightSession != null || _device is not { IsConnected: false } || !_device.Open()) return;
+            if (_musicLightSession != null || _device is not { IsConnected: false }) return;
+            _engine?.BeforeReconnect();
+            if (!_device.Open()) return;
             _deviceGeneration++;
             _display?.Home.ResetWaiting();
             _display?.Reset();

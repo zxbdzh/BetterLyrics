@@ -76,7 +76,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
     }
 
-    private readonly HaloVirtualSpeaker _virtual = new();
+    private HaloVirtualTargets _virtual = new();
+    private bool _loadingVirtual;
     private (int Bass, int Mid, int Treble)? _lastCurve;
     private HaloPixels? _curve;
     [ObservableProperty] public partial bool IsSpeakerPreview { get; set; }
@@ -89,20 +90,51 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial string VirtualStatus { get; set; } = "";
     public string[] PresetNames { get; } = HaloAudioState.Presets.Select(p => $"{p.Id} · {p.Name}").ToArray();
     [ObservableProperty] public partial int DeviceCase { get; set; }
-    public bool VirtualUsb => VirtualInput == 0 && DeviceCase == 0;
-    partial void OnDeviceCaseChanged(int value) => OnVirtualInputChanged(VirtualInput);
+    [ObservableProperty] public partial string[] VirtualChoices { get; set; } = [];
+    [ObservableProperty] public partial int VirtualIndex { get; set; } = -1;
+    public bool ChooseVirtual => VirtualInput == 0 && DeviceCase is 2 or 3;
+    public bool CanConfirmVirtual => ChooseVirtual && (uint)VirtualIndex < VirtualChoices.Length;
+    public bool VirtualUsb => VirtualInput == 0 && _virtual.Active != null &&
+        (!ChooseVirtual || CanConfirmVirtual && VirtualChoices[VirtualIndex] == _virtual.Name);
     public bool EditingEq => VirtualUsb && VirtualPreset == 3;
 
-    partial void OnVirtualInputChanged(int value)
+    partial void OnIsSpeakerPreviewChanged(bool value) { if (value) BeginVirtual(); }
+    partial void OnDeviceCaseChanged(int value) => BeginVirtual();
+    partial void OnVirtualInputChanged(int value) => BeginVirtual();
+    partial void OnVirtualIndexChanged(int value) => ReadVirtual();
+
+    private void BeginVirtual()
     {
-        _virtual.Usb = VirtualUsb;
+        _virtual.Begin(DeviceCase);
+        VirtualIndex = -1;
+        VirtualChoices = _virtual.Choices;
+        OnPropertyChanged(nameof(ChooseVirtual));
+        ReadVirtual();
+    }
+
+    [RelayCommand]
+    private void ConfirmVirtual()
+    {
+        if (!IsSpeakerPreview || !CanConfirmVirtual) return;
+        _virtual.Confirm(VirtualChoices[VirtualIndex]);
+        ReadVirtual();
+    }
+
+    private void ReadVirtual()
+    {
+        // 先整体载入新目标，不能让音量更新回调把旧目标的音效写到新目标。
+        _loadingVirtual = true;
+        try
+        {
+            var state = VirtualUsb ? _virtual.Active?.Read() : null;
+            VirtualVolume = state?.Volume ?? 0;
+            VirtualPreset = state is { } saved ? Array.FindIndex(HaloAudioState.Presets, p => p.Id == saved.Preset) : -1;
+            if (!VirtualUsb) BassGain = MidGain = TrebleGain = 0;
+        }
+        finally { _loadingVirtual = false; }
+        OnPropertyChanged(nameof(CanConfirmVirtual));
         OnPropertyChanged(nameof(VirtualUsb));
         OnPropertyChanged(nameof(EditingEq));
-        if (VirtualUsb && _virtual.Read() is { } saved)
-        {
-            VirtualVolume = saved.Volume;
-            VirtualPreset = Array.FindIndex(HaloAudioState.Presets, p => p.Id == saved.Preset);
-        }
         DrawSpeaker();
     }
 
@@ -120,39 +152,41 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void ResetVirtualSpeaker()
     {
+        _virtual = new();
         DeviceCase = 0;
         VirtualInput = 0;
-        VirtualPreset = 0;
-        VirtualVolume = 10;
         BassGain = MidGain = TrebleGain = 0;
-        DrawSpeaker();
+        BeginVirtual();
     }
 
     private void DrawSpeaker()
     {
-        if (!IsSpeakerPreview) return;
-        if (DeviceCase > 0)
-        {
-            HaloEndpoint sample = new("A", 0x2D99, DeviceCase == 1 ? 0xA160 : 0xA106, 0xFF140001, 64, 64);
-            var targets = new HaloTargets();
-            if (DeviceCase == 3) targets.Disconnected();
-            targets.Resolve(DeviceCase == 2 ? [sample, sample with { Path = "B" }] : [sample]);
-            VirtualStatus = DeviceCase switch
-            {
-                4 => "模拟手动关灯 · 让出灯光，续播不重亮",
-                5 => "模拟回复不完整 · 不沿用旧读数，不重发",
-                _ => targets.Status
-            };
-            PreviewFrame = new(DeviceCase switch { 1 => "A160 未适配", 2 => "请选择目标", 3 => "请重新连接", 4 => "灯光已让出", _ => "状态未知" }, Protocol.Layout.Center);
-            return;
-        }
-        if (!_virtual.Apply(VirtualVolume, VirtualPreset) || _virtual.Read() is not { } state)
+        if (!IsSpeakerPreview || _loadingVirtual) return;
+        if (VirtualInput != 0)
         {
             VirtualStatus = "模拟蓝牙模式 · USB 参数不可读，请切回 USB";
             PreviewFrame = new("USB 已断开", Protocol.Layout.Center);
             return;
         }
-        VirtualStatus = "模拟读数 · " + state.Summary;
+        if (!VirtualUsb || _virtual.Active is not { } speaker)
+        {
+            VirtualStatus = DeviceCase switch
+            {
+                2 or 3 when CanConfirmVirtual => "请确认模拟连接，确认前不使用旧参数",
+                4 => "模拟手动关灯 · 让出灯光，续播不重亮",
+                5 => "模拟回复不完整 · 不沿用旧读数，不重发",
+                _ => _virtual.Status
+            };
+            PreviewFrame = new(DeviceCase switch { 1 => "A160 未适配", 2 => "请选择目标", 3 => "请重新连接", 4 => "灯光已让出", _ => "状态未知" }, Protocol.Layout.Center);
+            return;
+        }
+        if (!speaker.Apply(VirtualVolume, VirtualPreset) || speaker.Read() is not { } state)
+        {
+            VirtualStatus = "未获得完整模拟读数";
+            PreviewFrame = new("状态未知", Protocol.Layout.Center);
+            return;
+        }
+        VirtualStatus = _virtual.Name + " · " + state.Summary;
         if (!EditingEq)
         {
             PreviewFrame = new(state.Summary, Protocol.Layout.Center);

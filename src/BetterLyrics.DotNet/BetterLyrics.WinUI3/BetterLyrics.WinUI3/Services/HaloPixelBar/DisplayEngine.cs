@@ -513,7 +513,19 @@ public sealed class DisplayEngine : IDisposable
     }
 
     private bool WriteLayout(Protocol.Layout layout) => WriteScreen(Protocol.BuildLayoutPacket(layout));
-    private bool EnsureOpen() => !_disposed && !HasYielded && (_device.IsConnected || !_watchScreen && _device.Open());
+    // 只有服务能建立连接。旧的滚动或逐字回调不能自行打开另一个目标。
+    private bool EnsureOpen() => !_disposed && !HasYielded && _device.IsConnected;
+
+    internal void BeforeReconnect()
+    {
+        lock (_sync)
+        {
+            Reset();
+            _preview = _expected = null;
+            _checkAt = 0;
+            // 已让出的画面仍要用户主动恢复；未让出时重新核对新设备的画面。
+        }
+    }
 
     // 一个布局包和紧随其后的文字共用一次核对；逐字动画不逐字查询 USB。
     private bool WriteScreen(byte[] packet)
