@@ -263,6 +263,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         var time = _selection.Count * _selection.Delay;
         ImportSummary = (_sourceArt.HeadOnly ? "超过解码预算 · 只读开头 " : "源 ") +
             $"{_sourceArt.Count} 帧 / {_sourceArt.Duration} ms → {_selection.Count} 帧 × {_selection.Delay} ms = {time} ms · 剩余容量 {available} 帧" +
+            (CustomCut ? $" · 选段 {start}–{end} ms" : "") +
             (time == end - start ? "" : head ? " · 仅保留开头并统一间隔" : " · 时长会改变") +
             (_sourceArt.UsedFallback ? " · 零间隔按 100 ms" : "") + (_append ? " · 将追加" : " · 将替换");
         CanConfirm = true;

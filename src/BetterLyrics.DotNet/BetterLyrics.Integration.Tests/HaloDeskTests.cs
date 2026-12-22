@@ -206,4 +206,16 @@ public class HaloDeskTests
         Assert.Contains(reason, screen.Home.NoticeReason);
         Assert.Equal(sample is 0 or 4, text.Contains("待处理"));
     }
+
+    [Fact]
+    public void PreOrderClockJsonKeepsSwitchesAndNewListsRoundTripIndependently()
+    {
+        const string old = """{"Day":{"Computer":true,"RotationSeconds":11},"Night":{"Phrases":true}}""";
+        var clock = JsonSerializer.Deserialize<HaloClockSettings>(old)!;
+        Assert.Equal(new HaloClockTheme(Computer: true) { RotationSeconds = 11 }, clock.Day);
+        Assert.Equal(new HaloClockTheme(Phrases: true), clock.Night);
+        var changed = clock with { Night = clock.Night with { Order = "7123456", Hidden = 2 } };
+        Assert.Equal(changed, JsonSerializer.Deserialize<HaloClockSettings>(JsonSerializer.Serialize(changed)));
+        Assert.Equal(HaloClockTheme.DefaultOrder, (clock.Day with { Order = "1234560" }).Order);
+    }
 }

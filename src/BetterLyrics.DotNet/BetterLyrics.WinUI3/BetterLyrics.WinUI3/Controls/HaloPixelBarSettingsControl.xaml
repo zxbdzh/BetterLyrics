@@ -132,7 +132,12 @@
                                 <Button Content="重置模拟音响" Command="{x:Bind ViewModel.ResetVirtualSpeakerCommand}" />
                                 <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{x:Bind ViewModel.VirtualStatus, Mode=OneWay}" />
                             </controls:WrapPanel>
-                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6">
+                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6" Visibility="{x:Bind ViewModel.ChooseVirtual, Mode=OneWay}">
+                                <ComboBox AutomationProperties.Name="模拟目标" ItemsSource="{x:Bind ViewModel.VirtualChoices, Mode=OneWay}"
+                                          SelectedIndex="{x:Bind ViewModel.VirtualIndex, Mode=TwoWay}" PlaceholderText="选择模拟目标" />
+                                <Button Content="确认模拟连接" Command="{x:Bind ViewModel.ConfirmVirtualCommand}" IsEnabled="{x:Bind ViewModel.CanConfirmVirtual, Mode=OneWay}" />
+                            </controls:WrapPanel>
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="6" Visibility="{x:Bind ViewModel.VirtualUsb, Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="模拟音量" VerticalAlignment="Center" />
                                     <local:SafeNumberBox Width="116" Minimum="0" Maximum="16" Value="0" IsIntegerOnly="True"
@@ -402,7 +407,7 @@
                                         <Button IsEnabled="{x:Bind ViewModel.CanStartTimer, Mode=OneWay}" Content="开始倒计时" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Countdown" />
                                         <Button IsEnabled="{x:Bind ViewModel.CanStartTimer, Mode=OneWay}" Content="启动秒表" Command="{x:Bind ViewModel.RunTimerCommand}" CommandParameter="Stopwatch" />
                                     </controls:WrapPanel>
-                                    <TextBlock Text="计时会临时替代自定义时钟的轮播，退出程序即结束。到时显示 10 秒，不播放声音。"
+                                    <TextBlock Text="计时会临时替代时钟轮播，退出程序即结束。到时静默显示 10 秒，托盘「花再时钟页」可查结束时间。"
                                                TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
                                 </StackPanel>
                             </controls:SettingsCard>

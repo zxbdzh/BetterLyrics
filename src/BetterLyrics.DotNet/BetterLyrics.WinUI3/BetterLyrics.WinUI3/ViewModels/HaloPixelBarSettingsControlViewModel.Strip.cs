@@ -85,7 +85,13 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void ApplyRhythm(HaloRhythmSettings options)
     {
         if (options == Rhythm) return;
+        var previous = IsLab ? SelectedStyle : null;
         Settings.Rhythm = options;
+        if (IsLab && previous != SelectedStyle && (LabReady || _comparison != null))
+        {
+            ResetLab();
+            LabHint = "配色已更改，请重新开始对照。";
+        }
         OnPropertyChanged(nameof(ColorStyle));
         OnPropertyChanged(nameof(SmoothResponse));
         OnPropertyChanged(nameof(Sensitivity));

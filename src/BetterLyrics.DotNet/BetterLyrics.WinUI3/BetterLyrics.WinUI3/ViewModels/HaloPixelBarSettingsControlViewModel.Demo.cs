@@ -46,6 +46,12 @@ public partial class HaloPixelBarSettingsControlViewModel
             RehearsalStatus = kind == "Song" ? "没有可用的歌词副本，请等待歌词加载完成。" : "请输入一行文字，避免控制字符或过长的组合字符。";
             return;
         }
+        SetRehearsal(snapshot);
+        RefreshClockPreview();
+    }
+
+    private void SetRehearsal(HaloRehearsal? snapshot)
+    {
         _rehearsal = snapshot;
         RehearsalIndex = -1;
         RehearsalStatus = snapshot == null ? "" : $"{snapshot.Labels.Length} 行 · 仅当前窗口使用";
@@ -56,8 +62,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         OnPropertyChanged(nameof(HasRehearsal));
         OnPropertyChanged(nameof(RehearsalLines));
         _updatingSlider = false;
-        RefreshClockPreview();
     }
+
     private bool _updatingSlider;
 
     partial void OnDemoSecondsChanged(double value)

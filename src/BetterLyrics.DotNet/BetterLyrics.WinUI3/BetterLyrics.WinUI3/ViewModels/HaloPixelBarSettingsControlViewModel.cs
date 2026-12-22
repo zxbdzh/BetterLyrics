@@ -238,6 +238,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             _ when IsPixelPreview => PixelHint,
             HaloPreviewScene.LightLab => "上轨：平滑亮度与重拍检测点 · 下轨：模拟回读。时间仅供软件对照，不代表音响延迟。",
             HaloPreviewScene.Strip => "动画为近似效果 · 速度和颜色仅供模拟，不会写入音响",
+            HaloPreviewScene.Speaker when ChooseVirtual => "仅本机模拟 · 确认后读取对应音响的音量和音效，换目标不复制参数。",
             HaloPreviewScene.Speaker => EditingEq ? "均衡器曲线 · 从左至右为低到高频，虚线为 0 dB"
                 : "仅模拟 USB 和蓝牙切换，不改变系统或音响声音。选择 DIY 可调节均衡器。",
             HaloPreviewScene.Progress => "示例进度每 5 秒更新一次",
@@ -550,14 +551,17 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         AudioInfo = AudioIdle;
         SelectPixels(HaloPreviewScene.Day);
         IsLab = false;
-        _rehearsal = null;
-        RehearsalText = RehearsalStatus = "";
+        SetRehearsal(null);
+        RehearsalText = "";
         _clip = null;
         _wavePath = null;
         _undo.Clear();
         _spectrum = null;
         _art = null;
         _audioName = _imageName = null;
+        // 控件可被设置页复用；解绑前清掉最后一帧歌词、图片和文件提示。
+        PreviewFrame = new("", Protocol.Layout.Left);
+        PreviewHint = "";
         IsLyricDemo = false;
         _simulator?.Dispose();
         _simulator = null;
