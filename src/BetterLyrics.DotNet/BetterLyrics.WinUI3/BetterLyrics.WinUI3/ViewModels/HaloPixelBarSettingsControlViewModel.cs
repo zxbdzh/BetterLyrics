@@ -101,12 +101,6 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     public partial HaloScreenFrame PreviewFrame { get; set; } = new("", Protocol.Layout.Left);
     [ObservableProperty] public partial string PreviewHint { get; set; } = "";
     [ObservableProperty] public partial string RotationLabel { get; set; } = "暂停轮播";
-    [ObservableProperty] public partial bool IsLyricDemo { get; set; }
-    [ObservableProperty] public partial double DemoSeconds { get; set; }
-    [ObservableProperty] public partial string DemoTime { get; set; } = "";
-    [ObservableProperty] public partial string DemoPlayLabel { get; set; } = "暂停演示";
-    public double DemoLength => HaloScreenSimulator.DemoDurationMs / 1000d;
-    private bool _updatingSlider;
     public string PreviewSize => $"{PreviewFrame.Cells} / {Protocol.LineCells} 格";
     [ObservableProperty] public partial string ClockHint { get; set; } = "";
     [ObservableProperty] public partial string ClockStatus { get; set; } = "";
@@ -132,42 +126,6 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
     partial void OnPreviewPeriodChanged(int value)
     {
         if (_statusTimer != null && value >= 0) RefreshClockPreview();
-    }
-
-    partial void OnDemoSecondsChanged(double value)
-    {
-        if (_updatingSlider || !IsLyricDemo || _simulator == null || !double.IsFinite(value)) return;
-        _simulator.Seek((int)Math.Round(value * 1000), Environment.TickCount64);
-    }
-
-    [RelayCommand]
-    private void ToggleDemoPlayback()
-    {
-        if (_simulator == null || !IsLyricDemo) return;
-        _simulator.TogglePause(Environment.TickCount64);
-        RefreshClockPreview();
-    }
-
-    [RelayCommand]
-    private void JumpDemo(string seconds)
-    {
-        if (_simulator == null || !IsLyricDemo || !int.TryParse(seconds, out var target)) return;
-        var now = Environment.TickCount64;
-        if (_simulator.IsPaused) _simulator.TogglePause(now);
-        _simulator.Seek(target * 1000, now);
-        RefreshClockPreview();
-    }
-
-    private void RenderPreviewFrame(HaloScreenSimulator simulator, long now)
-    {
-        PreviewFrame = simulator.Render(DateTime.Now, now);
-        if (!IsLyricDemo) return;
-        // 计时器推动滑块时不走用户拖动路径，避免每帧重置逐字动画。
-        _updatingSlider = true;
-        try { DemoSeconds = simulator.PositionMs / 100 / 10d; }
-        finally { _updatingSlider = false; }
-        DemoTime = $"00:{simulator.PositionMs / 1000:00} / 00:{DemoLength:00}";
-        DemoPlayLabel = simulator.IsPaused ? "继续演示" : "暂停演示";
     }
 
     private void RefreshClockPreview()
@@ -515,6 +473,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     public void StopStatusPolling()
     {
+        IsLyricDemo = false;
         _simulator?.Dispose();
         _simulator = null;
         _previewDraft = null;

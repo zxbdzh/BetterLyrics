@@ -22,6 +22,8 @@ BetterLyrics 已有歌词时间轴、封面取色和设备连接，因此由它�
 
 「歌词演示」是一首 34 秒的无声样曲，可拖动进度、重播或直接跳到对唱、间奏、长句。原文、译文和罗马音使用同一条时间轴。暂停时按「暂停后返回时钟」保留当前歌词，然后显示本机时钟草稿（即使未启用）；倒数和间奏不留词。暂停中拖动只改续播位置，点段落按钮则直接从该段播放。不会控制播放器。
 
+在「歌词演示」勾选「模拟灯带」，可用取色器更换示例封面色。虚拟灯带用 [HaloMusicLight](../src/BetterLyrics.DotNet/BetterLyrics.Core/Helpers/HaloMusicLight.cs) 分析本机合成的 120 BPM 节拍，不读播放器、声卡或麦克风，不操作灯光。过暗的颜色沿用天蓝备用色。暂停时示意灯熄灭，切换场景或离开设置后关闭；不模拟硬件延迟、原灯效恢复或实际亮度。真机跟随仍须单独启动、验证。
+
 展开下方「自定义时钟页」编辑，模拟器会切到刚修改的时段。点「暂停轮播」「预览下一页」逐页核对。模拟器与音响共用[时钟排版与轮播逻辑](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloClockHome.cs)，[内存屏](../src/BetterLyrics.DotNet/BetterLyrics.WinUI3/BetterLyrics.WinUI3/Services/HaloPixelBar/HaloScreenSimulator.cs)仅接收本机模拟的显示指令。「撤销修改」可回到上次保存的时钟配置。音响歌词关闭时可点「保存到本机」，不改变启用状态；初次使用时打开「启用花再音响歌词」后，还需点「保存并启用」。要退回原有样式，点「改用内置时钟」。
 
 ### 显示方式与入口

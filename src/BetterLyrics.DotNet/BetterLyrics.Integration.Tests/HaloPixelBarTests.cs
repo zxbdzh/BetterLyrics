@@ -812,6 +812,34 @@ public class HaloPixelBarTests
     }
 
     [Fact]
+    public void VirtualLightFollowsTheAlbumAndSynthesizedBeatTimelineInEitherDirection()
+    {
+        var demo = new HaloLightDemo(new(255, 255, 102, 51), CancellationToken.None);
+        var first = demo.At(0);
+        Assert.False(first.IsPulse);
+        Assert.True(first.Color.R > first.Color.B);
+        for (var beat = 0; beat < 8; beat++)
+        {
+            var onset = 250 + beat * 500;
+            Assert.False(demo.At(onset).IsPulse);
+            var pulse = demo.At(onset + 50);
+            Assert.True(pulse.IsPulse);
+            Assert.True(pulse.Brightness > first.Brightness);
+            Assert.False(demo.At(onset + 200).IsPulse);
+            Assert.Equal(pulse, demo.At(onset + 4050));
+        }
+        Assert.Equal(first, demo.At(0));
+        var fallback = new HaloLightDemo(default, CancellationToken.None);
+        Assert.True(fallback.At(0).Color.B > fallback.At(0).Color.R);
+    }
+
+    [Fact]
+    public void VirtualLightHonorsCancellationBeforePreparingDrums()
+    {
+        Assert.Throws<OperationCanceledException>(() => new HaloLightDemo(default, new CancellationToken(true)));
+    }
+
+    [Fact]
     public async Task SimulatorUsesRealCountdownAndLyricPacketsAndRestartsTheDemo()
     {
         var settings = new HaloPixelBarSettings { TextAlignment = 2 };
