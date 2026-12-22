@@ -9,6 +9,8 @@ using static BetterLyrics.WinUI3.Services.HaloPixelBar.HaloPixels;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
+internal enum HaloFrameEdit { Append, Duplicate, Remove, Back, Forward }
+
 // 像素作品保留原始灰度，改阈值或反色无需重读文件。负值保留透明背景。
 internal sealed class HaloPixelArt
 {
@@ -27,6 +29,44 @@ internal sealed class HaloPixelArt
         }
         Delay = delay;
         Category = category;
+    }
+
+    // 解码后灰度和透明度不再变化。每次只复制帧引用，撤销无需重新解码。
+    private HaloPixelArt(HaloPixelArt source, short[][] masks)
+    {
+        _masks = masks;
+        Delay = source.Delay;
+        Category = source.Category;
+    }
+
+    internal HaloPixelArt? Edit(HaloFrameEdit edit, int index, out int selected, HaloPixelArt? extra = null)
+    {
+        selected = index;
+        if ((uint)index >= Count) return null;
+        var frames = new System.Collections.Generic.List<short[]>(_masks);
+        switch (edit)
+        {
+            case HaloFrameEdit.Append when extra != null && Count + extra.Count <= Limit:
+                selected = Count;
+                frames.AddRange(extra._masks);
+                break;
+            case HaloFrameEdit.Duplicate when Count < Limit:
+                selected++;
+                frames.Insert(selected, frames[index]);
+                break;
+            case HaloFrameEdit.Remove when Count > 1:
+                frames.RemoveAt(index);
+                selected = Math.Min(index, frames.Count - 1);
+                break;
+            case HaloFrameEdit.Back when index > 0:
+            case HaloFrameEdit.Forward when index + 1 < Count:
+                selected += edit == HaloFrameEdit.Back ? -1 : 1;
+                (frames[index], frames[selected]) = (frames[selected], frames[index]);
+                break;
+            default:
+                return null;
+        }
+        return new(this, frames.ToArray());
     }
 
     public HaloPixels[] Convert(int threshold, bool invert)

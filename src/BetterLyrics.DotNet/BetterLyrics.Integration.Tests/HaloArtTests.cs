@@ -32,6 +32,48 @@ public class HaloArtTests
     }
 
     [Fact]
+    public void FrameEditsAreNonDestructiveAndKeepTheFirstFilesFormat()
+    {
+        static HaloPixelArt Art(int start, int count, byte category)
+        {
+            var frames = Enumerable.Range(start, count).Select(x =>
+            {
+                var frame = new HaloPixels();
+                frame[x, 0] = true;
+                return frame;
+            }).ToArray();
+            return HaloPixelArt.Load(new MemoryStream(HaloPixels.Encode(frames, category * 100, category)), true, default);
+        }
+        static int[] Order(HaloPixelArt art) => art.Convert(128, false)
+            .Select(pixels => Enumerable.Range(0, 256).Single(x => pixels[x, 0])).ToArray();
+
+        var first = Art(0, 1, 4);
+        Assert.Null(first.Edit(HaloFrameEdit.Remove, 0, out _));
+        Assert.Null(first.Edit(HaloFrameEdit.Back, 0, out _));
+        Assert.Null(first.Edit(HaloFrameEdit.Forward, 0, out _));
+        var joined = first.Edit(HaloFrameEdit.Append, 0, out var current, Art(1, 2, 2))!;
+        Assert.Equal(1, current);
+        Assert.Equal(400, joined.Delay);
+        Assert.Equal(4, joined.Category);
+        var moved = joined.Edit(HaloFrameEdit.Forward, current, out current)!;
+        Assert.Equal(2, current);
+        Assert.Equal(new[] { 0, 2, 1 }, Order(moved));
+        var copy = moved.Edit(HaloFrameEdit.Duplicate, current, out current)!;
+        Assert.Equal(3, current);
+        Assert.Equal(new[] { 0, 2, 1, 1 }, Order(copy));
+        var removed = copy.Edit(HaloFrameEdit.Remove, current, out current)!;
+        Assert.Equal(2, current);
+        Assert.Equal(new[] { 0, 1, 2 }, Order(removed.Edit(HaloFrameEdit.Back, current, out _)!));
+        Assert.Equal(new[] { 0 }, Order(first));
+        Assert.Equal(new[] { 0, 1, 2 }, Order(joined));
+        var full = first.Edit(HaloFrameEdit.Append, 0, out _, Art(1, 19, 4))!;
+        Assert.Equal(20, full.Count);
+        Assert.Null(full.Edit(HaloFrameEdit.Duplicate, 0, out _));
+        Assert.Null(joined.Edit(HaloFrameEdit.Append, 2, out _, full));
+        Assert.Equal(3, joined.Count);
+    }
+
+    [Fact]
     public void FullSlotMatchesStudioEncoder()
     {
         // 参考值由 dsh-pixelbar-studio 81835947 的 encode_payload 和 encode_wire_multi

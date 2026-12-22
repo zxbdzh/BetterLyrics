@@ -259,6 +259,23 @@
                                     <Button Content="导出 .wire" Command="{x:Bind ViewModel.ExportArtCommand}" CommandParameter="wire" />
                                 </StackPanel>
                             </controls:WrapPanel>
+                            <StackPanel Visibility="{x:Bind ViewModel.IsAnimation, Mode=OneWay}">
+                                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6"
+                                                    Visibility="{x:Bind ViewModel.HasFrames, Mode=OneWay}">
+                                    <Button Content="追加文件" Command="{x:Bind ViewModel.OpenArtCommand}" CommandParameter="Append"
+                                            IsEnabled="{x:Bind ViewModel.CanAddFrames, Mode=OneWay}" />
+                                    <Button Content="复制帧" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Duplicate"
+                                            IsEnabled="{x:Bind ViewModel.CanAddFrames, Mode=OneWay}" />
+                                    <Button Content="删除帧" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Remove"
+                                            IsEnabled="{x:Bind ViewModel.CanRemoveFrame, Mode=OneWay}" />
+                                    <Button Content="前移" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Back"
+                                            IsEnabled="{x:Bind ViewModel.CanMoveEarlier, Mode=OneWay}" />
+                                    <Button Content="后移" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Forward"
+                                            IsEnabled="{x:Bind ViewModel.CanMoveLater, Mode=OneWay}" />
+                                    <Button Content="撤销编辑" Command="{x:Bind ViewModel.EditFrameCommand}" CommandParameter="Undo"
+                                            IsEnabled="{x:Bind ViewModel.CanUndoFrames, Mode=OneWay}" />
+                                </controls:WrapPanel>
+                            </StackPanel>
                             <TextBlock Text="{x:Bind ViewModel.FileHint, Mode=OneWay}"
                                        Visibility="{x:Bind ViewModel.FileHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
                                        Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
