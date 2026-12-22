@@ -79,6 +79,16 @@ internal static class HaloMatrixRenderer
     {
         // 位图直接逐点显示，不经字形栅格化或 GPU 回读。
         var dots = frame.Pixels == null ? RenderText(frame) : null;
+        uint edgeColor = 0xff32648b, normal = 0xff60bcfa, center = 0xffacf0ff;
+        if (frame.Tint is { } color)
+        {
+            uint Color(double strength)
+            {
+                uint Scale(byte value) => (uint)Math.Clamp(Math.Round(value * strength), 0, 255);
+                return 0xff000000u | Scale(color.R) << 16 | Scale(color.G) << 8 | Scale(color.B);
+            }
+            edgeColor = Color(0.55); normal = Color(1); center = Color(1.25);
+        }
         using var pixels = bitmap.PixelBuffer.AsStream();
         Span<uint> row = stackalloc uint[Width * 4];
         for (var y = 0; y < Height * 4; y++)
@@ -87,9 +97,9 @@ internal static class HaloMatrixRenderer
             for (var x = 0; x < Width; x++)
             {
                 var lit = frame.Pixels is { } map ? map[x, y / 4] : dots![y / 4 * Width + x].A >= 128;
-                row[4 * x] = row[4 * x + 3] = lit ? (edge ? 0xff32648b : 0xff60bcfa) : 0xff080f19;
+                row[4 * x] = row[4 * x + 3] = lit ? (edge ? edgeColor : normal) : 0xff080f19;
                 row[4 * x + 1] = row[4 * x + 2] = lit
-                    ? (edge ? 0xff60bcfa : 0xffacf0ff)
+                    ? (edge ? normal : center)
                     : (edge ? 0xff080f19 : previous?[x, y / 4] == true ? 0xffbf734c :
                        next?[x, y / 4] == true ? 0xff457fbb : 0xff142435);
             }

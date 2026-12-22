@@ -5,6 +5,7 @@ using BetterLyrics.Core.Implementations.Services.GsmtcService;
 using BetterLyrics.Core.Interfaces.Services;
 using BetterLyrics.Core.Messages.Playback;
 using BetterLyrics.Core.Models;
+using BetterLyrics.Core.Models.Domain;
 using BetterLyrics.Core.Models.Settings;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Messaging;
@@ -324,6 +325,30 @@ public sealed class HaloPixelBarService : ObservableRecipient, IDisposable,
     {
         try { return !process.HasExited; }
         catch { return false; }
+    }
+
+    internal string? SongKey => _gsmtcService.IsCurrentSongPending || _gsmtcService.CurrentSongInfo == SongInfoExtensions.Placeholder
+        ? null : HaloScore.Key(_gsmtcService.CurrentSongInfo);
+    internal object? Cover => _gsmtcService.AlbumArtBytes;
+    internal async Task<AppColor?> ReadCoverAsync(CancellationToken token)
+    {
+        var colors = await _gsmtcService.GetAlbumArtAccentColorsAsync(PaletteGeneratorType.CelebiQuantizer, true, token);
+        foreach (var color in colors) if (HaloScore.Usable(color)) return color;
+        return null;
+    }
+
+    internal HaloScore? ReadScore(string key)
+    {
+        var values = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+        return values.TryGetValue(key, out var raw) ? HaloScore.Decode(raw as string) : null;
+    }
+
+    internal void StoreScore(string key, HaloScore? score)
+    {
+        if (key != SongKey) throw new InvalidOperationException();
+        var values = Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+        if (score == null) values.Remove(key);
+        else values[key] = score.Encode();
     }
 
     internal HaloRehearsal? ReadRehearsal()

@@ -127,9 +127,13 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         return true;
     }
 
+    // 只有进度页可被模拟动画替换。开唱倒数、提醒、暂停和逐字歌词始终优先。
+    public bool FreeForArt { get; private set; }
+
     public void Update(double positionMs, long now, bool playing, bool force = false, bool rewind = false,
         DateTime? localTime = null, bool locked = false)
     {
+        FreeForArt = false;
         if (locked)
         {
             Home.SetPending(0, 0);
@@ -227,6 +231,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             ShowCaption(notice, Protocol.Layout.Left);
             return;
         }
+        FreeForArt = true;
         // 按上次真正展示的位置限频；拖动时不等下一个五秒刻度，也不回放中间进度。
         if (double.IsNaN(_progressAt) || _furthestMs - _progressAt >= 5000 || force)
             _progressAt = _furthestMs;

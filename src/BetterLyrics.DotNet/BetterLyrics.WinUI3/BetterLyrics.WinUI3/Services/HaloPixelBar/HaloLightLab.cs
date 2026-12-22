@@ -20,6 +20,7 @@ internal sealed class HaloLightLab
     private readonly record struct Point(int Ms, HaloLightFrame Frame);
     private readonly List<Point> _smooth = [], _pulses = [];
     private readonly List<int> _beats = [];
+    private readonly List<(int Ms, double Low, double Mid, double High)> _bands = [];
     public int Duration { get; }
     public int Detected => _beats.Count;
     public int Generated => _pulses.Count(p => p.Frame.IsPulse);
@@ -79,12 +80,16 @@ internal sealed class HaloLightLab
         _pulses.Add(new(0, pulse.AlbumBase));
         _smooth.Add(new(0, smooth.AlbumBase));
         int Time(long sample) => (int)(sample * 1000 / rate);
-        var buffer = new float[rate / 5];
+        int frames = 0;
+        var buffer = new float[rate / 25];
         while (pcm.Read(buffer) is var count && count > 0)
         {
             token.ThrowIfCancellationRequested();
             pulse.Process(buffer.AsSpan(0, count), (at, frame) => _pulses.Add(new(Time(at), frame)), at => _beats.Add(Time(at)));
             smooth.Process(buffer.AsSpan(0, count), (at, frame) => _smooth.Add(new(Time(at), frame)));
+            frames += count / 2;
+            var (low, mid, high) = smooth.Bands;
+            _bands.Add((Time(frames), low, mid, high));
         }
     }
 
@@ -190,6 +195,32 @@ internal sealed class HaloLightLab
         {
             var desired = At(Smooth ? _source._smooth : _source._pulses, ms).Frame.Color;
             return (desired, Finish is HaloLightFinish.Yielded or HaloLightFinish.Lost ? default : At(_confirmed, ms).Frame.Color);
+        }
+
+        public (double Low, double Mid, double High) Bands(int ms)
+        {
+            for (int i = _source._bands.Count - 1; i >= 0; i--)
+            {
+                var point = _source._bands[i];
+                if (point.Ms <= ms) return (point.Low, point.Mid, point.High);
+            }
+            return default;
+        }
+
+        public HaloPixels BandGraph(int ms)
+        {
+            var map = new HaloPixels();
+            for (int x = 0; x < 256; x++)
+            {
+                var bands = Bands(x * Duration / 255);
+                void Bar(int y, double amount)
+                {
+                    for (int i = 0; i < Math.Round(9 * amount); i++) map[x, y - i] = true;
+                }
+                Bar(9, bands.Low); Bar(20, bands.Mid); Bar(31, bands.High);
+            }
+            for (int y = 0; y < 32; y += 2) map[255 * ms / Duration, y] = true;
+            return map;
         }
 
         public HaloPixels Timeline(int ms)

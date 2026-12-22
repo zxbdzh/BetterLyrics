@@ -236,6 +236,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Desk when _simulator.Home.Desk.Timer != null => "计时中不轮播 · 锁屏和歌词优先",
             HaloPreviewScene.Desk => PreviewFrame.Cells == 5 ? "请在「桌面信息」中选择并保存内容" : "本机桌面信息 · 可在日夜时钟中启用",
             _ when IsPixelPreview => PixelHint,
+            HaloPreviewScene.LightLab when ShowBands => "从上到下：低、中、高频相对能量 · 中频含人声和乐器，不是人声分离。",
             HaloPreviewScene.LightLab => "上轨：平滑亮度与重拍检测点 · 下轨：模拟回读。时间仅供软件对照，不代表音响延迟。",
             HaloPreviewScene.Strip => "动画为近似效果 · 速度和颜色仅供模拟，不会写入音响",
             HaloPreviewScene.Speaker when ChooseVirtual => "仅本机模拟 · 确认后读取对应音响的音量和音效，换目标不复制参数。",
@@ -572,6 +573,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _simulator = null;
         _previewDraft = null;
         _herdrSnapshot = null;
+        ResetScore();
         SignalColors = [];
         SignalText = "";
         _signal = -1;

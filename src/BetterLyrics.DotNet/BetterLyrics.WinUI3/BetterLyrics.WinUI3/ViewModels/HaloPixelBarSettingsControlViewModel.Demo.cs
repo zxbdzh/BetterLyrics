@@ -131,7 +131,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (IsSpeakerPreview) { DrawSpeaker(); return; }
         if (IsStripPreview) { DrawStrip(now); return; }
         if (IsPixelPreview) { DrawPixels(now); return; }
-        PreviewFrame = simulator.Render(DateTime.Now, now);
+        var screen = simulator.Render(DateTime.Now, now);
+        PreviewFrame = IsLyricDemo ? ScoreScreen(screen, simulator) : screen;
         if (!IsLyricDemo) return;
         // 计时器推动滑块时不走用户拖动路径，避免每帧重置逐字动画。
         _updatingSlider = true;
@@ -143,7 +144,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (_demoLight != null)
         {
             var frame = _demoLight.At(simulator.PositionMs);
-            DemoLightColor = simulator.IsPaused ? default : frame.Color;
+            DemoLightColor = simulator.IsPaused ? default : ScoreLight(frame.Color);
             DemoLightStatus = simulator.IsPaused ? "已暂停" : Settings.SmoothMusicLight ? "平滑" : frame.IsPulse ? "重拍" : "底色";
         }
     }
@@ -171,7 +172,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     partial void OnIsLyricDemoChanged(bool value)
     {
         OnPropertyChanged(nameof(InSignal));
-        if (!value) ShowDemoLight = false;
+        if (!value) { ShowDemoLight = false; ForgetCover(); }
     }
 
     partial void OnShowDemoLightChanged(bool value) => _ = PrepareDemoLightAsync();

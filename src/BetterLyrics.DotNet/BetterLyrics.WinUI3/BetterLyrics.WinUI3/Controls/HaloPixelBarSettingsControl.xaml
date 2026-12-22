@@ -109,6 +109,41 @@
                                            Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </controls:WrapPanel>
+                        <Expander Header="编排屏色与间奏" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="色标、渐变和间奏动画仅供模拟。不自动打开灯光、不改设备屏色。" />
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <CheckBox MinWidth="0" Content="屏色跟随播放器封面" IsChecked="{x:Bind ViewModel.LinkCover, Mode=TwoWay}" />
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.CoverStatus, Mode=OneWay}" />
+                                </controls:WrapPanel>
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <ComboBox Header="间奏时" Width="122" SelectedIndex="{x:Bind ViewModel.GapArt, Mode=TwoWay}"><x:String>原进度</x:String><x:String>像素猫</x:String><x:String>当前画布</x:String></ComboBox>
+                                    <ComboBox Header="色标过渡" Width="110" SelectedIndex="{x:Bind ViewModel.FadeTime, Mode=TwoWay}"><x:String>即时</x:String><x:String>半秒</x:String><x:String>两秒</x:String></ComboBox>
+                                </controls:WrapPanel>
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="示例的 17 秒可看间奏；若画布为空则保留进度。开唱倒数和歌词优先。" />
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <controls:ColorPickerButton AutomationProperties.Name="色标颜色" SelectedColor="{x:Bind ViewModel.MarkerTint, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}" />
+                                    <Button Content="此处设色" Command="{x:Bind ViewModel.EditScoreCommand}" CommandParameter="Add"  />
+                                    <Button Content="重置编排" Command="{x:Bind ViewModel.EditScoreCommand}" CommandParameter="Reset"  />
+                                </controls:WrapPanel>
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <ComboBox Width="166" PlaceholderText="选择色标" ItemsSource="{x:Bind ViewModel.Markers, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.MarkerIndex, Mode=TwoWay}" />
+                                    <Button Content="定位" Command="{x:Bind ViewModel.EditScoreCommand}" CommandParameter="Seek"  />
+                                    <Button Content="移除" Command="{x:Bind ViewModel.EditScoreCommand}" CommandParameter="Remove"  />
+                                </controls:WrapPanel>
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <ComboBox Header="通用律动" Width="150" SelectedIndex="{x:Bind ViewModel.Mood, Mode=TwoWay}"><x:String>默认</x:String><x:String>落日民谣</x:String><x:String>霓虹低音</x:String><x:String>青碧高音</x:String><x:String>封面夜听</x:String></ComboBox>
+                                    <Button Content="应用预设" Command="{x:Bind ViewModel.EditScoreCommand}" CommandParameter="Preset" VerticalAlignment="Bottom" />
+                                </controls:WrapPanel>
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="按播放器当前歌曲存取。载入会更新通用律动偏好；已开始的跟随不变。" />
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <Button Content="保存本曲" Command="{x:Bind ViewModel.SongScoreCommand}" CommandParameter="Save"  />
+                                    <Button Content="载入本曲" Command="{x:Bind ViewModel.SongScoreCommand}" CommandParameter="Load"  />
+                                    <Button Content="删除本曲" Command="{x:Bind ViewModel.SongScoreCommand}" CommandParameter="Delete"  />
+                                </controls:WrapPanel>
+                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.ScoreStatus, Mode=OneWay}" />
+                            </StackPanel>
+                        </Expander>
                         <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.IsLyricDemo, Mode=OneWay}">
                             <TextBox PlaceholderText="输入一行试排，超长按字符分页" MaxLength="512" AutomationProperties.Name="歌词试排"
                                      Text="{x:Bind ViewModel.RehearsalText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -204,6 +239,10 @@
                                         </Border>
                                     </Border>
                                 </Grid>
+                                <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="6">
+                                    <CheckBox MinWidth="0" Content="三频轨迹" IsChecked="{x:Bind ViewModel.ShowBands, Mode=TwoWay}" />
+                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.BandSummary, Mode=OneWay}" />
+                                </controls:WrapPanel>
                                 <Slider AutomationProperties.Name="灯光对照进度（毫秒）" Maximum="{x:Bind ViewModel.LabLength, Mode=OneWay}" StepFrequency="1"
                                         Value="{x:Bind ViewModel.LabTime, Mode=TwoWay}" />
                                 <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="4">

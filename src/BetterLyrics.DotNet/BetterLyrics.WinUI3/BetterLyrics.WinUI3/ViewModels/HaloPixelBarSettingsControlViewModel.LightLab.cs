@@ -173,6 +173,10 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (IsLab && CurrentRun is { } run) LabHint = run.Inspect();
     }
 
+    [ObservableProperty] public partial bool ShowBands { get; set; }
+    [ObservableProperty] public partial string BandSummary { get; set; } = "";
+    partial void OnShowBandsChanged(bool value) => _lastColumn = -1;
+
     private void DrawLab(long now)
     {
         if (CurrentRun is not { } run)
@@ -184,10 +188,17 @@ public partial class HaloPixelBarSettingsControlViewModel
         try { if (!LabPaused) LabTime = (int)(Math.Max(0, now - _labStart) % run.Duration); }
         finally { _labSeeking = false; }
         (LabDesired, LabActual) = run.Colors(LabTime);
+        var (low, mid, high) = run.Bands(LabTime);
+        BandSummary = $"低 {low:P0} · 中 {mid:P0} · 高 {high:P0}";
         int column = 255 * LabTime / run.Duration;
         if (column == _lastColumn) return;
         _lastColumn = column;
         LabPosition = $"{LabTime / 1000d:0.00} / {run.Duration / 1000d:0.00} 秒";
+        if (ShowBands)
+        {
+            PreviewFrame = new("低、中、高频能量占比", Protocol.Layout.Center) { Pixels = run.BandGraph(LabTime) };
+            return;
+        }
         PreviewFrame = new("上轨：平滑亮度和检测点；下轨：模拟回读", Protocol.Layout.Center) { Pixels = run.Timeline(LabTime) };
     }
 }

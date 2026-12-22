@@ -9,6 +9,7 @@ internal enum HaloPreviewScene { Day, Night, Progress, Reminder, Lyrics, Herdr, 
 
 public sealed record HaloScreenFrame(string Text, Protocol.Layout Layout)
 {
+    internal BetterLyrics.Core.Models.Domain.AppColor? Tint { get; init; }
     internal HaloPixels? Pixels { get; init; }
     internal const int CellWidth = 8, Width = Protocol.LineCells * CellWidth, Height = 32;
     internal int Cells => Protocol.DisplayWidth(Text);
@@ -40,6 +41,7 @@ internal sealed class HaloScreenSimulator : IDisposable
     public int PositionMs { get; private set; }
     public bool IsPaused => _pausedAt.HasValue;
     public bool ShowingHome => _display.ShowingHome;
+    public bool FreeForArt => !IsPaused && _scene == HaloPreviewScene.Lyrics && _display.FreeForArt;
     public int HoldSecondsLeft { get; private set; }
     public HaloClockHome Home => _display.Home;
 

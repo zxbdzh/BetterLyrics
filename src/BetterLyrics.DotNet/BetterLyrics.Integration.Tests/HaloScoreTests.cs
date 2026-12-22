@@ -1,0 +1,79 @@
+using BetterLyrics.Core.Models;
+using BetterLyrics.Core.Models.Domain;
+using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using Xunit;
+
+namespace BetterLyrics.Core.Tests;
+
+public class HaloScoreTests
+{
+    private static readonly AppColor Red = new(255, 240, 0, 0), Blue = new(255, 0, 0, 240);
+
+    [Fact]
+    public void SeekRebuildsOverlappingFadesWithoutPlaybackHistory()
+    {
+        HaloCue[] cues = [new(1000, Blue), new(1250, Red)];
+        Assert.Equal(Red, HaloScore.At(cues, 999, 1, Red));
+        Assert.Equal(Red, HaloScore.At(cues, 1750, 1, Red));
+        Assert.Equal(new AppColor(255, 180, 0, 60), HaloScore.At(cues, 1500, 1, Red));
+        Assert.Equal(new AppColor(255, 120, 0, 120), HaloScore.At(cues, 1250, 1, Red));
+        Assert.Equal(Blue, HaloScore.At(cues, 1000, 0, Red));
+    }
+
+    [Fact]
+    public void SongRecallUsesIdentityAndRejectsMalformedTimelines()
+    {
+        var song = new SongInfo { Title = "测试歌曲", SongId = "A1" };
+        string? key = HaloScore.Key(song);
+        Assert.NotNull(key);
+        Assert.DoesNotContain(song.Title, key);
+        song.SongId = "B2";
+        Assert.NotEqual(key, HaloScore.Key(song));
+        song.SongId = null;
+        Assert.Null(HaloScore.Key(song));
+        HaloScore score = new(HaloScore.Preset(2), false, Enumerable.Range(0,16).Select(i => new HaloCue(i * 5000, Red)).ToArray(), 2, 1);
+        var copy = HaloScore.Decode(score.Encode());
+        Assert.NotNull(copy);
+        Assert.Equal(score.Rhythm, copy.Rhythm);
+        Assert.Equal(score.Cues, copy.Cues);
+        Assert.Null(HaloScore.Decode(score.Encode()[..^1]));
+        Assert.Null(HaloScore.Decode("{}"));
+        Assert.Throws<ArgumentException>(() => (score with { Cues = [new(1, Red), new(1, Blue)] }).Encode());
+    }
+
+    [Fact]
+    public void BreakArtworkNeverReplacesCountdownLyricsOrPause()
+    {
+        using var sim = new HaloScreenSimulator(new(), new(), [], HaloPreviewScene.Lyrics, 0);
+        void At(int ms, bool allowed)
+        {
+            sim.Seek(ms, ms);
+            sim.Render(DateTime.Today, ms);
+            Assert.Equal(allowed, sim.FreeForArt);
+        }
+        At(15000, false);
+        At(17000, true);
+        At(19999, true);
+        At(20000, false);
+        At(23000, false);
+        At(18500, true);
+        sim.TogglePause(19000);
+        sim.Render(DateTime.Today, 19000);
+        Assert.False(sim.FreeForArt);
+    }
+
+    [Theory]
+    [InlineData(110, 0)]
+    [InlineData(850, 1)]
+    [InlineData(5500, 2)]
+    public void FrequencyPlotUsesTheSameStereoStream(int hz, int expected)
+    {
+        float[] pcm = new float[96000];
+        for (int i=0; i<48000; i++) pcm[i*2]=pcm[i*2+1]=(float)(0.2*Math.Sin(i*Math.Tau*hz/48000));
+        var lab = new HaloLightLab(new(48000, 2, pcm, 0, 1000), Blue, new(), default);
+        var run = new HaloLightLab.Run(lab, true, 0, false, HaloLightFault.None);
+        var (a, b, c) = run.Bands(500);
+        Assert.True(new[] {a,b,c}[expected] > .95);
+        Assert.True(run.BandGraph(500)[150, 9 + 11 * expected]);
+    }
+}
