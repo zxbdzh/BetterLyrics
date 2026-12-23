@@ -8,23 +8,26 @@ using System.Linq;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
-// 由播放服务在同一把锁内驱动。歌词取播放进度，暂停保留时间取单调时钟。
+// 播放服务在同一把锁内驱动；歌词分页按播放位置静态换页，暂停留屏仍用单调时钟。
 internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSettings settings)
 {
     private sealed record Cue(LyricsLine Line, Protocol.Layout? Layout, int? EndMs);
-
     private readonly List<Cue> _cues = [];
-    // 同一首歌会原地补全歌手和时长，不会再发切歌消息；保留引用，避免刷新元数据时重播歌词。
     private SongInfo? _song;
     private string Title => _song?.Title?.Trim() ?? "";
     private double DurationMs => _song?.DurationMs ?? 0;
     private int _index = -1;
     private double _furthestMs = double.NegativeInfinity;
     private string? _caption;
-    private bool _showingLyric;
+    private bool _showingPlayback;
     private long? _pausedAt;
     private double _progressAt = double.NaN;
     private Protocol.Layout? _fixedLayout;
+    private int _pageCue = -1;
+    private string? _pageSource;
+    private HaloTextPage[] _pages = [];
+    private double[] _pageStarts = [];
+    private int _pageIndex;
     public HaloClockHome Home { get; } = new();
     public bool ShowingHome { get; private set; }
     private bool Custom => settings.ClockHome is { Enabled: true, IsValid: true };
@@ -55,6 +58,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     public void SetSong(SongInfo? song)
     {
         _song = song == SongInfoExtensions.Placeholder ? null : song;
+
         Home.ResetWaiting();
         SetLyrics(null);
     }
@@ -77,7 +81,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         {
             if (string.IsNullOrWhiteSpace(line.PrimaryText))
             {
-                // 带时间的空行可标出间奏，但不能截短已知的长音。
+                // 空行只确认已知长音结束，不用估算时长推断间奏。
                 if (_cues.Count > 0 && line.StartMs > _cues[^1].Line.StartMs && _cues[^1].EndMs == null)
                     _cues[^1] = _cues[^1] with { EndMs = Math.Max(latestEnd, line.StartMs) };
                 continue;
@@ -85,7 +89,6 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
             var overlaps = line.StartMs < latestEnd;
             if (line.SourceEndMs is int end) latestEnd = Math.Max(latestEnd, end);
-            // 同时起唱时只显示主句，间奏要等所有声部结束。
             if (_cues.Count > 0 && line.StartMs == _cues[^1].Line.StartMs)
             {
                 var previous = _cues[^1];
@@ -100,11 +103,40 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             if (!string.IsNullOrWhiteSpace(line.AgentId))
             {
                 if (IsGroup(line.AgentId) || overlaps) layout = Protocol.Layout.Center;
-                else if (singers.Count >= 2)
+                else if (singers.Count == 2)
                     layout = singers.IndexOf(line.AgentId) % 2 == 0 ? Protocol.Layout.Left : Protocol.Layout.Right;
             }
             _cues.Add(new Cue(line, layout, line.SourceEndMs > line.StartMs ? latestEnd : null));
         }
+    }
+
+    // 试调只选播放引擎能确认的片段，不能用相邻起点间距猜测空档。
+    internal (int Start, int End)? FindClip(int scene, int clip, int duration)
+    {
+        if (_cues.Count == 0) return null;
+        var opening = _cues[0].Line.StartMs;
+        if (scene == 1 && clip == 0 && opening > 0) return (0, opening);
+        if (scene == 0 && clip == 3 && opening >= 3000) return (opening - 3000, Math.Min(duration, opening + 1000));
+        for (int i = 0; i < _cues.Count; i++)
+        {
+            var cue = _cues[i];
+            int start = cue.Line.StartMs;
+            bool last = i + 1 == _cues.Count;
+            int next = last ? duration : _cues[i + 1].Line.StartMs;
+            if (next <= start) continue;
+            if (cue.EndMs is int end && next - end >= 6000)
+            {
+                if (scene == 1 && clip == (last ? 2 : 1)) return (end, next);
+                if (!last && scene == 0 && clip == 3) return (next - 3000, Math.Min(duration, next + 1000));
+                next = end;
+            }
+            if (scene != 0 || clip == 3) continue;
+            var text = SelectedText(cue.Line);
+            var multi = Protocol.DisplayWidth(text) > Protocol.LineCells || !Protocol.FitsSinglePacket(text);
+            if (clip == 2 ? cue.Layout is Protocol.Layout.Left or Protocol.Layout.Right : multi == (clip == 1))
+                return (start, next);
+        }
+        return null;
     }
 
     public void Reset()
@@ -112,9 +144,15 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         _index = -1;
         _furthestMs = double.NegativeInfinity;
         _caption = null;
-        _showingLyric = false;
+        _showingPlayback = false;
         _pausedAt = null;
         _progressAt = double.NaN;
+        _pageCue = -1;
+
+        _pageSource = null;
+        _pages = [];
+        _pageStarts = [];
+        _pageIndex = 0;
         ShowingHome = false;
         engine.Reset();
     }
@@ -122,20 +160,18 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     public bool PreviewSpectrum(int style, long now)
     {
         if (!engine.PreviewSpectrum(style, now)) return false;
-        // 到时按当时的歌曲和进度重新选行，不能恢复预览前的文字或动画。
+        // 预览结束时按当时进度选行，不能恢复旧页面或动画。
         Reset();
         return true;
     }
 
-    // 只有进度页可被模拟动画替换。开唱倒数、提醒、暂停和逐字歌词始终优先。
     public bool FreeForArt { get; private set; }
 
     public void Update(double positionMs, long now, bool playing, bool force = false, bool rewind = false,
         DateTime? localTime = null, bool locked = false)
     {
         FreeForArt = false;
-        // 仅暂停留词沿用原计时。回钟时若写入前读错，必须清掉未发出的标题缓存再画一次。
-        if (engine.TryRecoverScreen() && (playing || !_showingLyric)) Reset();
+        if (engine.TryRecoverScreen() && (playing || !_showingPlayback)) Reset();
         if (locked)
         {
             Home.SetPending(0, 0);
@@ -148,12 +184,12 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         }
         if (!engine.EndPreview(now) || !engine.CheckScreen()) return;
         var local = localTime ?? DateTime.Now;
+        if (Custom) Home.SetPeriod(IsDay(settings.ClockHome, local.TimeOfDay));
         Home.PrioritizePlayback();
         ShowingHome = false;
         if (!playing)
         {
-            // 从第一次暂停算起，调整秒数不重新计时；回到时钟后再调大也不回放旧词。
-            if (_showingLyric)
+            if (_showingPlayback)
             {
                 if (_pausedAt == null && engine.HoldLyric()) _pausedAt = now;
                 if (_pausedAt is long since && now - since < settings.PauseReturnSeconds * 1000L) return;
@@ -161,99 +197,176 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             if (Custom)
             {
                 var theme = settings.ClockHome.At(local.TimeOfDay);
-                var notice = Home.Notice(local, now, theme.Reminders, double.PositiveInfinity);
+                var notice = Home.Desk.Timer == null ? Home.Notice(local, now, theme.Reminders, double.PositiveInfinity) : null;
                 ShowingHome = notice == null;
-                if (notice != null) ShowCaption(notice, Protocol.Layout.Left);
-                else ShowHome(theme, local, now);
+                if (notice != null) ShowCaption(Home.Render(theme, local, now, notice: Home.WaitingText), Protocol.Layout.Left);
+                else ShowHome(theme, local, now, IsDay(settings.ClockHome, local.TimeOfDay));
             }
             else ShowCaption("");
             return;
         }
         if (_pausedAt.HasValue || rewind) Reset();
 
-        // 进度小幅回校时，已唱过的行和倒数都不能倒放。逐字校时仍用实际位置。
-        _furthestMs = Math.Max(_furthestMs, positionMs);
-        var previous = _index;
+        // 只把校准加到声画判断，不改播放器位置、计时或显示进度。
+        _furthestMs = Math.Max(_furthestMs, positionMs + settings.SyncOffsetMs);
         while (_index + 1 < _cues.Count && _cues[_index + 1].Line.StartMs <= _furthestMs) _index++;
-        var next = _index + 1 < _cues.Count ? _cues[_index + 1].Line.StartMs : (int?)null;
-        var remaining = next - _furthestMs;
+        int? next = _index + 1 < _cues.Count ? _cues[_index + 1].Line.StartMs : null;
+
         if (_index < 0)
         {
-            if (settings.ShowCountdown && next >= 3000 && remaining <= 3000)
-                ShowCaption(Countdown(remaining.Value));
-            else if (_furthestMs < 2000 || Custom && next < 6000)
+            if (_cues.Count == 0)
             {
-                var title = Title;
-                var artist = _song?.Artist;
-                ShowCaption(title.Length == 0 || string.IsNullOrWhiteSpace(artist) ? title : $"{title} - {artist}");
+                // 已经显示进度后，晚到的曲名只补在时间旁，不再从头播放标题。
+                var opening = double.IsNaN(_progressAt) ? BuildOpening(double.PositiveInfinity) : [];
+                if (opening.Length > 0 && positionMs < opening.Length * 2000L)
+                    ShowCaption(opening[Math.Clamp((int)(positionMs / 2000), 0, opening.Length - 1)],
+                        Protocol.Layout.Center, holdPlayback: true);
+                else ShowProgress(local, now, positionMs, null,
+                    DurationMs > 0 ? Math.Max(0, DurationMs - Math.Max(0, positionMs)) : 0,
+                    instrumental: true, force);
+                return;
             }
-            else if (Custom) ShowProgress(local, now, force, remaining);
-            else ShowCaption(next.HasValue && settings.ShowCountdown ? "前奏" : Title);
+            var remaining = next!.Value - _furthestMs;
+            if (settings.ShowCountdown && next >= 3000 && remaining <= 3000 && remaining > 0)
+                ShowCaption(Countdown(remaining), Protocol.Layout.Center);
+            else
+                ShowCaption(OpeningText(next.Value, positionMs), Protocol.Layout.Center, holdPlayback: true);
             return;
         }
 
         var cue = _cues[_index];
-        if ((settings.ShowCountdown || Custom) && cue.EndMs is int end && _furthestMs >= end && next - end >= 6000)
+        double? gapEnd = (double?)next ?? (DurationMs > 0 ? DurationMs : null);
+        if (cue.EndMs is int end && gapEnd is double finish && finish - end >= 6000 &&
+            _furthestMs >= end && _furthestMs < finish)
         {
-            if (settings.ShowCountdown && remaining <= 3000) ShowCaption(Countdown(remaining.Value));
-            else if (Custom) ShowProgress(local, now, force, remaining);
-            else ShowCaption("间奏");
+            double remaining = next.HasValue ? next.Value - _furthestMs : double.PositiveInfinity;
+            if (next.HasValue && settings.ShowCountdown && remaining <= 3000 && remaining > 0)
+                ShowCaption(Countdown(remaining), Protocol.Layout.Center);
+            else
+            {
+                var available = next.HasValue ? remaining - (settings.ShowCountdown ? 3000 : 0) : finish - _furthestMs;
+                ShowProgress(local, now, positionMs, remaining, available, instrumental: false, force);
+            }
             return;
         }
-        if (_showingLyric && previous == _index && !force) return;
-        _caption = null;
-        _progressAt = double.NaN;
-        _showingLyric = true;
-        var line = cue.Line;
-        var text = settings.LyricMode switch
-        {
-            1 when !string.IsNullOrWhiteSpace(line.SecondaryText) => line.SecondaryText,
-            2 when !string.IsNullOrWhiteSpace(line.TertiaryText) => line.TertiaryText,
-            _ => line.PrimaryText
-        };
-        var duration = next.HasValue ? next.Value - line.StartMs : Math.Max(DurationMs - line.StartMs, 5000);
-        List<CharTiming>? timings = null;
-        if (settings.LyricMode == 0 && line.IsPrimaryHasRealSyllableInfo && line.PrimaryChars.Count > 0)
-            timings = line.PrimaryChars.Select(c => new CharTiming(c.Text, c.StartMs, c.DurationMs)).ToList();
-        var layout = settings.DuetAlignment && Protocol.DisplayWidth(text) <= Math.Min(Protocol.LineCells, settings.ScrollThreshold)
-            && Protocol.FitsSinglePacket(text) ? cue.Layout : null;
-        engine.SendLyric(text, positionMs, duration, timings, 1, line.StartMs, rewind, layout);
+
+        var text = SelectedText(cue.Line);
+        EnsurePages(cue, text, next);
+        while (_pageIndex + 1 < _pageStarts.Length && _pageStarts[_pageIndex + 1] <= _furthestMs) _pageIndex++;
+        var layout = settings.DuetAlignment ? cue.Layout : null;
+        ShowCaption(_pages[_pageIndex].Text, layout ?? Protocol.Layout.Center, holdPlayback: true);
     }
+
+
+    private void EnsurePages(Cue cue, string text, int? next)
+    {
+        if (_pageCue == _index && _pageSource == text) return;
+        _pageCue = _index;
+        _pageSource = text;
+        var timed = ReferenceEquals(text, cue.Line.PrimaryText) && cue.Line.IsPrimaryHasRealSyllableInfo;
+        var boundaries = timed ? cue.Line.PrimarySyllables.Where(s => s.Length > 1).Select(s => s.StartIndex).ToHashSet() : null;
+        _pages = HaloLyricPages.Split(text, boundaries);
+        if (_pages.Length == 0) _pages = [new(text, 0, text.Length)];
+        _pageStarts = new double[_pages.Length];
+        _pageStarts[0] = cue.Line.StartMs;
+        // 可信结束时间之后可能是长间奏，最后一页不能被分配到无人唱的时段。
+        var finish = next ?? (DurationMs > cue.Line.StartMs ? DurationMs : cue.EndMs ?? cue.Line.StartMs + 5000d);
+        if (cue.EndMs is int end) finish = Math.Min(end, finish);
+        var duration = Math.Max(0, finish - cue.Line.StartMs);
+        var weights = _pages.Select(page => Math.Max(1, Protocol.DisplayWidth(page.Text))).ToArray();
+        var total = weights.Sum();
+        int consumed = weights[0];
+        for (int i = 1; i < _pages.Length; i++)
+        {
+            var page = _pages[i];
+            var timing = timed
+                ? cue.Line.PrimaryChars.FirstOrDefault(c => c.StartIndex == page.StartIndex)
+                    ?? cue.Line.PrimarySyllables.FirstOrDefault(word => word.StartIndex == page.StartIndex)
+                : null;
+            _pageStarts[i] = timing != null && timing.StartMs > _pageStarts[i - 1] && timing.StartMs < finish
+                ? timing.StartMs : Math.Max(_pageStarts[i - 1], cue.Line.StartMs + duration * consumed / total);
+            consumed += weights[i];
+        }
+        _pageIndex = 0;
+    }
+
+    private string SelectedText(LyricsLine line) => settings.LyricMode switch
+    {
+        1 when !string.IsNullOrWhiteSpace(line.SecondaryText) => line.SecondaryText,
+        2 when !string.IsNullOrWhiteSpace(line.TertiaryText) => line.TertiaryText,
+        _ => line.PrimaryText
+    };
+
+
+    private string OpeningText(double next, double positionMs)
+    {
+        var pages = BuildOpening(next);
+        if (pages.Length == 0) return "";
+        int index = Math.Max(0, (int)(positionMs / 2000));
+        return pages[Math.Min(index, pages.Length - 1)];
+    }
+
+    private string[] BuildOpening(double next)
+    {
+        if (Title.Length == 0) return [];
+        var artist = _song?.Artist?.Trim();
+        var combined = string.IsNullOrWhiteSpace(artist) ? Title : $"{Title} - {artist}";
+        if (Protocol.DisplayWidth(combined) <= Protocol.LineCells && Protocol.FitsSinglePacket(combined))
+            return [combined];
+        var pages = HaloLyricPages.Split(Title).Select(page => page.Text).ToList();
+        if (pages.Count == 0) return [];
+        double available = next - settings.SyncOffsetMs - (settings.ShowCountdown && next >= 3000 ? 3000 : 0);
+        if (!string.IsNullOrWhiteSpace(artist) && available - pages.Count * 2000 >= 2000)
+        {
+            pages.Add(HaloLyricPages.FitPrefix(artist, ""));
+            if (double.IsFinite(next)) pages.Add(HaloLyricPages.FitPrefix(Title, ""));
+        }
+        return pages.ToArray();
+    }
+
+    private static bool IsDay(HaloClockSettings clock, TimeSpan time) => clock.DayStart < clock.NightStart
+        ? time >= clock.DayStart && time < clock.NightStart
+        : time >= clock.DayStart || time < clock.NightStart;
 
     private static string Countdown(double remaining) => remaining > 2000 ? "3" : remaining > 1000 ? "2" : "1";
 
-    private void ShowProgress(DateTime local, long now, bool force, double? remaining)
+    private void ShowProgress(DateTime local, long now, double positionMs, double? remaining, double? available,
+        bool instrumental, bool force)
     {
-        var durationMs = DurationMs;
-        var gapMs = remaining.HasValue ? remaining.Value - (settings.ShowCountdown ? 3000 : 0)
-            : durationMs > 0 ? durationMs - _furthestMs : double.PositiveInfinity;
-        var notice = Home.Notice(local, now, settings.ClockHome.At(local.TimeOfDay).Reminders, gapMs);
-        if (notice != null)
+        var theme = Custom ? settings.ClockHome.At(local.TimeOfDay) : null;
+        var notice = theme is not null
+            ? Home.Notice(local, now, theme.Reminders, available ?? remaining ?? double.PositiveInfinity) : null;
+        if (notice is not null)
         {
             ShowCaption(notice, Protocol.Layout.Left);
             return;
         }
         FreeForArt = true;
-        // 按上次真正展示的位置限频；拖动时不等下一个五秒刻度，也不回放中间进度。
-        if (double.IsNaN(_progressAt) || _furthestMs - _progressAt >= 5000 || force)
-            _progressAt = _furthestMs;
-        ShowCaption(HaloClockHome.Progress(local, _progressAt, durationMs), Protocol.Layout.Left, progress: true);
+        // 100ms 服务采样下只在真实秒数变化时写屏；定位操作立即刷新。
+        double shown = Math.Floor(Math.Max(0, positionMs) / 1000) * 1000;
+        if (double.IsNaN(_progressAt) || shown != _progressAt || force) _progressAt = shown;
+        var text = instrumental && Title.Length > 0
+            ? HaloLyricPages.FitPrefix(Title, "  " + HaloClockHome.Stamp(_progressAt)) + "  " + HaloClockHome.Stamp(_progressAt)
+            : HaloClockHome.Progress(local, _progressAt, DurationMs);
+        ShowCaption(text, Protocol.Layout.Left, progress: true, holdPlayback: true);
     }
 
-    internal void ShowHome(HaloClockTheme theme, DateTime local, long now)
+    internal void ShowHome(HaloClockTheme theme, DateTime local, long now, bool? dayPeriod = null)
     {
-        var text = Home.Render(theme, local, now);
+        var text = Home.Render(theme, local, now, dayPeriod);
         ShowCaption(text, Home.Layout);
     }
 
-    internal void ShowCaption(string text, Protocol.Layout? fixedLayout = null, bool progress = false)
+
+    internal void ShowCaption(string text, Protocol.Layout? fixedLayout = null, bool progress = false,
+        bool holdPlayback = false)
     {
         if (!progress) _progressAt = double.NaN;
-        if (text == _caption && fixedLayout == _fixedLayout) return;
+        if (text == _caption && fixedLayout == _fixedLayout && holdPlayback == _showingPlayback) return;
         _fixedLayout = fixedLayout;
         _caption = text;
-        _showingLyric = false;
+        _showingPlayback = holdPlayback;
         if (text.Length == 0) engine.ShowClock();
-        else engine.ShowText(text, fixedLayout ?? Protocol.Layout.Center, fixedLayout.HasValue);
+        else engine.ShowText(text, fixedLayout ?? Protocol.Layout.Center, fixedLayout.HasValue || holdPlayback, holdPlayback);
     }
 }

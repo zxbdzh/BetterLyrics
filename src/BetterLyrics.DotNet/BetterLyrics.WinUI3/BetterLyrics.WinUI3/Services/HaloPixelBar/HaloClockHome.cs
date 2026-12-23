@@ -12,16 +12,17 @@ internal sealed class HaloClockHome
 {
     public const int MaxPhraseLength = 2048;
     private HaloClockTheme? _theme;
-    private int _page;
+    private int _page, _part;
     private long _until;
     private string[] _phrases = [], _datedPhrases = [], _twelveHourPhrases = [];
     private int _pending;
+    internal string WaitingText => $"待处理 {_pending}";
     private long _expires;
     private long _noticeUntil;
     private bool _newNotice;
     private long _seenThrough;
     private long _waitingFor;
-
+    private bool? _dayPeriod;
     public bool Pinned { get; private set; }
     public (int Cpu, int Memory)? Computer { get; set; }
     public HaloDeskPages Desk { get; set; }
@@ -38,7 +39,7 @@ internal sealed class HaloClockHome
         {
             if (Desk.Timer != null) return false;
             var next = NextPage();
-            return next != 0 && next != CurrentPage;
+            return next.Id != 0 && next != (CurrentPage, _part);
         }
     }
 
@@ -60,21 +61,24 @@ internal sealed class HaloClockHome
     {
         Pinned = false;
         _theme = null;
-        _page = 0;
+        _page = _part = 0;
         _meter = null;
-        _pair = null;
     }
-
     // XInput 只暴露可复用的玩家槽位，换手柄后不能据此恢复同一台设备。
     public bool CanPin => _theme != null && _meter?.Meter != HaloMeter.Controller;
     public void Pin() => Pinned = CanPin;
 
-    public void Next(long now)
+    public void Next(long now, bool previous = false)
     {
         if (_theme == null) return;
-        _page = NextPage();
+        if (previous)
+        {
+            var pages = Pages().ToArray();
+            int i = Array.IndexOf(pages, (CurrentPage, _part));
+            (_page, _part) = pages.Length == 0 ? default : pages[i <= 0 ? pages.Length - 1 : i - 1];
+        }
+        else (_page, _part) = NextPage();
         _meter = _page >= Details + 10 ? Desk.Meters![_page - Details - 10].Key : null;
-        _pair = _page == PairPage ? Desk.Pair : null;
         if (!CanPin) Pinned = false;
         _until = now + _theme.RotationSeconds * 1000L;
     }
@@ -85,7 +89,6 @@ internal sealed class HaloClockHome
         if (_theme == null || !_theme.Visible(slot)) return 0;
         return slot switch
         {
-            2 when Combined => 0,
             1 or 2 => HasComputer ? 1 : 0,
             7 => _theme.Phrases ? Phrases.Length : 0,
             _ => NeedsDesk && Desk.Page(slot) != null ? 1 : 0
@@ -93,26 +96,10 @@ internal sealed class HaloClockHome
     }
 
     private const int Details = 10000;
-    private bool Combined => HasComputer && NeedsDesk && Desk.Template == 1 && _theme!.Visible(1) && _theme.Visible(2);
-    private const int PairPage = Details + 1;
-    private HaloDeskPair? _pair;
-
-    // 只在本次实际可轮播的页中合并。外设有多个实例，继续使用带会话编号的单独页。
-    private int FieldPage(HaloDeskField field)
-    {
-        int slot = (int)field + 1;
-        if (slot <= 6) return Count(slot) > 0 ? slot : 0;
-        if (slot <= 9) return (slot == 8 || _theme!.Visible(3)) && Desk.Page(slot) != null ? Details + slot : 0;
-        if (Desk.Meters is not { } meters) return 0;
-        var meter = (HaloMeter)(field - HaloDeskField.Network);
-        int index = Array.FindIndex(meters, r => r.Meter == meter);
-        return index < 0 ? 0 : Details + 10 + index;
-    }
 
     private string? Single(int page) => page switch
     {
         >= Details => NeedsDesk ? Desk.Page(page - Details) : null,
-        1 when Combined && Computer is { } load => $"CPU {load.Cpu}% 内存 {load.Memory}%",
         1 when Computer is { } cpu => $"CPU {cpu.Cpu}%",
         2 when Computer is { } memory => $"内存 {memory.Memory}%",
         >= 7 => Phrases[page - 7],
@@ -120,36 +107,70 @@ internal sealed class HaloClockHome
         _ => null
     };
 
-    private (int Left, int Right, string? Text) Pair()
+    // 用原读数标识和段号固定页面，其他采样增减时不会切到另一台设备。
+    private IEnumerable<(int Id, int Part)> Pages()
     {
-        if (!NeedsDesk || Desk.Template != 3 || Desk.Pair is not { } fields || !fields.Valid()) return default;
-        int left = FieldPage(fields.Left), right = FieldPage(fields.Right);
-        if (left == 0 || right == 0) return default;
-        string joined = $"{Single(left)}  {Single(right)}";
-        var prefix = _theme!.Face == 2 ? "12:00PM  " : "00:00  ";
-        // 自选合页按月日两侧各两格预留空间。更窄的间距只用于拆开后的单页和电脑状态。
-        if (_theme.Date) prefix += "12/31  ";
-        return FitsFrame(prefix + joined) ? (left, right, joined) : default;
+        foreach (int page in SinglePages())
+        {
+            yield return (page, 0);
+            if (Single(page) is { } value && Overflow(page, value) is { } parts)
+                for (int i = 1; i < parts.Length; i++) yield return (page, i);
+        }
     }
 
-    private IEnumerable<int> Pages()
+    private string? Content()
     {
-        var pair = Pair();
-        if (pair.Text != null) yield return PairPage;
-        foreach (var page in SinglePages())
-            if (page != pair.Left && page != pair.Right) yield return page;
+        int page = CurrentPage;
+        if (Single(page) is not { } value) return null;
+        return Overflow(page, value) is { } parts ? parts.ElementAtOrDefault(_part) : _part == 0 ? value : null;
     }
 
-    private IEnumerable<int> SinglePages()
+    private string[]? Overflow(int page, string value)
+    {
+        if (_theme?.Date != true) return null;
+        var prefix = _theme.Face == 2 ? "12:00AM  周一 01/01 " : "00:00  周一 01/01 ";
+        if (FitsFrame(prefix + value)) return null;
+
+        int space = value.IndexOf(' ');
+        if (page == Details + 8 && space > 0)
+            return [value[..space] + " 日程", .. Split(value[(space + 1)..], prefix)];
+        if (page >= Details + 10 && Desk.Meters![page - Details - 10].Meter is HaloMeter.Network or HaloMeter.Disk)
+        {
+            int boundary = value.LastIndexOf(' ');
+            if (boundary > 0 && boundary + 1 < value.Length)
+                return [value[..boundary] + "/s", value[(boundary + 1)..].Insert(1, " ")];
+        }
+        if (page == Details + 7 && value.StartsWith("今日 ") && FitsFrame(prefix + value[3..])) return [value[3..]];
+        return Split(value, prefix).ToArray();
+    }
+
+    private IEnumerable<int> SinglePages(int start = 0)
     {
         if (_theme == null) yield break;
-        if (NeedsDesk && Desk.Template == 2 && Desk.Agenda != null) yield return Details + 8;
-        foreach (char c in _theme.Order)
+        bool legacy = _theme.Order.Length == HaloClockTheme.DefaultOrder.Length;
+        if (legacy && start == 0 && NeedsDesk && Desk.Template == 2 && Desk.Agenda != null) yield return Details + 8;
+        for (int n = start; n < _theme.Order.Length; n++)
         {
-            int slot = c - '0';
-            for (int i = 0; i < Count(slot); i++) yield return slot + i;
+            int slot = HaloClockTheme.Slot(_theme.Order[n]);
+            if (!_theme.Selected(slot)) continue;
+            if (slot <= 7)
+            {
+                for (int i = 0; i < Count(slot); i++) yield return slot + i;
+            }
+            else if (slot < HaloClockTheme.FirstMeter)
+            {
+                int field = slot switch { 8 => 8, 9 => 7, _ => 9 };
+                if (Desk.Page(field) != null) yield return Details + field;
+            }
+            else if (Desk.Meters is { } meters)
+            {
+                var kind = (HaloMeter)(slot - HaloClockTheme.FirstMeter);
+                for (int i = 0; i < meters.Length; i++)
+                    if (meters[i].Meter == kind) yield return Details + 10 + i;
+            }
         }
-        if (!NeedsDesk) yield break;
+        // 实验区可独立预览旧七项主题，仍沿用采样器给出的监测顺序。
+        if (!legacy || !NeedsDesk) yield break;
         if (Desk.Template != 2 && Desk.Agenda != null) yield return Details + 8;
         if (Desk.Range != null && _theme.Visible(3)) yield return Details + 7;
         if (Desk.Rain != null && _theme.Visible(3)) yield return Details + 9;
@@ -162,7 +183,6 @@ internal sealed class HaloClockHome
     {
         get
         {
-            if (_page == PairPage && Desk.Pair != _pair) return 0;
             if (_page < Details + 10) return _page;
             if (Desk.Meters is not { } pages) return 0;
             int index = Array.FindIndex(pages, p => p.Key == _meter);
@@ -170,29 +190,35 @@ internal sealed class HaloClockHome
         }
     }
 
-    private int NextPage()
+    private (int Id, int Part) NextPage()
     {
         int current = CurrentPage;
-        var first = 0;
+        (int Id, int Part) first = default;
         bool found = false;
-        foreach (int id in Pages())
+        foreach (var id in Pages())
         {
-            if (first == 0) first = id;
+            if (first == default) first = id;
             if (found) return id;
-            found = id == current;
+            found = id == (current, _part);
         }
         // 旧数据失效也要从原槽位向后找，而不是跳到自定义顺序的开头。
-        if (!found && first != PairPage && _page is >= 1 and <= 6 && _theme != null)
+        if (!found && _page != 0 && _theme != null)
         {
-            int start = _theme.Order.IndexOf((char)('0' + _page));
-            for (int i = start + 1; i < _theme.Order.Length; i++)
-                if (Count(_theme.Order[i] - '0') > 0) return _theme.Order[i] - '0';
-            foreach (int id in Pages()) if (id >= Details && !(id == Details + 8 && Desk.Template == 2)) return id;
+            int slot = _page switch
+            {
+                >= Details + 10 when _meter is { } key => HaloClockTheme.FirstMeter + (int)key.Meter,
+                Details + 7 => 9, Details + 8 => 8, Details + 9 => 10,
+                _ => Math.Min(7, _page)
+            };
+            int start = _theme.Order.IndexOf(HaloClockTheme.AllSlots[slot - 1]);
+            if (start >= 0)
+                foreach (var page in SinglePages(start + 1)) return (page, 0);
         }
         return first;
     }
 
-    internal static readonly string[] Labels = ["CPU", "内存", "天气", "纪念日", "开机时长", "电量", "短句"];
+    internal static readonly string[] Labels = ["CPU", "内存", "天气", "纪念日", "开机时长", "电量", "短句",
+        "日程", "今日高低温", "降水概率", .. HaloMeterPlan.Labels];
     internal string RotationSummary()
     {
         if (_theme == null) return "";
@@ -200,26 +226,39 @@ internal sealed class HaloClockHome
         List<string> skipped = [];
         foreach (var c in _theme.Order)
         {
-            var slot = c - '0';
+            var slot = HaloClockTheme.Slot(c);
+            if (slot > 7) continue;
             var count = Count(slot);
             if (count > 0 || !_theme.Visible(slot)) continue;
             if (slot == 7 && _theme.Phrases) skipped.Add("未填写短句");
             if (slot is >= 3 and <= 6 && NeedsDesk)
                 skipped.Add(slot switch { 3 => "天气未启用或已过期", 4 => "无纪念日", 5 => "开机时长未启用", _ => "电量未启用或无电池" });
         }
-        var next = NextPage();
-        string label = next switch { PairPage => "自选合页", Details + 7 => "高低温", Details + 8 => "日程", Details + 9 => "降水", >= Details + 10 => "监测", 0 => "", _ => Labels[Math.Min(7, next) - 1] };
+        var next = NextPage().Id;
+        string label = next switch { Details + 7 => "高低温", Details + 8 => "日程", Details + 9 => "降水", >= Details + 10 => "监测", 0 => "", _ => Labels[Math.Min(7, next) - 1] };
         var text = pages < 2 ? "常显" : $"{pages} 页 · 一轮 {pages * RotationSeconds} 秒 · 下一页 {label}";
         if (Pinned) text = "已固定 · " + text;
         return skipped.Count == 0 ? text : text + " · 跳过：" + string.Join("、", skipped);
     }
 
-    public string Render(HaloClockTheme theme, DateTime local, long now)
+    internal void SetPeriod(bool? dayPeriod)
     {
+        if (dayPeriod is bool period && _dayPeriod is bool previous && period != previous)
+        {
+            // 日夜切换清掉固定页，避免旧时段的读数选择带入新主题。
+            Auto();
+            _until = 0;
+        }
+        if (dayPeriod.HasValue) _dayPeriod = dayPeriod;
+    }
+
+    public string Render(HaloClockTheme theme, DateTime local, long now, bool? dayPeriod = null, string? notice = null)
+    {
+        SetPeriod(dayPeriod);
         if (!Pinned && (_theme != theme || now >= _until + 30_000))
         {
             _theme = theme;
-            _page = 0;
+            _page = _part = 0;
         }
         var face = _theme?.Face ?? 0;
         var clock = local.ToString(face == 2 ? "hh:mmtt" : "HH:mm", CultureInfo.InvariantCulture);
@@ -228,15 +267,14 @@ internal sealed class HaloClockHome
             Layout = Protocol.Layout.Left;
             return clock + "  " + timer;
         }
-        var pair = Pair();
-        var current = CurrentPage;
-        string? Content(int page) => page == PairPage ? (_pair == Desk.Pair ? pair.Text : null) : Single(page);
-        // 固定时如原组合已失效，只留时间和日期。恢复轮播后按当前数据拆成两页。
-        if (!Pinned && (now >= _until || current == 0 || Content(current) == null ||
-            current == pair.Left || current == pair.Right)) Next(now);
-        var right = Content(CurrentPage) ?? "";
-        // 固定页跨时段时仍使用原主题。带内容时固定左端，避免轮换长短不同的文字让时间跳动。
-        Layout = _theme is { CenterTimeOnly: true, Date: false } && right.Length == 0
+        var content = Content();
+        if (!Pinned && (now >= _until || content == null))
+        {
+            Next(now);
+            content = Content();
+        }
+        var right = notice ?? content ?? "";
+        Layout = _theme is { CenterTimeOnly: true } && right.Length == 0
             ? Protocol.Layout.Center : Protocol.Layout.Left;
         string Join(string value) => value.Length == 0 ? clock : clock + "  " + value;
         if (_theme?.Date != true) return Join(right);
@@ -249,18 +287,20 @@ internal sealed class HaloClockHome
         };
         var full = Join(right.Length == 0 ? prefix : prefix + (face == 2 ? "  " : "    ") + right);
         if (FitsFrame(full)) return full;
-        var compact = Join(date + "  " + right);
-        if (FitsFrame(compact)) return compact;
-        // 最长的进行中日程需要 17 格，双向速率和满载的电脑状态需要 18 格。
-        var tight = Join(date + " " + right);
-        if (FitsFrame(tight)) return tight;
-        var minimal = $"{clock} {date} {right}";
-        return FitsFrame(minimal) ? minimal : Join(date);
+        var tight = Join(prefix + " " + right);
+        return FitsFrame(tight) ? tight : Join(prefix);
+    }
+
+    public static string Stamp(double ms)
+    {
+        var seconds = (int)Math.Clamp(double.IsFinite(ms) ? ms / 1000 : 0, 0, 359999);
+        return seconds >= 3600 ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}"
+            : $"{seconds / 60:00}:{seconds % 60:00}";
     }
 
     private static bool FitsFrame(string frame) =>
         Protocol.DisplayWidth(frame) <= Protocol.LineCells && Protocol.FitsSinglePacket(frame);
-    // 只在短句变化时分页，同时核对屏宽和 UTF-8 报文上限。
+    // 分页同时核对屏宽和 UTF-8 报文上限。
     private static IEnumerable<string> Split(string phrase, string prefix)
     {
         var part = "";
@@ -358,12 +398,6 @@ internal sealed class HaloClockHome
 
     public static string Progress(DateTime local, double positionMs, double durationMs)
     {
-        static string Stamp(double ms)
-        {
-            var seconds = (int)Math.Clamp(double.IsFinite(ms) ? ms / 1000 : 0, 0, 359999);
-            return seconds >= 3600 ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}"
-                : $"{seconds / 60:00}:{seconds % 60:00}";
-        }
         return Format(local, durationMs > 0 && double.IsFinite(durationMs)
             ? $"{Stamp(Math.Min(positionMs, durationMs))}/{Stamp(durationMs)}" : Stamp(positionMs));
     }

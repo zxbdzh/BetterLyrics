@@ -1,4 +1,6 @@
+using BetterLyrics.Core.Models.Settings;
 using System;
+using System.Linq;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -38,6 +40,60 @@ internal sealed record HaloDeskOptions(HaloPlace? Place = null, DateOnly? Annive
     public bool Valid() => MeterPlan?.Valid() != false && Template is >= 0 and <= 3 &&
         (Template == 3 ? Pair?.Valid() == true : Pair?.Valid() != false) && Place?.Valid() != false && Label != null && Label.Length <= 8 &&
         Protocol.DisplayWidth(Label) <= 6 && HaloClockHome.Fits(Label);
+
+    public bool Allows(HaloMeter meter) => (MeterPlan?.Includes(meter) ?? true) && (meter switch
+    {
+        HaloMeter.Fps => Game,
+        HaloMeter.Controller or HaloMeter.Battery => Peripherals,
+        _ => Hardware
+    });
+
+    // 权限是上限。即使另一时段允许监测，本时段没选的读数也不采集。
+    internal HaloDeskOptions ForTheme(HaloClockTheme theme)
+    {
+        int hidden = theme.Desk ? theme.Hidden >> (HaloClockTheme.FirstMeter - 1) : 511;
+        var plan = MeterPlan ?? new();
+        hidden |= plan.Hidden;
+        return this with
+        {
+            Hardware = Hardware && (hidden & 0b001101111) != 0b001101111,
+            Peripherals = Peripherals && (hidden & 0b110000000) != 0b110000000,
+            Game = Game && (hidden & (1 << (int)HaloMeter.Fps)) == 0,
+            MeterPlan = plan with { Hidden = hidden }
+        };
+    }
+
+    internal HaloClockTheme Upgrade(HaloClockTheme theme)
+    {
+        if (theme.Order.Length == HaloClockTheme.AllSlots.Length) return theme;
+        var plan = MeterPlan ?? new();
+        var order = theme.Order + "89A" + string.Concat(plan.Order.Select(c => HaloClockTheme.AllSlots[10 + c - '0']));
+        int hidden = theme.Hidden;
+        if (!Uptime) hidden |= 1 << 4;
+        if (!Battery) hidden |= 1 << 5;
+        if (Place == null) hidden |= 1 << 2;
+        if (Anniversary == null) hidden |= 1 << 3;
+        if (!TemperatureRange || !theme.Visible(3)) hidden |= 1 << 8;
+        if (!Rain || !theme.Visible(3)) hidden |= 1 << 9;
+        for (int i = 0; i < plan.Order.Length; i++)
+            if (!Allows((HaloMeter)i)) hidden |= 1 << (10 + i);
+
+        // 旧版自选合页在最前，电脑合页在 CPU 的位置。只移动槽位，绝不借迁移打开数据源。
+        if (theme.Desk)
+        {
+            if (Template == 3 && Pair is { } pair)
+            {
+                const string fields = "12345698ABCDEFGH";
+                var first = fields[(int)pair.Left];
+                var second = fields[(int)pair.Right];
+                order = $"{first}{second}" + string.Concat(order.Where(c => c != first && c != second));
+            }
+            else if (Template == 1 && theme.Selected(1) && theme.Selected(2))
+                order = order.Replace("2", "").Replace("1", "12");
+            else if (Template == 2) order = "8" + order.Replace("8", "");
+        }
+        return theme with { Order = order, Hidden = hidden };
+    }
 
     public string Encode() => JsonSerializer.Serialize(this, HaloDeskJson.Default.HaloDeskOptions);
     public static HaloDeskOptions Decode(string? data)
@@ -206,13 +262,13 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
         }
     }
 
-    public HaloDeskPages Snapshot(DateTime local, long now, long utc, bool includePages, Func<int?>? battery = null)
+    public HaloDeskPages Snapshot(DateTime local, long now, long utc, bool includePages, Func<int?>? battery = null, HaloClockTheme? theme = null)
     {
         lock (_gate)
         {
             var timer = _timer?.Read(now);
             if (!includePages) return new(timer, null, null, null, null);
-            if (_options.Battery && now >= _batteryAt)
+            if (_options.Battery && theme?.Selected(6) != false && now >= _batteryAt)
             {
                 _batteryAt = now + 30_000;
                 _battery = battery?.Invoke();
@@ -223,7 +279,7 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
                 _options.Battery && _battery is >= 0 and <= 100 ? $"电量 {_battery}%" : null,
                 HaloMeeting.Next(_meetings, local),
                 _options.Rain && _weather?.Fresh(utc) == true && _weather.Rain is int chance ? $"3h 降水 {chance}%" : null,
-                _sensors.Sample(now, _options), _options.Template,
+                _sensors.Sample(now, theme == null ? _options : _options.ForTheme(theme)), _options.Template,
                 _options.TemperatureRange && _weather?.Fresh(utc) == true && utc < _weather.RangeUntil ? _weather.Range : null, _options.Pair);
         }
     }

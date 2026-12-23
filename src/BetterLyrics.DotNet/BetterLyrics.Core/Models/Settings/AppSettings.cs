@@ -35,7 +35,7 @@ public partial class AppSettings : ObservableObject
     public partial DiscordSettings DiscordSettings { get; set; } = new();
 
     [ObservableProperty]
-    public partial HaloPixelBarSettings HaloPixelBarSettings { get; set; } = new();
+    public partial HaloPixelBarSettings HaloPixelBarSettings { get; set; } = new() { ClockHome = HaloClockSettings.Information };
 
     [ObservableProperty]
     public partial LastFMSettings LastFMSettings { get; set; } = new();

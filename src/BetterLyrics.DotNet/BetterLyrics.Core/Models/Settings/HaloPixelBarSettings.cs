@@ -25,6 +25,8 @@ public partial class HaloPixelBarSettings : ObservableObject
     [ObservableProperty] public partial int TypewriterSpeed { get; set; } = 100;
     [ObservableProperty] public partial bool TypewriterSync { get; set; } = true;
     [ObservableProperty] public partial int LatencyCompMs { get; set; } = 100;
+    // 整句与分页共用校准，正值提前。旧逐字补偿不参与迁移。
+    [ObservableProperty] public partial int SyncOffsetMs { get; set; }
     [ObservableProperty] public partial int TextAlignment { get; set; }
     [ObservableProperty] public partial bool DuetAlignment { get; set; } = true;
     [ObservableProperty] public partial bool ShowCountdown { get; set; } = true;
@@ -47,15 +49,26 @@ public sealed record HaloRhythmSettings
 public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bool Phrases = false, bool Reminders = false)
 {
     // 不改变旧配置的对齐方式或提高设备写入频率。
-    // 七个稳定槽位；旧版、重复或损坏的顺序回退到原排列，不改变原来的总开关。
+    // 旧顺序仍可读。升级时结合本机的合页与监测偏好，再补齐日程、温度、降水和九类读数。
     public const string DefaultOrder = "1234567";
+    public const string AllSlots = DefaultOrder + "89ABCDEFGHIJ";
+    public const int FirstMeter = 11;
+    public const int DeskMask = ((1 << 19) - 1) & ~0b1000011;
+    public static int Slot(char key) => AllSlots.IndexOf(key) + 1;
     public string Order
     {
         get;
-        init => field = value is { Length: 7 } && DefaultOrder.All(value.Contains) ? value : DefaultOrder;
+        init => field = value != null && (value.Length == DefaultOrder.Length && DefaultOrder.All(value.Contains)
+            || value.Length == AllSlots.Length && AllSlots.All(value.Contains)) ? value : DefaultOrder;
     } = DefaultOrder;
-    public int Hidden { get; init => field = value & 127; }
+    public int Hidden { get; init => field = value & ((1 << AllSlots.Length) - 1); }
     public bool Visible(int slot) => (Hidden & (1 << (slot - 1))) == 0;
+    public bool Selected(int slot) => Visible(slot) && (slot switch
+    {
+        1 or 2 => Computer,
+        7 => Phrases,
+        _ => Desk
+    });
     public bool Desk { get; init; }
     public int Face { get; init => field = Math.Clamp(value, 0, 4); }
     public bool CenterTimeOnly { get; init; }
@@ -69,6 +82,12 @@ public sealed record HaloClockTheme(bool Date = false, bool Computer = false, bo
 // 整份替换：编辑和预览期间不触发保存，也不会将未确认的内容发到音响。
 public sealed record HaloClockSettings
 {
+    public static HaloClockSettings Information { get; } = new()
+    {
+        Enabled = true,
+        Day = new(Date: true, Computer: true) { Order = HaloClockTheme.AllSlots, RotationSeconds = 10 },
+        Night = new(Date: true) { Order = HaloClockTheme.AllSlots, CenterTimeOnly = true, RotationSeconds = 10 }
+    };
     public bool Enabled { get; init; }
     public TimeSpan DayStart { get; init; } = TimeSpan.FromHours(8);
     public TimeSpan NightStart { get; init; } = TimeSpan.FromHours(22);

@@ -45,6 +45,16 @@ internal sealed class HaloScreenSimulator : IDisposable
     public int HoldSecondsLeft { get; private set; }
     public HaloClockHome Home => _display.Home;
 
+    // 预览只需一份固定读数，由正式轮播逻辑决定顺序和分屏，不读取日历、外设或性能计数器。
+    internal static readonly HaloDeskPages ExampleDesk = new(null, "晴 26°C", "纪念日-7天", "开机 3h20", "电量 85%",
+        "15:00 示例项目会", "3h 降水 20%",
+        [
+            new(HaloMeter.Network, "下 128.5M 上12.4M/s"), new(HaloMeter.Disk, "读 256.2M 写28.5M/s"),
+            new(HaloMeter.Gpu, "GPU 28%"), new(HaloMeter.Memory, "显存 2.4G"), new(HaloMeter.Fps, "FPS 60"),
+            new(HaloMeter.CpuTemperature, "CPU温度 52°C"), new(HaloMeter.GpuTemperature, "GPU温度 60°C"),
+            new(HaloMeter.Controller, "XInput1 充足"), new(HaloMeter.Battery, "耳机1 83%")
+        ], Range: "18~26°C");
+
     public HaloScreenSimulator(HaloPixelBarSettings settings, HaloClockSettings clock, string[] phrases,
         HaloPreviewScene scene, long now, HaloRehearsal? rehearsal = null)
     {
@@ -100,6 +110,30 @@ internal sealed class HaloScreenSimulator : IDisposable
         ]));
     }
 
+    internal (int Start, int End)? FindClip(int scene, int clip)
+    {
+        SyncPreferences();
+        return _display.FindClip(scene, clip, LengthMs);
+    }
+
+    // 试调的时间来自独立时间轴。定格不等于暂停，拖动和对比也不改变真实播放进度。
+    internal HaloScreenFrame RenderAt(DateTime local, long now, int position, int? pausedFor = null)
+    {
+        SyncPreferences();
+        _demo.ClockHome = _clock;
+        if (_restartLine || position < PositionMs || pausedFor != null) _display.Reset();
+        _restartLine = false;
+        PositionMs = position;
+        long at = now - (pausedFor ?? 0);
+        _display.Update(position, at, true, localTime: local);
+        if (pausedFor.HasValue)
+        {
+            _display.Update(position, at, false, localTime: local);
+            _display.Update(position, now, false, localTime: local);
+        }
+        return _screen.Frame;
+    }
+
     private void SyncPreferences()
     {
         _demo.PauseReturnSeconds = _source.PauseReturnSeconds;
@@ -111,6 +145,7 @@ internal sealed class HaloScreenSimulator : IDisposable
         _demo.TypewriterSpeed = _source.TypewriterSpeed;
         _demo.TypewriterSync = _source.TypewriterSync;
         _demo.LatencyCompMs = _source.LatencyCompMs;
+        _demo.SyncOffsetMs = _source.SyncOffsetMs;
         _demo.AutoScroll = _source.AutoScroll;
         _demo.ScrollThreshold = _source.ScrollThreshold;
         _demo.AlternateSplit = _source.AlternateSplit;
@@ -189,13 +224,13 @@ internal sealed class HaloScreenSimulator : IDisposable
             var theme = night ? _clock.Night : _clock.Day;
             if (!ReferenceEquals(_clock.At(local.TimeOfDay), theme))
                 local = local.Date + (night ? _clock.NightStart : _clock.DayStart);
-            _display.ShowHome(theme, local, now);
+            _display.ShowHome(theme, local, now, dayPeriod: !night);
         }
         else
         {
             var text = _scene switch
             {
-                HaloPreviewScene.Progress => HaloClockHome.Progress(local, 135000 + elapsed % 135000 / 5000 * 5000, 270000),
+                HaloPreviewScene.Progress => HaloClockHome.Progress(local, 135000 + elapsed % 135000 / 1000 * 1000, 270000),
                 HaloPreviewScene.Reminder => TryReminder(local),
                 HaloPreviewScene.Herdr => HaloClockHome.Reminder(local, LiveCount),
                 _ => "—"

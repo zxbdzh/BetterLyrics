@@ -30,6 +30,9 @@ public sealed class DisplayEngine : IDisposable
     private long _previewUntil;
     public bool IsPreviewing => _preview.HasValue;
     public bool HasYielded { get; private set; }
+    internal bool Uncertain { get; private set; }
+    internal Protocol.ScreenState? Expected { get { lock (_sync) return _expected; } }
+    private readonly bool _takeover;
     private bool _disposed;
     private Protocol.ScreenState? _expected;
     private bool _watchScreen;
@@ -38,11 +41,12 @@ public sealed class DisplayEngine : IDisposable
     private (object Connection, long Due)? _screenRecheck;
     internal Func<long> ScreenTicks { get; init; } = static () => Environment.TickCount64;
 
-    public DisplayEngine(IHaloPixelBarDevice device, HaloPixelBarSettings settings)
+    public DisplayEngine(IHaloPixelBarDevice device, HaloPixelBarSettings settings, bool takeover = false)
     {
         _device = device;
         _settings = settings;
-        _watchScreen = settings.ClockHome is { Enabled: true, IsValid: true };
+        _takeover = takeover;
+        _watchScreen = takeover || settings.ClockHome is { Enabled: true, IsValid: true };
     }
 
     public void UpdateSettings(HaloPixelBarSettings settings)
@@ -76,7 +80,7 @@ public sealed class DisplayEngine : IDisposable
         }
     }
 
-    public void ShowText(string text, Protocol.Layout? layout = null, bool fixedLine = false)
+    public void ShowText(string text, Protocol.Layout? layout = null, bool fixedLine = false, bool holdPlayback = false)
     {
         lock (_sync)
         {
@@ -98,7 +102,7 @@ public sealed class DisplayEngine : IDisposable
             else
             {
                 if (!WriteLayout(layout ?? GetStaticLayout())) return;
-                WriteText(_lastText);
+                WriteText(_lastText, holdPlayback);
             }
         }
     }
@@ -130,7 +134,9 @@ public sealed class DisplayEngine : IDisposable
             {
                 if (now.HasValue && now.Value < _previewUntil) return false;
                 // 接管或读回失败后禁止重发，直至用户主动恢复控制。
-                HasYielded = _device.ReadScreen() != expected;
+                var actual = _device.ReadScreen();
+                HasYielded = actual != expected;
+                Uncertain = actual == null;
                 _checkAt = ScreenTicks() + 1000;
                 _preview = null;
             }
@@ -508,11 +514,11 @@ public sealed class DisplayEngine : IDisposable
         _ => Protocol.Layout.Center
     };
 
-    private void WriteText(string text)
+    private void WriteText(string text, bool holdPlayback = false)
     {
         // 排队中的歌词可能还没发送首字，暂停时不能把前奏倒数当成已显示的歌词。
         if (EnsureOpen() && CheckScreen() && WritePacket(Protocol.BuildTextPacket(text)))
-            _hasLyricText = !double.IsNaN(_lastLineStartMs);
+            _hasLyricText = holdPlayback || !double.IsNaN(_lastLineStartMs);
     }
 
     private bool WriteLayout(Protocol.Layout layout) => WriteScreen(Protocol.BuildLayoutPacket(layout));
@@ -546,7 +552,19 @@ public sealed class DisplayEngine : IDisposable
         _previousLayout = target.Mode == 2 && _expected is { Category: 0 } old
             ? (old, now + 250) : null;
         _expected = target;
-        if (target.Mode == 1 && _settings.ClockHome is not { Enabled: true, IsValid: true }) _watchScreen = false;
+        if (_takeover && target is { Mode: 1, Category: 0, Style: 0xff })
+        {
+            // FF 只表示沿用音响钟面，不能当成跨重启匹配任意钟面的凭据。
+            var actual = _device.ReadScreen();
+            if (actual is not { Mode: 1, Category: 0, Style: <= 10 })
+            {
+                HasYielded = true;
+                Uncertain = actual == null || actual is { Mode: 2 };
+                return false;
+            }
+            _expected = actual;
+        }
+        if (!_takeover && target.Mode == 1 && _settings.ClockHome is not { Enabled: true, IsValid: true }) _watchScreen = false;
         _checkAt = now + 1000;
         return true;
     }
@@ -557,6 +575,7 @@ public sealed class DisplayEngine : IDisposable
         if (_watchScreen)
         {
             HasYielded = true;
+            Uncertain = true;
             Reset();
         }
         return false;
@@ -571,10 +590,12 @@ public sealed class DisplayEngine : IDisposable
             var now = ScreenTicks();
             if (now < pending.Due) return false;
             _screenRecheck = null;
-            if (now - pending.Due > 500 || !ReferenceEquals(pending.Connection, _device.ConnectionId) ||
-                _device.ReadScreen() != _expected || !ReferenceEquals(pending.Connection, _device.ConnectionId))
+            var same = now - pending.Due <= 500 && ReferenceEquals(pending.Connection, _device.ConnectionId);
+            var actual = same ? _device.ReadScreen() : null;
+            if (actual != _expected || !ReferenceEquals(pending.Connection, _device.ConnectionId))
             {
                 HasYielded = true;
+                Uncertain = actual == null || !ReferenceEquals(pending.Connection, _device.ConnectionId);
                 return false;
             }
             _checkAt = now + 2000;
@@ -591,11 +612,11 @@ public sealed class DisplayEngine : IDisposable
             // 尚未连接过设备时等待首次接入，不把离线启动误报成手动接管。
             if (!_device.IsConnected && _expected == null) return false;
             var actual = _device.ReadScreen();
-            // 沿用音响样式的 FF 是指令占位值，首次读到具体时钟编号后锁定该编号。
+            // 旧存档里若只有 FF，必须由用户明确恢复接管。
             var valid = _expected switch
             {
                 null => actual is { Mode: 1, Category: 0, Style: <= 10 },
-                { Mode: 1, Category: 0, Style: 0xff } => actual is { Mode: 1, Category: 0, Style: <= 10 },
+                { Mode: 1, Category: 0, Style: 0xff } => !_takeover && actual is { Mode: 1, Category: 0, Style: <= 10 },
                 _ => actual == _expected
             };
             var now = ScreenTicks();
@@ -609,13 +630,41 @@ public sealed class DisplayEngine : IDisposable
                     _device.ConnectionId is { } connection)
                     _screenRecheck = (connection, now + 100);
                 else
+                {
                     HasYielded = true;
+                    Uncertain = actual == null;
+                }
                 Reset();
                 return false;
             }
             _expected = actual;
             _checkAt = now + 2000;
             return true;
+        }
+    }
+
+    // 仅在已核对目标的连接上恢复。即使沿用内置钟也要尊重实体键换屏。
+    internal void RestoreOwnership(bool yielded, bool uncertain, Protocol.ScreenState? expected)
+    {
+        lock (_sync)
+        {
+            Reset();
+            _expected = expected;
+            _previousLayout = null;
+            _screenRecheck = null;
+            _checkAt = 0;
+            HasYielded = yielded || uncertain;
+            Uncertain = uncertain;
+        }
+    }
+
+    internal bool RecheckScreen()
+    {
+        lock (_sync)
+        {
+            if (_disposed || !Uncertain || !_device.IsConnected) return false;
+            HasYielded = Uncertain = false;
+            return CheckScreen(force: true);
         }
     }
 
@@ -627,6 +676,8 @@ public sealed class DisplayEngine : IDisposable
             Reset();
             _expected = actual;
             HasYielded = false;
+            Uncertain = false;
+            _checkAt = 0;
             return true;
         }
     }
@@ -650,7 +701,7 @@ public sealed class DisplayEngine : IDisposable
         lock (_sync)
         {
             if (_disposed) return;
-            if (EndPreview()) ShowClock();
+            if ((!_takeover || _expected.HasValue) && EndPreview()) ShowClock();
             _disposed = true;
             CancelPending();
             StopEffect();

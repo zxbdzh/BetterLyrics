@@ -400,6 +400,42 @@ public class HaloPixelBarTests
         Assert.DoesNotContain(device.Packets,
             packet => packet.SequenceEqual(Protocol.BuildLayoutPacket(Protocol.Layout.ScrollRight)));
     }
+    [Fact]
+    public async Task PlaybackLongLineUsesTimedStaticPages()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        var text = new string('花', 20);
+        display.SetLyrics(new([new() { PrimaryText = text, SourceEndMs = 10000 }]));
+
+        display.Update(0, 0, true, localTime: Daytime);
+        await device.WaitForTextAsync(text[..16]);
+        var mark = device.Packets.Count;
+        display.Update(4000, 4000, true, localTime: Daytime);
+        Assert.Equal(mark, device.Packets.Count);
+        display.Update(8000, 8000, true, localTime: Daytime);
+        await device.WaitForTextAsync(text[16..]);
+    }
+
+    [Fact]
+    public async Task SyncOffsetMovesLyricTimingWithoutMovingPlaybackPosition()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { SyncOffsetMs = 1000 };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "歌", DurationMs = 60000 });
+        display.SetLyrics(new([new() { PrimaryText = "第一句", StartMs = 5000 }]));
+
+        display.Update(1000, 0, true, localTime: Daytime);
+        await device.WaitForTextAsync("3");
+        settings.SyncOffsetMs = 0;
+        display.Update(1000, 1, true, rewind: true, localTime: Daytime);
+        await device.WaitForTextAsync("歌");
+    }
+
 
     [Fact]
     public async Task OversizedUtf8TextUsesSoftwareScrolling()
@@ -431,10 +467,12 @@ public class HaloPixelBarTests
             Enabled = true, NightStart = TimeSpan.FromHours(21),
             Night = new() { CenterTimeOnly = true, RotationSeconds = 15 }
         };
+        settings.SyncOffsetMs = 123;
         var saved = System.Text.Json.JsonSerializer.Serialize(settings, json);
         var restored = System.Text.Json.JsonSerializer.Deserialize(saved, json)!;
         Assert.Equal(11, restored.ClockStyle);
         Assert.Equal(0, restored.PauseReturnSeconds);
+        Assert.Equal(123, restored.SyncOffsetMs);
         Assert.Equal(settings.ClockHome, restored.ClockHome);
         Assert.DoesNotContain("IsValid", saved);
     }
@@ -588,7 +626,7 @@ public class HaloPixelBarTests
         display.Update(64000, 64000, true, locked: true);
         Assert.Equal(count, device.Packets.Count);
         display.Update(65000, 65000, true, localTime: Daytime.AddMinutes(1));
-        Assert.Equal("21:09  01:05/04:30", DecodeText(device.Packets.Last()));
+        Assert.Equal("夜航  01:05", DecodeText(device.Packets.Last()));
     }
 
     [Fact]
@@ -787,17 +825,20 @@ public class HaloPixelBarTests
         Assert.Equal("21:08  周五 12/20    起身喝水", DecodeText(device.Packets.Last()));
         display.Update(7000, 8000, true, localTime: Daytime);
         Assert.False(display.CanRun(HaloClockAction.Next));
-        display.Update(7000, 9000, false, localTime: Daytime.AddHours(1));
-        Assert.Equal("22:08  周五 12/20    起身喝水", DecodeText(device.Packets.Last()));
+        display.Update(7000, 9000, false, localTime: Daytime);
+        Assert.Equal("21:08  00:07", DecodeText(device.Packets.Last()));
+        Assert.True(display.Home.Pinned);
+        display.Update(7000, 19000, false, localTime: Daytime);
+        Assert.Equal("21:08  周五 12/20    起身喝水", DecodeText(device.Packets.Last()));
         Assert.Single(device.Packets, p => p[3] == 0xef);
         device.Screen = new(1, 0, 1);
         Assert.False(engine.CheckScreen(force: true));
-        display.Run(HaloClockAction.Auto, 9500);
+        display.Run(HaloClockAction.Auto, 19500);
         Assert.True(display.Home.Pinned);
         Assert.True(display.CanRun(HaloClockAction.Resume));
-        display.Run(HaloClockAction.Resume, 9600);
-        display.Run(HaloClockAction.Auto, 9700);
-        display.Update(7000, 9700, false, localTime: Daytime.AddHours(1));
+        display.Run(HaloClockAction.Resume, 19600);
+        display.Run(HaloClockAction.Auto, 19700);
+        display.Update(7000, 19700, false, localTime: Daytime.AddHours(1));
         Assert.Equal("22:08", DecodeText(device.Packets.Last()));
     }
 
@@ -941,7 +982,9 @@ public class HaloPixelBarTests
         using var reminder = new HaloScreenSimulator(settings, clock, [], HaloPreviewScene.Reminder, 0);
         using var progress = new HaloScreenSimulator(settings, clock, [], HaloPreviewScene.Progress, 0);
         Assert.Equal("21:08  待处理 2", reminder.Render(Daytime, 0).Text);
-        Assert.Equal("21:08  02:15/04:30", progress.Render(Daytime, 4999).Text);
+        Assert.Equal("21:08  02:15/04:30", progress.Render(Daytime, 999).Text);
+        Assert.Equal("21:08  02:16/04:30", progress.Render(Daytime, 1000).Text);
+        Assert.Equal("21:08  02:19/04:30", progress.Render(Daytime, 4999).Text);
         Assert.Equal("21:08  02:20/04:30", progress.Render(Daytime, 5000).Text);
     }
 
@@ -1004,7 +1047,7 @@ public class HaloPixelBarTests
             await Task.Delay(10, timeout.Token);
             lyric = sim.Render(Daytime, 3000);
         }
-        Assert.Equal(("风把晚霞吹向海面", 128), (lyric.Text, lyric.Left));
+        Assert.Equal(("风把晚霞吹向海面", 64), (lyric.Text, lyric.Left));
         Assert.Equal(first, sim.Render(Daytime, HaloScreenSimulator.DemoDurationMs));
     }
 
@@ -1062,7 +1105,7 @@ public class HaloPixelBarTests
         source.LyricMode = 2;
         await WaitForDemoAsync(sim, 1000, new("deng ni kao an", Protocol.Layout.Right));
         source.DuetAlignment = false;
-        await WaitForDemoAsync(sim, 1000, new("deng ni kao an", Protocol.Layout.Left));
+        await WaitForDemoAsync(sim, 1000, new("deng ni kao an", Protocol.Layout.Center));
         source.DuetAlignment = true;
         source.LyricMode = 0;
         sim.Seek(17000, 1000);
@@ -1075,6 +1118,19 @@ public class HaloPixelBarTests
         Assert.Equal("3", sim.Render(Daytime, 7500).Text);
         source.ShowCountdown = false;
         Assert.Equal("夜航", sim.Render(Daytime, 7500).Text);
+        sim.TogglePause(7500);
+        Assert.Equal("夜航", sim.Render(Daytime, 7500).Text);
+        Assert.Equal(10, sim.HoldSecondsLeft);
+        Assert.EndsWith("CPU 18%", sim.Render(Daytime, 17500).Text);
+        Assert.Equal(0, sim.HoldSecondsLeft);
+    }
+
+    [Fact]
+    public void PausingACountdownReturnsToClockWithoutFreezingTheNumber()
+    {
+        var source = new HaloPixelBarSettings();
+        using var sim = new HaloScreenSimulator(source, source.ClockHome, [], HaloPreviewScene.Lyrics, 7500);
+        Assert.Equal("3", sim.Render(Daytime, 7500).Text);
         sim.TogglePause(7500);
         Assert.EndsWith("CPU 18%", sim.Render(Daytime, 7500).Text);
         Assert.Equal(0, sim.HoldSecondsLeft);
@@ -1273,7 +1329,7 @@ public class HaloPixelBarTests
         await device.WaitForTextAsync("靠岸");
         display.SetSong(new() { Title = "下一首" });
         Step(15000, 14100);
-        Assert.Equal("21:08  00:15", DecodeText(device.Packets.Last()));
+        Assert.Equal("下一首  00:15", DecodeText(device.Packets.Last()));
     }
 
     [Fact]
@@ -1310,7 +1366,25 @@ public class HaloPixelBarTests
         song.DurationMs = 270000;
         Play(3500);
         Play(7000);
-        Assert.Equal(["夜航", "夜航曲 - 乐队", "21:08  00:02", "21:08  00:02/04:30", "21:08  00:07/04:30"],
+        Assert.Equal(["夜航", "夜航曲 - 乐队", "夜航曲  00:02", "夜航曲  00:03", "夜航曲  00:07"],
+            device.Packets.Where(IsTextPacket).Select(DecodeText));
+    }
+
+    [Fact]
+    public void LateTitleUpdatesProgressWithoutGoingBackToTheOpening()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        var song = new SongInfo { DurationMs = 270000 };
+        display.SetSong(song);
+        display.Update(0, 0, true, localTime: Daytime);
+        song.Title = "夜航";
+        display.Update(500, 500, true, localTime: Daytime);
+        song.Artist = "乐队";
+        display.Update(1000, 1000, true, localTime: Daytime);
+        Assert.Equal(["21:08  00:00/04:30", "夜航  00:00", "夜航  00:01"],
             device.Packets.Where(IsTextPacket).Select(DecodeText));
     }
 
@@ -1331,8 +1405,8 @@ public class HaloPixelBarTests
         display.Update(3000, 10000, true, rewind: true, localTime: Daytime);
         display.SetSong(new() { Title = "清晨" });
         Play(135000);
-        Assert.Equal(["夜航", "21:08  00:02/04:30", "21:08  00:07/04:30", "21:08  00:09/04:30",
-            "21:08  00:03/04:30", "21:08  02:15"], device.Packets.Where(IsTextPacket).Select(DecodeText));
+        Assert.Equal(["夜航", "夜航  00:02", "夜航  00:06", "夜航  00:07", "夜航  00:09",
+            "夜航  00:03", "清晨  02:15"], device.Packets.Where(IsTextPacket).Select(DecodeText));
     }
 
     [Fact]
@@ -1358,7 +1432,7 @@ public class HaloPixelBarTests
         display.Update(14500, 24499, false, localTime: Daytime);
         Assert.Equal(["夜航", "3", "出发", "21:08  00:08", "3", "靠岸"], device.Packets.Where(IsTextPacket).Select(DecodeText));
         display.Update(14500, 24500, false, localTime: Daytime);
-        Assert.Equal("21:08  待处理 1", DecodeText(device.Packets.Last()));
+        Assert.Equal("21:08  周五 12/20    待处理 1", DecodeText(device.Packets.Last()));
         display.Update(14500, 24600, false, locked: true);
         Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
         display.Update(14500, 24700, false, localTime: Daytime);
@@ -1381,23 +1455,23 @@ public class HaloPixelBarTests
             new() { PrimaryText = "靠岸", StartMs = 16000 }
         ]));
         foreach (int pos in new[] { 0, 1999, 2000, 5000, 5200, 6000, 7000, 6800, 7999, 8000 })
-            display.Update(pos, pos, true);
+            display.Update(pos, pos, true, localTime: Daytime);
         await device.WaitForTextAsync("出发");
-        display.Update(10000, 10000, true);
-        display.Update(14100, 14100, true);
-        display.Update(16000, 16000, true);
+        display.Update(10000, 10000, true, localTime: Daytime);
+        display.Update(14100, 14100, true, localTime: Daytime);
+        display.Update(16000, 16000, true, localTime: Daytime);
         await device.WaitForTextAsync("靠岸");
-        display.Update(13000, 17000, true, rewind: true);
-        Assert.Equal(["夜航 - 乐队", "前奏", "3", "2", "1", "出发", "间奏", "2", "靠岸", "3"],
+        display.Update(13000, 17000, true, rewind: true, localTime: Daytime);
+        Assert.Equal(["夜航 - 乐队", "3", "2", "1", "出发", "21:08  00:10", "2", "靠岸", "3"],
             device.Packets.Where(IsTextPacket).Select(DecodeText));
     }
 
     [Theory]
-    [InlineData(null, true, false)]
-    [InlineData(4001, true, false)]
-    [InlineData(4000, false, false)]
-    [InlineData(4000, true, true)]
-    public async Task NeverInferBreakFromEstimatedEndsOrShortGaps(int? sourceEnd, bool countdown, bool expectBreak)
+    [InlineData(null, true, "长音")]
+    [InlineData(4001, true, "长音")]
+    [InlineData(4000, false, "21:08  00:09")]
+    [InlineData(4000, true, "1")]
+    public async Task NeverInferBreakFromEstimatedEndsOrShortGaps(int? sourceEnd, bool countdown, string expected)
     {
         using var device = new RecordingDevice();
         var settings = new HaloPixelBarSettings { ShowCountdown = countdown };
@@ -1407,10 +1481,10 @@ public class HaloPixelBarTests
             new() { PrimaryText = "长音", EndMs = 2000, SourceEndMs = sourceEnd },
             new() { PrimaryText = "下一句", StartMs = 10000 }
         ]));
-        display.Update(0, 0, true);
+        display.Update(0, 0, true, localTime: Daytime);
         await device.WaitForTextAsync("长音");
-        display.Update(9000, 9000, true);
-        Assert.Equal(expectBreak ? "1" : "长音", DecodeText(device.Packets.Last()));
+        display.Update(9000, 9000, true, localTime: Daytime);
+        Assert.Equal(expected, DecodeText(device.Packets.Last()));
     }
 
     [Fact]
@@ -1428,10 +1502,10 @@ public class HaloPixelBarTests
             new() { StartMs = 12000 },
             new() { PrimaryText = "再唱", StartMs = 21000 }
         ]));
-        display.Update(7500, 1, true);
+        display.Update(7500, 1, true, localTime: Daytime);
         await device.WaitForTextAsync("和声");
-        display.Update(13000, 2, true);
-        Assert.Equal("间奏", DecodeText(device.Packets.Last()));
+        display.Update(13000, 2, true, localTime: Daytime);
+        Assert.Equal("21:08  00:13", DecodeText(device.Packets.Last()));
     }
 
     [Fact]
@@ -1448,11 +1522,11 @@ public class HaloPixelBarTests
             new() { PrimaryText = "无", StartMs = 3000 }
         ]));
         foreach (var (time, text, layout) in new[] { (0, "你", Protocol.Layout.Left), (1000, "我", Protocol.Layout.Right),
-            (2000, "合", Protocol.Layout.Center), (3000, "无", Protocol.Layout.Right) })
+            (2000, "合", Protocol.Layout.Center), (3000, "无", Protocol.Layout.Center) })
         {
             display.Update(time, time, true);
             await device.WaitForTextAsync(text);
-            Assert.Equal(Protocol.BuildLayoutPacket(layout), device.Packets.ToArray()[^2]);
+            Assert.Equal(Protocol.BuildLayoutPacket(layout), device.Packets.Last(p => p[3] == 0xef));
         }
         Assert.Equal(2, settings.TextAlignment);
     }
@@ -1556,7 +1630,7 @@ public class HaloPixelBarTests
     }
 
     [Fact]
-    public async Task PauseBeforeFirstSyllableDoesNotHoldTheCountdown()
+    public async Task WholeLineAppearsAtLineStartAndPauseKeepsItInsteadOfTheCountdown()
     {
         using var device = new RecordingDevice();
         var settings = new HaloPixelBarSettings { TextAlignment = 1 };
@@ -1568,9 +1642,9 @@ public class HaloPixelBarTests
         display.Update(3500, 3500, true);
         await device.WaitForTextAsync("1");
         display.Update(4000, 4000, true);
-        await device.WaitForPacketAsync(p => p.SequenceEqual(Protocol.BuildLayoutPacket(Protocol.Layout.Left)));
+        await device.WaitForTextAsync("唱");
         display.Update(4100, 4100, false);
-        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        Assert.Equal("唱", DecodeText(device.Packets.Last()));
     }
 
     [Fact]
