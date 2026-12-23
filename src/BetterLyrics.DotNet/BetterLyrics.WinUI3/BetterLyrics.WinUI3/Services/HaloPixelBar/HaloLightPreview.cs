@@ -22,6 +22,29 @@ internal sealed class HaloLightPreview : IDisposable
     private byte[] _last;
     private byte[]? _pending;
     private long _lastPulseMs = -460;
+    private readonly byte _ceiling;
+    private bool _enterBreathing;
+    internal bool ManualChange { get; private set; }
+    internal bool Dimming { get; private set; }
+    internal byte[] Expected => (byte[])(_pending ?? _last).Clone();
+
+    // 还原指令可能丢失。仅在保留原快照的同一连接上接受完整匹配的上一步。
+    internal bool CanResumeRestore(byte[] actual) =>
+        IsRestoring && _pending != null && _last.AsSpan().SequenceEqual(actual);
+
+    // 仅供暂停更新后的只读复核。已让出的会话不会再走这里。
+    internal void ConfirmExpected(byte[] actual)
+    {
+        var applied = (_pending ?? _last).AsSpan().SequenceEqual(actual);
+        if (!applied && !CanResumeRestore(actual)) return;
+        if (IsRestoring) _stopped = false;
+        if (_pending == null) return;
+        if (applied) _last = _pending;
+        _pending = null;
+        _enterBreathing = false;
+    }
+    internal BetterLyrics.Core.Models.Domain.AppColor? CurrentColor => _last[1] == 3 && _last != _original
+        ? new(255, _last[SteadyRgb], _last[SteadyRgb + 1], _last[SteadyRgb + 2]) : null;
     private long _lastSmoothMs = -220;
     private int _pulses;
     private bool _bright;
@@ -29,7 +52,7 @@ internal sealed class HaloLightPreview : IDisposable
 
     internal HaloLightPreview(
         Func<byte[]> read, Action<byte[]> write, Func<long> elapsedMs,
-        long durationMs = 12000, int maxPulses = 12)
+        long durationMs = 12000, int maxPulses = 12, int? ceiling = null, byte[]? approved = null)
     {
         _read = read;
         _write = write;
@@ -37,11 +60,24 @@ internal sealed class HaloLightPreview : IDisposable
         _durationMs = durationMs;
         _maxPulses = maxPulses;
         _original = _last = (byte[])read().Clone();
-        // 只从已验证的呼吸模式进入恒亮。熄灯、未知布局或其他模式一律不接管。
-        _stopped = _original.Length != 44 || _original[0] != 0x13 || _original[1] != 1
-            || _original[41] != 1 || _original[19] != 0xff;
+        // 仅用户明确确认的完整快照可以从其他已开灯模式切入，仍须能恢复这份预设。
+        var mode = _original.Length == 44 ? _original[1] : 0;
+        _stopped = mode is < 1 or > 6 || _original[0] != 0x13 || _original[41] != 1 || _original[19] != 0xff;
         for (var i = 0; !_stopped && i < 7; i++)
             _stopped = _original[2 + i * 6] != i + 1;
+        if (_stopped) return;
+        if (ceiling is not null)
+        {
+            if (ceiling is not (0 or 20 or 40 or 60)) throw new ArgumentOutOfRangeException(nameof(ceiling));
+            _ceiling = (byte)(ceiling > 0 ? ceiling.Value : _original[6 * mode] >= 40 ? 40 : 20);
+        }
+        if (mode == 1) return;
+        if (ceiling == null || !_original.AsSpan().SequenceEqual(approved) || _original[6 * mode] is not (20 or 40 or 60))
+        {
+            _stopped = true;
+            return;
+        }
+        _enterBreathing = true;
     }
 
     internal bool CanControl => !_stopped;
@@ -73,7 +109,7 @@ internal sealed class HaloLightPreview : IDisposable
             // 限时短测不走这条路径。每 250 ms 取一次底色，允许少量调度抖动，不补写积压的帧。
             if (_maxPulses != int.MaxValue || frame.IsPulse || _bright) return HaloFrameDecision.Ignored;
             if (now - _lastSmoothMs < 220) return HaloFrameDecision.Spacing;
-            if (_last[1] == 3 && Math.Abs(frame.Color.R - _last[SteadyRgb]) < 3 &&
+            if (_last[1] == 3 && _last[18] == Brightness(frame) && Math.Abs(frame.Color.R - _last[SteadyRgb]) < 3 &&
                 Math.Abs(frame.Color.G - _last[SteadyRgb + 1]) < 3 && Math.Abs(frame.Color.B - _last[SteadyRgb + 2]) < 3)
                 return HaloFrameDecision.Ignored;
         }
@@ -88,12 +124,21 @@ internal sealed class HaloLightPreview : IDisposable
         if (!CheckFrameTime(now, capturedMs)) return HaloFrameDecision.Expired;
         if (frame.IsPulse && now - _lastPulseMs < 460) return HaloFrameDecision.Spacing;
 
+        // 构造时只读。第一帧再次核对连接和灯态后，才执行获准的模式切换。
+        if (_enterBreathing)
+        {
+            var breathing = (byte[])_original.Clone();
+            breathing[1] = 1;
+            if (!Change(breathing)) return HaloFrameDecision.Stopped;
+            _enterBreathing = false;
+            if (!CheckFrameTime(_elapsedMs(), capturedMs)) return HaloFrameDecision.Expired;
+        }
         var target = (byte[])_original.Clone();
         target[1] = 3;
         target[SteadyRgb] = frame.Color.R;
         target[SteadyRgb + 1] = frame.Color.G;
         target[SteadyRgb + 2] = frame.Color.B;
-        target[SteadyRgb + 3] = frame.Brightness;
+        target[SteadyRgb + 3] = Brightness(frame);
         if (!Change(target)) return HaloFrameDecision.Stopped;
         if (smooth) _lastSmoothMs = now;
         _bright = frame.IsPulse;
@@ -104,6 +149,29 @@ internal sealed class HaloLightPreview : IDisposable
         }
         else if (_pulses == _maxPulses) Dispose();
         return HaloFrameDecision.Verified;
+    }
+
+    private byte Brightness(HaloLightFrame frame)
+    {
+        if (_ceiling == 0) return frame.Brightness;
+        var color = frame.Color;
+        var peak = Math.Max(color.R, Math.Max(color.G, color.B));
+        return Math.Min(_ceiling, (byte)(peak >= 215 ? 60 : peak >= 128 ? 40 : 20));
+    }
+
+    internal bool IsDimmed => _pending == null && _last[18] == 20 && CurrentColor is { R: <= 30, G: <= 30, B: <= 30 };
+
+    // 只在切歌、暂停或断流的边沿调用一次；不能把积压的节奏帧当作过渡帧。
+    internal void Dim()
+    {
+        if (_stopped || _pending != null || _last == _original || _last[1] != 3 || IsDimmed) return;
+        var peak = Math.Max(_last[15], Math.Max(_last[16], _last[17]));
+        var dark = (byte[])_last.Clone();
+        for (var i = 15; i <= 17; i++) dark[i] = (byte)(dark[i] * 30 / Math.Max(30, (int)peak));
+        dark[18] = 20;
+        Dimming = true;
+        try { if (StillOwned()) Change(dark); }
+        finally { Dimming = false; }
     }
 
     private bool CheckFrameTime(long now, long capturedMs)
@@ -123,6 +191,7 @@ internal sealed class HaloLightPreview : IDisposable
             _last = _pending;
             return true;
         }
+        ManualChange = true;
         _stopped = true;
         return false;
     }
@@ -133,8 +202,10 @@ internal sealed class HaloLightPreview : IDisposable
         var presetOffset = 3 + (mode - 1) * 6;
         var packet = HaloLightReportEncoder.EncodePreset(mode, target.AsSpan(presetOffset, 5));
 
+        if (_last.AsSpan().SequenceEqual(target)) return true;
         _pending = target;
-        _write(packet);
+        try { _write(packet); }
+        catch (OperationCanceledException) { _pending = null; throw; }
         if (!StillOwned()) return false;
         // 仅当 44 字节仍与写前完全一致时再查一次，不重发。其他配置（含手动关灯）已在上面让控。
         if (_last != target && !StillOwned()) return false;
@@ -151,10 +222,10 @@ internal sealed class HaloLightPreview : IDisposable
         if (_last == _original && _pending == null) return;
         if (!StillOwned() || _last.AsSpan().SequenceEqual(_original)) return;
 
-        // 动态颜色没有固定白名单。先还原独立的恒亮预设，再切回呼吸，每一步都核对控制权。
+        // 恒亮模式单独记忆颜色。先还原它，再切回接管前的模式；每步都核对控制权。
         var saved = (byte[])_original.Clone();
         saved[1] = 3;
         if (!_last.AsSpan().SequenceEqual(saved) && !Change(saved)) return;
-        if (StillOwned()) Change(_original);
+        if (!_last.AsSpan().SequenceEqual(_original) && StillOwned()) Change(_original);
     }
 }

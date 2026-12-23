@@ -11,6 +11,136 @@ public sealed class HaloMusicLightSessionTests
     private static readonly byte[] Baseline = Convert.FromHexString(
         "13010166CCFF3C08020100003C0803C3B9FF3CFF040000003CFF050200003CFF060000003CFF07000001FFFF");
 
+    [Fact]
+    public void LateCoverFadesFromTheVisibleColorAndFixedColorNeverWaits()
+    {
+        AppColor blue = new(255, 0, 0, 240), orange = new(255, 240, 80, 0), fallback = new(255, 102, 204, 255);
+        var colors = new HaloCoverTransition(fallback, blue, true);
+        colors.Supply([new(255, 240, 240, 240)]);
+        Assert.Equal(blue, colors.At(10000));
+        Assert.Equal(blue, colors.At(12000));
+        var between = colors.At(13000);
+        Assert.Equal(HaloScore.Blend(blue, fallback, 0.5), between);
+        colors.Supply([orange]);
+        Assert.Equal(between, colors.At(13000));
+        Assert.Equal(orange, colors.At(15000));
+        var fixedColor = new HaloCoverTransition(orange, blue, false);
+        Assert.False(fixedColor.Waiting);
+        Assert.Equal(orange, fixedColor.At(10000));
+    }
+
+    [Theory]
+    [InlineData(20, 0, 20)]
+    [InlineData(60, 0, 40)]
+    [InlineData(60, 20, 20)]
+    [InlineData(20, 60, 60)]
+    public void ContinuousLightDimsWithoutRestoringAndNeverRaisesTheChosenLimit(byte original, int ceiling, byte expected)
+    {
+        var light = new FakeLight();
+        light.Change(6, original);
+        var before = light.Snapshot();
+        using var control = light.Continuous(ceiling);
+        Assert.False(control.IsDimmed);
+        control.Apply(new(new(255, 10, 50, 255), false), AudioTimeMs, true);
+        Assert.Equal(expected, light.Snapshot()[18]);
+        Assert.False(control.IsDimmed);
+        control.Dim();
+        Assert.True(control.IsDimmed);
+        control.Dim();
+        Assert.Equal(2, light.Attempts);
+        Assert.Equal(3, light.Snapshot()[1]);
+        Assert.Equal(30, light.Snapshot()[17]);
+        Assert.Equal(20, light.Snapshot()[18]);
+        control.Dispose();
+        Assert.Equal(before, light.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OtherPresetsNeedExactApprovalAndAUserChangeDuringPauseAlwaysWins(bool manual)
+    {
+        var light = new FakeLight();
+        light.Change(1, 2);
+        var before = light.Snapshot();
+        using var denied = light.Continuous(0, Baseline);
+        Assert.False(denied.CanControl);
+        using var control = light.Continuous(0, before);
+        Assert.True(control.CanControl);
+        Assert.Empty(light.Packets);
+        control.Apply(new(new(255, 0, 0, 240), false), AudioTimeMs, true);
+        Assert.Equal(new byte[] { 1, 3 }, light.Packets.Select(p => p[7]));
+        control.Dim();
+        if (manual) light.Change(41, 0);
+        control.Dispose();
+        Assert.Equal(manual, control.ManualChange);
+        if (manual) Assert.Equal(3, light.Attempts);
+        else Assert.Equal(before, light.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecheckingInterruptedRestoreNeverAdoptsTheIntermediatePreset(bool manual)
+    {
+        var light = new FakeLight();
+        var fail = true;
+        byte[] Read() => fail && light.Attempts == 2 ? throw new IOException("missing reply") : light.Snapshot();
+        using var preview = light.Open(Read);
+        preview.Apply(new(new(255, 1, 2, 3), false), AudioTimeMs);
+        Assert.Throws<IOException>(preview.Dispose);
+        Assert.Equal(3, light.Snapshot()[1]);
+        fail = false;
+        if (manual) light.Change(41, 0);
+        preview.ConfirmExpected(light.Snapshot());
+        preview.Dispose();
+        Assert.Equal(manual ? 2 : 3, light.Attempts);
+        if (manual) Assert.Equal(0, light.Snapshot()[41]);
+        else Assert.Equal(Baseline, light.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyAConfirmedIntermediateStateCanResumeTheMissingModeChange(bool manual)
+    {
+        var light = new FakeLight { FailAt = 3 };
+        using var preview = light.Open();
+        preview.Apply(new(new(255, 1, 2, 3), false), AudioTimeMs);
+        Assert.Throws<IOException>(preview.Dispose);
+        Assert.Equal(3, light.Attempts);
+        if (manual) light.Change(41, 0);
+        var state = light.Snapshot();
+        Assert.Equal(!manual, preview.CanResumeRestore(state));
+        preview.ConfirmExpected(state);
+        preview.Dispose();
+        Assert.Equal(manual ? 3 : 4, light.Attempts);
+        Assert.Equal(manual ? state : Baseline, light.Snapshot());
+        Assert.Equal(manual ? new byte[] { 3, 3 } : new byte[] { 3, 3, 1 }, light.Packets.Select(p => p[7]));
+    }
+
+    [Fact]
+    public async Task SongChangeStopsCaptureWithoutReleasingTheSharedLight()
+    {
+        var capture = new FakeCapture(44100);
+        var light = new FakeLight();
+        using var control = light.Continuous(20);
+        var cover = new TaskCompletionSource<IReadOnlyList<AppColor>?>();
+        using var session = new HaloMusicLightSession(1, () => control, new FakeCaptureFactory(capture),
+            _ => cover.Task, () => true, () => true, () => true, true, colors: new(new(255, 0, 60, 240), null, true));
+        session.Start();
+        Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
+        capture.Publish(new float[4096]);
+        Assert.True(await session.FirstVerifiedFrame.WaitAsync(TimeSpan.FromSeconds(3)));
+        session.Stop(HaloMusicLightStopReason.SongChanged);
+        Assert.Equal(HaloMusicLightStopReason.SongChanged, await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        cover.SetResult([new(255, 240, 0, 0)]);
+        Assert.True(capture.Disposed);
+        Assert.Single(light.Packets);
+        Assert.True(control.CanControl);
+        control.Dispose();
+        Assert.Equal(Baseline, light.Snapshot());
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -212,6 +342,7 @@ public sealed class HaloMusicLightSessionTests
         Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
         capture.Publish(new float[4096]);
         Assert.Equal(HaloMusicLightStopReason.LightNotConfirmed, await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.False(await session.FirstVerifiedFrame);
         Assert.Equal(1, light.Attempts);
         Assert.Equal(Baseline, light.Snapshot());
     }
@@ -271,6 +402,7 @@ public sealed class HaloMusicLightSessionTests
         Assert.False(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
         Assert.Equal(HaloMusicLightStopReason.DeviceUnavailable,
             await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.False(await session.FirstVerifiedFrame);
         Assert.False(capture.Started.Task.IsCompleted);
     }
 
@@ -418,6 +550,8 @@ public sealed class HaloMusicLightSessionTests
         internal HaloLightPreview Open(Func<byte[]>? read = null, Func<long>? clock = null) =>
             HaloLightPreview.ForCurrentSong(read ?? Snapshot, Write, clock ?? (() => AudioTimeMs));
 
+        internal HaloLightPreview Continuous(int ceiling, byte[]? approved = null) =>
+            new(Snapshot, Write, () => AudioTimeMs, long.MaxValue, int.MaxValue, ceiling, approved);
         internal byte[] Snapshot()
         {
             lock (_sync) return _state.ToArray();

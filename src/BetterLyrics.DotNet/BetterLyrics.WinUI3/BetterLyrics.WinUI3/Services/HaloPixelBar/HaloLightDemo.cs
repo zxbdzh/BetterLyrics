@@ -14,6 +14,21 @@ internal sealed class HaloLightDemo
     private const int LoopMs = 4000;
     private readonly List<(long Sample, HaloLightFrame Frame)> _changes = [];
 
+    // 日常试灯只采样这一帧。示例封面在最后两秒过渡，固定主色不随换歌改变。
+    internal static AppColor Trial(HaloRhythmSettings rhythm, int ceiling, int positionMs, bool paused)
+    {
+        var ms = Math.Max(0, positionMs) % 8000;
+        var color = rhythm.Accent;
+        var fade = rhythm.UseAccent ? 0 : Math.Max(0, ms - 6000) / 2000d;
+        var beat = ms is >= 2000 and < 4000 ? Math.Exp(-(ms % 500) / (rhythm.Response == 2 ? 260d : 140d)) : 0;
+        var energy = ms switch { < 2000 => 0.28, < 4000 => 0.38 + beat * 0.62, < 6000 => 0, _ => 0.7 };
+        var level = paused ? 0.12 : 0.12 + 0.88 * Math.Clamp(energy + (energy > 0 ? rhythm.Sensitivity / 42d : 0), 0, 1);
+        if (rhythm.Response == 1) level = 0.12 + (level - 0.12) * 0.35;
+        if (ceiling > 0) level *= ceiling / 60d;
+        byte Channel(int first, int next) => (byte)Math.Round((first + (next - first) * fade) * level);
+        return new(255, Channel(color.R, 252), Channel(color.G, 145), Channel(color.B, 63));
+    }
+
     public HaloLightDemo(AppColor accent, CancellationToken token, bool smooth = false, HaloRhythmSettings? rhythm = null)
     {
         token.ThrowIfCancellationRequested();

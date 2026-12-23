@@ -68,12 +68,50 @@ internal sealed class HaloMusicLightCaptureException(HaloMusicLightStopReason re
     internal HaloMusicLightStopReason Reason { get; } = reason;
 }
 
+// 由分析线程按取音时间选色，封面任务不能阻塞起音，也不能把上一首迟到的结果交给新会话。
+internal sealed class HaloCoverTransition(AppColor fallback, AppColor? previous, bool follow)
+{
+    private long? _started;
+    private long _fadeAt;
+    private AppColor _from = follow ? previous ?? fallback : fallback;
+    private AppColor _to = follow ? previous ?? fallback : fallback;
+    private AppColor? _cover;
+    public bool Waiting => follow && _cover == null;
+
+    public void Supply(IReadOnlyList<AppColor>? palette)
+    {
+        if (!Waiting || palette == null) return;
+        foreach (var c in palette)
+        {
+            var peak = Math.Max(c.R, Math.Max(c.G, c.B));
+            if (c.A == 0 || peak < 32 || peak - Math.Min(c.R, Math.Min(c.G, c.B)) < 16) continue;
+            _cover = c;
+            break;
+        }
+    }
+
+    public AppColor At(long now)
+    {
+        _started ??= now;
+        var target = _cover ?? (now - _started >= 2000 ? fallback : _to);
+        var current = HaloScore.Blend(_from, _to, (now - _fadeAt) / 2000d);
+        if (target != _to)
+        {
+            _from = current;
+            _to = target;
+            _fadeAt = now;
+        }
+        return current;
+    }
+}
+
 internal sealed class HaloMusicLightSession : IDisposable
 {
     private const int SampleRate = 44100;
     private const int ChannelCount = 2;
     private readonly int _processId;
     private readonly bool _smooth;
+    private readonly HaloCoverTransition? _colors;
     private readonly HaloRhythmSettings? _rhythm;
     private readonly Func<HaloLightPreview?> _createPreview;
     private readonly IHaloAudioCaptureFactory _captureFactory;
@@ -101,6 +139,8 @@ internal sealed class HaloMusicLightSession : IDisposable
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<HaloMusicLightStopReason> _completion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> _firstFrame =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<bool> _ready =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly object _lifecycle = new();
@@ -111,6 +151,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     private int _verifyPending;
     private long _epoch;
     private long _lastAudioAt;
+    private int _coverChanged = 1;
     private int _disposed;
 
     internal HaloMusicLightSession(
@@ -121,10 +162,11 @@ internal sealed class HaloMusicLightSession : IDisposable
         Func<bool> isSourceAlive,
         Func<bool> isDeviceAlive,
         Func<bool> isTrackCurrent,
-        bool smooth = false, HaloRhythmSettings? rhythm = null)
+        bool smooth = false, HaloRhythmSettings? rhythm = null, HaloCoverTransition? colors = null)
     {
         _processId = processId;
         _smooth = smooth;
+        _colors = colors;
         _rhythm = rhythm;
         _createPreview = createPreview;
         _captureFactory = captureFactory;
@@ -137,6 +179,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     internal Task<HaloMusicLightStopReason> Completion => _completion.Task;
     internal (HaloMusicLightStopReason Trigger, string Detail)? RestoreFailure { get; private set; }
     internal Task<bool> Ready => _ready.Task;
+    internal Task<bool> FirstVerifiedFrame => _firstFrame.Task;
     internal bool IsStopping => Volatile.Read(ref _stopReason) != 0;
     internal bool IsPaused => Volatile.Read(ref _paused) != 0;
     internal bool AcceptsAudio => !IsStopping && !IsPaused && Volatile.Read(ref _previewReadyFlag) != 0;
@@ -170,6 +213,11 @@ internal sealed class HaloMusicLightSession : IDisposable
         }
     }
 
+    // 写前查询可能跨过一次拖动；服务在与 Seek 相同的锁内、真正下发前再验一次。
+    private long _writingEpoch;
+    internal bool CanWriteFrame => !IsStopping && !IsPaused && Interlocked.Read(ref _epoch) == _writingEpoch;
+    internal void Seek() => Interlocked.Increment(ref _epoch);
+    internal void CoverChanged() => Interlocked.Exchange(ref _coverChanged, 1);
     internal void Stop(HaloMusicLightStopReason reason) => RequestStop(reason);
 
     public void Dispose()
@@ -200,7 +248,8 @@ internal sealed class HaloMusicLightSession : IDisposable
             IReadOnlyList<AppColor>? albumColors = null;
             try
             {
-                albumColors = await _getAlbumColors(_stop.Token).WaitAsync(_stop.Token).ConfigureAwait(false);
+                if (_colors == null)
+                    albumColors = await _getAlbumColors(_stop.Token).WaitAsync(_stop.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
             catch
@@ -225,7 +274,7 @@ internal sealed class HaloMusicLightSession : IDisposable
                 throw new HaloMusicLightCaptureException(HaloMusicLightStopReason.UnsupportedAudioFormat);
             capture.SamplesAvailable += OnSamplesAvailable;
             capture.Stopped += OnCaptureStopped;
-            var light = new HaloMusicLight(SampleRate, _smooth, _rhythm);
+            var light = new HaloMusicLight(SampleRate, _smooth, _rhythm, _colors != null);
             processor = Task.Run(() => ProcessAudioAsync(light, albumColors, _stop.Token));
             Interlocked.Exchange(ref _lastAudioAt, Environment.TickCount64);
             capture.Start();
@@ -250,6 +299,7 @@ internal sealed class HaloMusicLightSession : IDisposable
             await AwaitQuietlyAsync(monitor).ConfigureAwait(false);
             await AwaitQuietlyAsync(writer).ConfigureAwait(false);
             _ready.TrySetResult(false);
+            _firstFrame.TrySetResult(false);
 
             _stop.Dispose();
             _completion.TrySetResult((HaloMusicLightStopReason)Volatile.Read(ref _stopReason));
@@ -261,6 +311,13 @@ internal sealed class HaloMusicLightSession : IDisposable
     {
         var processedEpoch = -1L;
         var processedFrames = 0L;
+        long track = 0, sampleColorAt = 0;
+        Task<IReadOnlyList<AppColor>?>? cover = null;
+        async Task<IReadOnlyList<AppColor>?> PaletteAsync()
+        {
+            try { return await _getAlbumColors(token).ConfigureAwait(false); }
+            catch { return null; } // 封面缺失不影响当前曲目的节奏和备用色。
+        }
         await foreach (var chunk in _audio.Reader.ReadAllAsync(token).ConfigureAwait(false))
         {
             var epoch = Interlocked.Read(ref _epoch);
@@ -271,15 +328,32 @@ internal sealed class HaloMusicLightSession : IDisposable
                 return;
             }
             if (Volatile.Read(ref _previewReadyFlag) == 0) continue;
+            if (_colors?.Waiting == true)
+            {
+                // 切歌时第一轮取色可能返回空。等到新封面通知再取，不在每块音频上重复解码。
+                if (Interlocked.Exchange(ref _coverChanged, 0) != 0) cover = PaletteAsync();
+                if (cover?.IsCompleted == true)
+                {
+                    _colors.Supply(await cover.ConfigureAwait(false));
+                    cover = null;
+                }
+            }
             if (epoch != processedEpoch)
             {
                 processedFrames = 0;
-                light.TrySetAlbumColors(light.Reset(), albumColors);
-                QueueCommand(new(HaloLightCommandKind.Frame, light.AlbumBase, chunk.CapturedAtMs, epoch));
+                track = light.Reset();
+                light.TrySetAlbumColors(track, _colors == null ? albumColors : [_colors.At(chunk.CapturedAtMs)]);
+                if (_colors == null || processedEpoch < 0)
+                    QueueCommand(new(HaloLightCommandKind.Frame, light.AlbumBase, chunk.CapturedAtMs, epoch));
                 processedEpoch = epoch;
             }
 
             processedFrames += chunk.Samples.Length / ChannelCount;
+            if (_colors != null && chunk.CapturedAtMs >= sampleColorAt)
+            {
+                light.TrySetAlbumColors(track, [_colors.At(chunk.CapturedAtMs)]);
+                sampleColorAt = chunk.CapturedAtMs + 50;
+            }
             light.Process(chunk.Samples.Span, (at, frame) =>
             {
                 if (!AcceptsAudio) return;
@@ -353,6 +427,8 @@ internal sealed class HaloMusicLightSession : IDisposable
                         RequestStop(HaloMusicLightStopReason.ManualLightChanged);
                         return;
                     }
+                    if (_colors != null && AcceptsAudio && Interlocked.Read(ref _lastAudioAt) is > 0 and var last && Environment.TickCount64 - last >= 500)
+                        preview.Dim();
                     Volatile.Write(ref _verifyPending, 0);
                     continue;
                 }
@@ -362,7 +438,13 @@ internal sealed class HaloMusicLightSession : IDisposable
                     RequestStop(HaloMusicLightStopReason.SongChanged);
                     return;
                 }
-                try { preview.Apply(command.Frame, command.CapturedAtMs, _smooth); }
+                _writingEpoch = command.Epoch;
+                try
+                {
+                    // 采音就绪不等于已点亮。丢弃的旧帧、未确认的写入都不能更新接管状态。
+                    if (preview.ApplyFrame(command.Frame, command.CapturedAtMs, _smooth) == HaloFrameDecision.Verified)
+                        _firstFrame.TrySetResult(true);
+                }
                 catch (OperationCanceledException) when (IsStopping || IsPaused || command.Epoch != Interlocked.Read(ref _epoch))
                 {
                     continue;
@@ -384,7 +466,8 @@ internal sealed class HaloMusicLightSession : IDisposable
         {
             _previewReady.TrySetResult(false);
             Volatile.Write(ref _previewReadyFlag, 0);
-            if (preview is not null)
+            // 连续跟随由服务跨曲保管原灯效，停止采音不等于立刻切回呼吸灯。
+            if (preview is not null && _colors == null)
             {
                 Restore(preview);
             }
@@ -455,7 +538,7 @@ internal sealed class HaloMusicLightSession : IDisposable
 
     internal bool IsAudioStalled(long nowMs) =>
         _ready.Task.IsCompletedSuccessfully && AcceptsAudio &&
-        nowMs - Interlocked.Read(ref _lastAudioAt) > 1500;
+        nowMs - Interlocked.Read(ref _lastAudioAt) >= (_colors == null ? 1501 : 3000);
 
     private void OnSamplesAvailable(ReadOnlyMemory<float> samples, long capturedAtMs)
     {

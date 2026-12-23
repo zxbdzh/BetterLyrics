@@ -28,6 +28,7 @@ public sealed class HaloMusicLight
     private readonly int _spacing;
     private readonly int _hold;
     private readonly bool _smooth;
+    private readonly bool _continuous;
     private readonly float[] _mono;
     private readonly float[] _stereo;
     private readonly float[] _hann;
@@ -48,14 +49,15 @@ public sealed class HaloMusicLight
     public (double Low, double Mid, double High) Bands { get; private set; }
 
     /// <summary>进入恒亮时直接使用封面底色，不必等到第一拍回落。</summary>
-    public HaloLightFrame AlbumBase => new(ToColor(_accent * 0.5f), false);
+    public HaloLightFrame AlbumBase => new(ToColor(_accent * (_continuous ? 0.12f : 0.5f)), false);
 
     /// <summary>跟随音乐平滑变化的底色，供短闪回落时取用。</summary>
     public HaloLightFrame Ambient => new(ToColor(_ambient), false);
 
-    public HaloMusicLight(int sampleRate, bool smooth = false, HaloRhythmSettings? rhythm = null)
+    public HaloMusicLight(int sampleRate, bool smooth = false, HaloRhythmSettings? rhythm = null, bool continuous = false)
     {
         _smooth = smooth;
+        _continuous = continuous;
         _rhythm = rhythm ?? new();
         _warm = Rgb(_rhythm.Bass);
         _cool = Rgb(_rhythm.Treble);
@@ -102,14 +104,14 @@ public sealed class HaloMusicLight
             foreach (var color in colors)
             {
                 // 纯亮封面经深色筛选后可能只剩黑色占位，不让它把整灯变黑。
-                if (color.A == 0 || Math.Max(color.R, Math.Max(color.G, color.B)) < 32) continue;
+                if (color.A == 0 || Math.Max(color.R, Math.Max(color.G, color.B)) < (_continuous ? 1 : 32)) continue;
                 _accent = Normalize(new Vector3(color.R, color.G, color.B));
                 break;
             }
         }
         if (_rhythm.UseAccent && Rgb(_rhythm.Accent) is var accent && accent.LengthSquared() > 0)
             _accent = Normalize(accent);
-        if (_smooth && _frames == 0) _ambient = _accent * 0.5f;
+        if (_smooth && _frames == 0) _ambient = _accent * (_continuous ? 0.12f : 0.5f);
         return true;
     }
 
@@ -185,10 +187,12 @@ public sealed class HaloMusicLight
         Bands = bands;
         // -54 至 -12 dBFS 映射到半亮至全亮 RGB，低于底噪时柔和地回到主色。
         var level = rms > 0 ? (float)Math.Clamp((20 * Math.Log10(rms) + 54 + _rhythm.Sensitivity) / 42, 0, 1) : 0;
-        var target = Mix(0.24f * level, 0.40f * level) * (0.5f + 0.5f * level);
+        // 日常跟随保留封面色相，静音只留底光；实验区仍沿用旧版取色与试听预算。
+        var target = _continuous ? Mix(0.12f * level, 0.15f * level) * (0.12f + 0.88f * level)
+            : Mix(0.24f * level, 0.40f * level) * (0.5f + 0.5f * level);
         // 平滑模式用约 250 毫秒的响应时间，弱化瞬态，保留无鼓段落的音量起伏。
         var response = _smooth ? 0.04f : 0.12f;
-        if (_smooth && _rhythm.Response == 1) target = Vector3.Lerp(_accent * 0.5f, target, 0.35f);
+        if (_smooth && _rhythm.Response == 1) target = Vector3.Lerp(_accent * (_continuous ? 0.12f : 0.5f), target, 0.35f);
         if (_smooth && _rhythm.Response == 2 && target.LengthSquared() < _ambient.LengthSquared()) response = 0.016f;
         _ambient = Vector3.Lerp(_ambient, target, response);
     }
