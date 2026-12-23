@@ -2,6 +2,8 @@
 
 Windows 电脑经 USB 连接花再 Halo PixelBar，允许 BetterLyrics 后台常驻。首个验收播放器是 Oh MyGo Music。目标是听歌能看清歌词、重拍能看见灯光响应，暂停后用同一块屏幕看时间和需要自己处理的任务。
 
+> **A106 听歌候选版，尚未发布。** 本地开发版已恢复四种歌词显示方式，新增「屏幕跟随播放」和默认关闭的「试验重拍」。后续的组件拼接、间奏信息轮播和外部数据接入不在本次候选版内。
+
 > **本地开发版操作指南**　[控制页布局与状态](halo-control.md) · [模拟器](halo-simulator.md) · [歌词显示](halo-lyrics.md) · [间奏与纯音乐](halo-interlude.md) · [时钟与桌面信息](halo-clock.md) · [氛围灯](halo-light.md) · [一键接管与启动复用](adr/0003-halo-profile-takeover.md)。实物亮度、切歌延迟和播放器取音仍待真机验证。
 
 ## 第一次使用新版控制页
