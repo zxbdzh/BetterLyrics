@@ -26,8 +26,48 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         DataContext = Ioc.Default.GetRequiredService<HaloPixelBarSettingsControlViewModel>();
     }
 
-    private void PageMoved(Microsoft.UI.Xaml.Controls.ListViewBase sender,
-        Microsoft.UI.Xaml.Controls.DragItemsCompletedEventArgs args) => ViewModel.CommitOrder();
+    private string Caption(string name, string value) => name + "：" + value;
+    private double ActiveScene(int scene, string index) => scene.ToString() == index ? 1 : 0;
+
+    private void SelectClip(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is HaloTrialClip clip) ViewModel.PickClipCommand.Execute(clip.Index.ToString());
+    }
+
+    private void ResizeWorkspace(object sender, SizeChangedEventArgs args)
+    {
+        // 取设置区本身的宽度，侧栏或小窗切换不重建模拟器。
+        bool wide = args.NewSize.Width >= 790;
+        SideWidth.Width = new(wide ? Math.Max(324, args.NewSize.Width / 3) : 0);
+        Workspace.ColumnSpacing = wide ? 20 : 0;
+        Grid.SetColumn(Options, wide ? 1 : 0);
+        Grid.SetRow(Options, wide ? 0 : 1);
+        Options.Padding = wide ? new(20, 0, 0, 0) : new(0, 8, 0, 0);
+        Options.BorderThickness = wide ? new(1, 0, 0, 0) : new(0);
+        ClipHeader.Visibility = ClipRows.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+        ShortClips.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ScrollPreview(object sender, ScrollViewerViewChangedEventArgs e)
+    {
+        var bottom = Speaker.TransformToVisual(TrialPanel).TransformPoint(new(0, Speaker.ActualHeight)).Y;
+        MiniPreview.Visibility = ContentScroll.VerticalOffset > bottom + 14 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ZoomScreen(object sender, RoutedEventArgs e)
+    {
+        bool zoom = Grilles.Visibility == Visibility.Visible;
+        Grilles.Visibility = zoom ? Visibility.Collapsed : Visibility.Visible;
+        Matrix.Width = zoom ? 1006 : 626;
+        Matrix.Height = zoom ? 134 : 86;
+        Enclosure.Height = zoom ? 186 : 166;
+        Enclosure.CornerRadius = new(zoom ? 9 : 26);
+        TrialFallback.FontSize = zoom ? 50 : 31;
+    }
+
+    private long _press, _miniPress;
+    private void ComparePressed(DependencyObject sender, DependencyProperty property) =>
+        ViewModel.Comparing = Compare.IsPressed || MiniCompare.IsPressed;
 
     private void ClearAnniversary(object sender, RoutedEventArgs e) => ViewModel.EventDate = null;
     private readonly LinearGradientBrush _stripBrush = new() { StartPoint = new(0, 0.5), EndPoint = new(1, 0.5) };
@@ -51,28 +91,31 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
             stops[i].Color = ColorExtensions.FromAppColor(colors[i]);
         return brush;
     }
-    private WriteableBitmap? _previewBitmap;
+    private WriteableBitmap? _previewBitmap, _trialBitmap;
 
-    private WriteableBitmap? RenderPreview(HaloScreenFrame frame)
+    private WriteableBitmap? RenderPreview(HaloScreenFrame frame) => DrawScreen(frame, ref _previewBitmap, PreviewFallback);
+    private WriteableBitmap? RenderTrial(HaloScreenFrame frame) => DrawScreen(frame, ref _trialBitmap, TrialFallback);
+
+    private static WriteableBitmap? DrawScreen(HaloScreenFrame frame, ref WriteableBitmap? bitmap, TextBlock fallback)
     {
         try
         {
-            _previewBitmap ??= new WriteableBitmap(HaloScreenFrame.Width * 4, HaloScreenFrame.Height * 4);
-            HaloMatrixRenderer.Draw(_previewBitmap, frame);
-            PreviewFallback.Visibility = Visibility.Collapsed;
-            return _previewBitmap;
+            bitmap ??= new WriteableBitmap(HaloScreenFrame.Width * 4, HaloScreenFrame.Height * 4);
+            HaloMatrixRenderer.Draw(bitmap, frame);
+            fallback.Visibility = Visibility.Collapsed;
+            return bitmap;
         }
         catch (Exception error) when (error is COMException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
             // 图形设备暂不可用时仍保留本帧的文字和对齐方式，不展示上一帧。
             Debug.WriteLine(error);
-            PreviewFallback.TextAlignment = frame.Layout switch
+            fallback.TextAlignment = frame.Layout switch
             {
                 Protocol.Layout.Right => TextAlignment.Right,
                 Protocol.Layout.Center => TextAlignment.Center,
                 _ => TextAlignment.Left
             };
-            PreviewFallback.Visibility = Visibility.Visible;
+            fallback.Visibility = Visibility.Visible;
             return null;
         }
     }
@@ -149,9 +192,17 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
 
     protected override void BindGeneratedControls() => Bindings?.Update();
     protected override void UnbindGeneratedControls() => Bindings?.StopTracking();
-    protected override void OnLoaded() => ViewModel.StartStatusPolling();
+    protected override void OnLoaded()
+    {
+        // 使用按钮自身的按压状态，键盘、触摸、移出和取消都能正确结束对比。
+        _press = Compare.RegisterPropertyChangedCallback(Button.IsPressedProperty, ComparePressed);
+        _miniPress = MiniCompare.RegisterPropertyChangedCallback(Button.IsPressedProperty, ComparePressed);
+        ViewModel.StartStatusPolling();
+    }
     protected override void OnUnloaded()
     {
+        Compare.UnregisterPropertyChangedCallback(Button.IsPressedProperty, _press);
+        MiniCompare.UnregisterPropertyChangedCallback(Button.IsPressedProperty, _miniPress);
         _pointer = null;
         _path.Clear();
         InkTrace.Points.Clear();

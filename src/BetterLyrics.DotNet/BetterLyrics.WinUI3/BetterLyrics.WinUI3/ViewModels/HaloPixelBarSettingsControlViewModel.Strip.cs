@@ -92,6 +92,13 @@ public partial class HaloPixelBarSettingsControlViewModel
             ResetLab();
             LabHint = "配色已更改，请重新开始对照。";
         }
+        NotifyRhythm();
+    }
+
+    private void NotifyRhythm()
+    {
+        OnPropertyChanged(nameof(FollowCoverIndex));
+        OnPropertyChanged(nameof(AccentLabel));
         OnPropertyChanged(nameof(ColorStyle));
         OnPropertyChanged(nameof(SmoothResponse));
         OnPropertyChanged(nameof(Sensitivity));

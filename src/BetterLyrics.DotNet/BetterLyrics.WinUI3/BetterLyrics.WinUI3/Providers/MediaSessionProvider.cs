@@ -129,6 +129,7 @@ public class MediaSessionProvider : IMediaSessionProvider
                 {
                     Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing => SessionPlaybackStatus.Playing,
                     Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused => SessionPlaybackStatus.Paused,
+                    Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus.Changing => SessionPlaybackStatus.Changing,
                     _ => SessionPlaybackStatus.Stopped
                 };
             }

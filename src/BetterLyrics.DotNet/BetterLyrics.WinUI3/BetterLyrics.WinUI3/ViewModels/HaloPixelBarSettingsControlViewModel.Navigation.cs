@@ -3,7 +3,6 @@ using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
-using System.Collections.ObjectModel;
 using System.Linq;
 
 namespace BetterLyrics.WinUI3.ViewModels;
@@ -64,68 +63,105 @@ public partial class HaloPixelBarSettingsControlViewModel
         OnPropertyChanged(nameof(InPixelClock));
         OnPropertyChanged(nameof(InReminder));
         OnPropertyChanged(nameof(InSignal));
-        if (InRotation) EditNight = PreviewPeriod == 1;
     }
 
     [ObservableProperty] public partial string RotationInfo { get; set; } = "";
     [ObservableProperty] public partial int NoticeExample { get; set; }
     [ObservableProperty] public partial string ReminderInfo { get; set; } = "";
-    [ObservableProperty] public partial int OrderIndex { get; set; } = -1;
-    [ObservableProperty] public partial bool EditNight { get; set; }
-    public sealed record PageItem(int Slot, bool Hidden)
-    {
-        public override string ToString() => HaloClockHome.Labels[Slot - 1] + (Hidden ? " · 已隐藏" : "");
-    }
-    [ObservableProperty] public partial ObservableCollection<PageItem> PageOrder { get; set; } = [];
-    private readonly string[] _orders = [HaloClockTheme.DefaultOrder, HaloClockTheme.DefaultOrder];
+    // 各时段保留完整顺序，清单只列已选项。移除暂时隐藏槽位，重新添加时回到原位。
+    private readonly string[] _orders = [HaloClockTheme.AllSlots, HaloClockTheme.AllSlots];
     private readonly int[] _hidden = [0, 0];
-    private int PeriodIndex => EditNight ? 1 : 0;
-    partial void OnEditNightChanged(bool value)
+    [ObservableProperty] public partial string[] SelectedPages { get; set; } = [];
+    [ObservableProperty] public partial int SelectedPage { get; set; } = -1;
+    private int TrialPeriod => IsTrialNight ? 1 : 0;
+    private bool IsSelected(int slot) => (IsTrialNight ? Draft.Night : Draft.Day).Selected(slot);
+
+    public bool Slot1 { get => IsSelected(1); set => SelectSlot(1, value); }
+    public bool Slot2 { get => IsSelected(2); set => SelectSlot(2, value); }
+    public bool Slot3 { get => IsSelected(3); set => SelectSlot(3, value); }
+    public bool Slot4 { get => IsSelected(4); set => SelectSlot(4, value); }
+    public bool Slot5 { get => IsSelected(5); set => SelectSlot(5, value); }
+    public bool Slot6 { get => IsSelected(6); set => SelectSlot(6, value); }
+    public bool Slot7 { get => IsSelected(7); set => SelectSlot(7, value); }
+    public bool Slot8 { get => IsSelected(8); set => SelectSlot(8, value); }
+    public bool Slot9 { get => IsSelected(9); set => SelectSlot(9, value); }
+    public bool Slot10 { get => IsSelected(10); set => SelectSlot(10, value); }
+    public bool Slot11 { get => IsSelected(11); set => SelectSlot(11, value); }
+    public bool Slot12 { get => IsSelected(12); set => SelectSlot(12, value); }
+    public bool Slot13 { get => IsSelected(13); set => SelectSlot(13, value); }
+    public bool Slot14 { get => IsSelected(14); set => SelectSlot(14, value); }
+    public bool Slot15 { get => IsSelected(15); set => SelectSlot(15, value); }
+    public bool Slot16 { get => IsSelected(16); set => SelectSlot(16, value); }
+    public bool Slot17 { get => IsSelected(17); set => SelectSlot(17, value); }
+    public bool Slot18 { get => IsSelected(18); set => SelectSlot(18, value); }
+    public bool Slot19 { get => IsSelected(19); set => SelectSlot(19, value); }
+
+    private void RefreshPages()
     {
-        LoadOrder();
-        PreviewPeriod = PeriodIndex;
-    }
-    private void LoadOrder()
-    {
-        var index = PeriodIndex;
-        PageOrder = new(_orders[index].Select(c => new PageItem(c - '0', (_hidden[index] & (1 << (c - '1'))) != 0)));
-        OrderIndex = 0;
+        if (!IsTrialClock) return;
+        var theme = IsTrialNight ? Draft.Night : Draft.Day;
+        var labels = theme.Order.Select(HaloClockTheme.Slot).Where(theme.Selected)
+            .Select(i => HaloClockHome.Labels[i - 1]).ToArray();
+        if (!SelectedPages.SequenceEqual(labels)) SelectedPages = labels;
+        for (int i = 1; i <= HaloClockTheme.AllSlots.Length; i++) OnPropertyChanged("Slot" + i);
     }
 
-    public void CommitOrder()
+    private void SelectSlot(int slot, bool enabled)
     {
-        var order = string.Concat(PageOrder.Select(item => (char)('0' + item.Slot)));
-        if (order.Length != 7 || order.Contains('0') || order.Distinct().Count() != 7) { LoadOrder(); return; }
-        _orders[PeriodIndex] = order;
-        PreviewPeriod = PeriodIndex;
-        RefreshClockPreview();
-    }
-
-    [RelayCommand]
-    private void Arrange(string action)
-    {
-        var i = OrderIndex;
-        if (action == "Reset")
+        if (_loading || !IsTrialClock || enabled == IsSelected(slot)) return;
+        int period = TrialPeriod;
+        if (enabled)
         {
-            _orders[PeriodIndex] = HaloClockTheme.DefaultOrder;
-            _hidden[PeriodIndex] = 0;
-            LoadOrder();
-        }
-        else if ((uint)i < 7)
-        {
-            if (action == "Hide")
+            // 旧设置用一组开关表示同类信息。首次添加时不能捎带启用同组其他项目。
+            if (slot <= 2)
             {
-                _hidden[PeriodIndex] ^= 1 << (_orders[PeriodIndex][i] - '1');
-                LoadOrder();
-                OrderIndex = i;
+                if (!(IsTrialNight ? NightComputer : DayComputer)) _hidden[period] |= 3;
+                if (IsTrialNight) NightComputer = true; else DayComputer = true;
+            }
+            else if (slot == 7)
+            {
+                if (IsTrialNight) NightPhrases = true; else DayPhrases = true;
             }
             else
             {
-                int to = action == "First" ? 0 : Math.Clamp(i + (action == "Up" ? -1 : 1), 0, 6);
-                PageOrder.Move(i, to);
-                OrderIndex = to;
+                if (!(IsTrialNight ? NightDesk : DayDesk)) _hidden[period] |= HaloClockTheme.DeskMask;
+                if (IsTrialNight) NightDesk = true; else DayDesk = true;
+                if (slot == 5) ShowUptime = true;
+                if (slot == 6) ShowBattery = true;
+                if (slot == 9) ShowTemperatureRange = true;
+                if (slot == 10) ShowRain = true;
+                if (slot >= HaloClockTheme.FirstMeter)
+                {
+                    var meter = (HaloMeter)(slot - HaloClockTheme.FirstMeter);
+                    if (meter == HaloMeter.Fps) ShowGame = true;
+                    else if (meter is HaloMeter.Controller or HaloMeter.Battery) ShowPeripherals = true;
+                    else ShowHardware = true;
+                    _meterPlan = _meterPlan with { Hidden = _meterPlan.Hidden & ~(1 << (int)meter) };
+                }
             }
+            _hidden[period] &= ~(1 << (slot - 1));
         }
-        CommitOrder();
+        else _hidden[period] |= 1 << (slot - 1);
+        MarkDraft();
+        RefreshPages();
+    }
+
+    [RelayCommand]
+    private void MovePage(string action)
+    {
+        int index = SelectedPage;
+        if (!IsTrialClock || (uint)index >= SelectedPages.Length) return;
+        var order = _orders[TrialPeriod].ToCharArray();
+        var visible = Enumerable.Range(0, order.Length).Where(i => IsSelected(HaloClockTheme.Slot(order[i]))).ToArray();
+        if (index >= visible.Length) return;
+        if (action == "Hide") { SelectSlot(HaloClockTheme.Slot(order[visible[index]]), false); return; }
+        var next = index + (action == "Up" ? -1 : 1);
+        if ((uint)next >= visible.Length) return;
+        int a = visible[index], b = visible[next];
+        (order[a], order[b]) = (order[b], order[a]);
+        _orders[TrialPeriod] = new(order);
+        MarkDraft();
+        RefreshPages();
+        SelectedPage = next;
     }
 }

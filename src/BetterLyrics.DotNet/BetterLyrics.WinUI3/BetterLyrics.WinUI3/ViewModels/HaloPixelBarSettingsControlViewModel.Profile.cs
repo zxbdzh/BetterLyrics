@@ -1,0 +1,377 @@
+using BetterLyrics.Core.Models.Settings;
+using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Xaml;
+using System;
+
+namespace BetterLyrics.WinUI3.ViewModels;
+
+// 草稿、应用与接管状态。日常页只改草稿；只有用户点主操作，服务才写设备。
+public partial class HaloPixelBarSettingsControlViewModel
+{
+    private enum MainKind { None, Takeover, Apply, Queue, ReplacePending }
+    private enum ConfirmKind { None, Stop, Discard, Queue, Light, Original }
+
+    // 本地草稿：预览、未应用数量都以它为准；服务里的草稿只是它的落盘副本。
+    private HaloProfile _draft = HaloProfile.Default;
+    private HaloProfile _baseline = HaloProfile.Default;
+    private HaloProfile? _pending;
+    private MainKind _mainKind;
+    private ConfirmKind _profileConfirmation;
+    private long _nextDiscoverAt;
+    private long _noticeUntil;
+
+    [ObservableProperty] public partial int LyricMode { get; set; }
+    [ObservableProperty] public partial bool DuetAlignment { get; set; }
+    [ObservableProperty] public partial bool ShowCountdown { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SyncOffsetText))]
+    public partial int SyncOffsetMs { get; set; }
+    [ObservableProperty] public partial int PauseReturnSeconds { get; set; }
+    [ObservableProperty] public partial int ClockStyle { get; set; }
+    [ObservableProperty] public partial bool MusicLight { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CeilingIndex))]
+    public partial int Brightness { get; set; }
+
+    [ObservableProperty] public partial bool ClockSource { get; set; }
+    [ObservableProperty] public partial string DeviceText { get; set; } = "未连接";
+    [ObservableProperty] public partial string ScreenStatus { get; set; } = "未接管";
+    [ObservableProperty] public partial string LampStatus { get; set; } = "未接管";
+    [ObservableProperty] public partial string? ScreenDetail { get; set; }
+    [ObservableProperty] public partial string? LightDetail { get; set; }
+    [ObservableProperty] public partial string? ProfileError { get; set; }
+    [ObservableProperty] public partial string? ScreenActionText { get; set; }
+    [ObservableProperty] public partial string? LightActionText { get; set; }
+    [ObservableProperty] public partial string MainActionText { get; set; } = "";
+    [ObservableProperty] public partial bool CanStopTakeover { get; set; }
+    [ObservableProperty] public partial bool DiscoverHint { get; set; }
+    [ObservableProperty] public partial bool CanConfirmOriginal { get; set; }
+    [ObservableProperty] public partial string ChangesLabel { get; set; } = "";
+    [ObservableProperty] public partial string ChangeText { get; set; } = "";
+    [ObservableProperty] public partial string PendingText { get; set; } = "";
+    [ObservableProperty] public partial string Notice { get; set; } = "";
+    [ObservableProperty] public partial string ConfirmText { get; set; } = "";
+    [ObservableProperty] public partial string DraftHint { get; set; } = "";
+    [ObservableProperty] public partial string CompareLabel { get; set; } = "按住看原方案";
+    [ObservableProperty] public partial bool ChangesOpen { get; set; }
+    [ObservableProperty] public partial bool LabOpen { get; set; }
+    [ObservableProperty] public partial bool MoreOpen { get; set; }
+    private object? _connection, _askedConnection;
+    private HaloProfile? _askedDraft, _askedBaseline;
+    private bool _loading;
+    private bool _draftDirty;
+    private bool _saveDraft;
+    private long _saveAt;
+    private string[] _changes = [];
+
+    public Visibility Changed(string changeText, string key) => Array.Exists(_changes, line => line.StartsWith(key, StringComparison.Ordinal))
+        ? Visibility.Visible : Visibility.Collapsed;
+    public int ClockIndex
+    {
+        get => ClockSource ? 0 : 1;
+        set { if (value >= 0) ClockSource = value == 0; }
+    }
+    partial void OnClockSourceChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ClockIndex));
+        OnPropertyChanged(nameof(ShowAddInfo));
+    }
+    public string SyncOffsetText => (SyncOffsetMs > 0 ? "+" : "") + SyncOffsetMs + " 毫秒";
+    public int CeilingIndex
+    {
+        get => Brightness switch { 20 => 1, 40 => 2, 60 => 3, _ => 0 };
+        set { if (value >= 0) Brightness = value * 20; }
+    }
+
+    public int FollowCoverIndex
+    {
+        get => UseAccent ? 1 : 0;
+        set { if (value >= 0) UseAccent = value == 1; }
+    }
+
+    private void LoadDraft(HaloProfile profile)
+    {
+        _loading = true;
+        _draft = profile;
+        Settings = profile.ToSettings();
+        (LyricMode, DuetAlignment, ShowCountdown, SyncOffsetMs, PauseReturnSeconds, ClockStyle) =
+            (profile.LyricMode, profile.DuetAlignment, profile.ShowCountdown, profile.SyncOffsetMs,
+                profile.PauseReturnSeconds, profile.ClockStyle);
+        (MusicLight, Brightness) = (profile.MusicLight, profile.Brightness);
+        LoadClockDraft(profile.ClockHome, profile.Phrases);
+        LoadDesk(profile.Desk);
+        NotifyRhythm();
+        RefreshPages();
+        DraftHint = "";
+        _saveDraft = _draftDirty = _loading = false;
+    }
+
+    // 仅对界面输入作出响应，预览帧、进度和状态轮询都不触发磁盘写入。
+    private void WatchDraft(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_loading || e.PropertyName is not (nameof(LyricMode) or nameof(DuetAlignment) or nameof(ShowCountdown) or
+            nameof(SyncOffsetMs) or nameof(PauseReturnSeconds) or nameof(ClockStyle) or nameof(ClockSource) or
+            nameof(DayStart) or nameof(NightStart) or nameof(DayDate) or nameof(NightDate) or nameof(DayFace) or nameof(NightFace) or
+            nameof(DayComputer) or nameof(NightComputer) or nameof(DayPhrases) or nameof(NightPhrases) or
+            nameof(DayReminders) or nameof(NightReminders) or nameof(DayCenterTime) or nameof(NightCenterTime) or
+            nameof(DayDesk) or nameof(NightDesk) or nameof(DayRotationSeconds) or nameof(NightRotationSeconds) or
+            nameof(ClockPhrases) or nameof(MusicLight) or nameof(Brightness) or nameof(UseAccent) or
+            nameof(CityIndex) or nameof(EventDate) or nameof(EventName) or nameof(AnnualEvent) or nameof(ShowUptime) or
+            nameof(ShowBattery) or nameof(ShowHardware) or nameof(ShowPeripherals) or nameof(ShowGame) or nameof(ShowRain) or
+            nameof(ShowTemperatureRange))) return;
+        if (ShowAddInfo)
+        {
+            if (e.PropertyName == nameof(CityIndex) && SelectedPlace != null) Slot3 = true;
+            if (e.PropertyName == nameof(EventDate) && EventDate != null) Slot4 = true;
+            if (e.PropertyName == nameof(ClockPhrases) && !string.IsNullOrWhiteSpace(ClockPhrases)) Slot7 = true;
+        }
+        MarkDraft();
+    }
+
+    private void MarkDraft()
+    {
+        if (_loading) return;
+        _draftDirty = true;
+        _saveAt = Environment.TickCount64 + 400;
+    }
+
+    private bool CaptureDraft()
+    {
+        if (_loading) return false;
+        _draftDirty = false;
+        var next = _draft with
+        {
+            LyricMode = LyricMode, DuetAlignment = DuetAlignment, ShowCountdown = ShowCountdown,
+            SyncOffsetMs = SyncOffsetMs, PauseReturnSeconds = PauseReturnSeconds, ClockStyle = ClockStyle,
+            ClockHome = Draft, Phrases = ClockPhrases, Desk = DeskDraft, Agenda = _agenda,
+            MusicLight = MusicLight, FollowCover = !UseAccent, Brightness = Brightness, Rhythm = Rhythm
+        };
+        DraftHint = !next.ClockHome.IsValid ? "白天和夜间的开始时间不能相同。"
+            : !next.Desk.Valid() ? "请检查城市和纪念日，名称最多 3 个汉字或 6 个半角字符。"
+            : !next.Valid() ? "请检查短句长度、时钟和歌词设置。" : "";
+        if (DraftHint.Length != 0) return false;
+        if (next != _draft)
+        {
+            _draft = next;
+            _saveDraft = true;
+            var smooth = Settings.SmoothMusicLight;
+            next.Configure(Settings);
+            Settings.SmoothMusicLight = smooth;
+            RefreshPages();
+            UpdateChanges();
+        }
+        return true;
+    }
+
+    private void FlushDraft()
+    {
+        if (_draftDirty) CaptureDraft();
+        if (!_saveDraft) return;
+        _saveDraft = !_haloPixelBarService.SaveDraft(_draft);
+        _saveAt = Environment.TickCount64 + 5000;
+        ProfileError = _haloPixelBarService.ProfileError;
+    }
+
+    private void UpdateChanges()
+    {
+        _changes = _draft.ChangesFrom(_baseline);
+        ChangeText = string.Join("\n", _changes);
+        ChangesLabel = _changes.Length == 0 ? "" : $"{_changes.Length} 项未应用";
+        if (_changes.Length == 0) ChangesOpen = false;
+        UpdateMainAction(_connection != null, CanStopTakeover);
+    }
+
+    private void RefreshProfile()
+    {
+        var service = _haloPixelBarService;
+        var now = Environment.TickCount64;
+        if (now >= _nextDiscoverAt)
+        {
+            _nextDiscoverAt = now + 2500;
+            service.Discover();
+        }
+        var connected = service.IsDeviceConnected;
+        _connection = service.ConnectionId;
+        CanStopTakeover = service.TakeoverEnabled;
+        CanConfirmOriginal = service.CanConfirmOriginal;
+        var baseline = service.ComparisonProfile;
+        var pending = service.PendingProfile;
+        if (_pending != null && pending == null && service.ConfirmedProfile == _pending)
+            ShowNotice("原音响已应用待连接方案");
+        if (baseline != _baseline || _pending != pending)
+        {
+            _baseline = baseline;
+            _pending = pending;
+            PendingText = pending == null ? "" : "原音响连接后应用  " + string.Join("、", pending.ChangesFrom(service.ConfirmedProfile));
+            CompareLabel = pending == null ? "按住看原方案" : "按住看待应用";
+            UpdateChanges();
+        }
+        ProfileError = service.ProfileError;
+        DeviceText = connected ? "A106 已连接" : service.TargetStatus;
+        DiscoverHint = !connected && !CanStopTakeover && !NeedsTarget;
+        ScreenStatus = service.ScreenStatus;
+        LampStatus = service.LightStatus;
+        ScreenDetail = service.ScreenDetail;
+        LightDetail = service.LightDetail;
+        ScreenActionText = service.ScreenAction;
+        LightActionText = service.LightAction;
+        if (now >= _noticeUntil) Notice = "";
+        UpdateMainAction(connected, CanStopTakeover);
+    }
+
+    private void UpdateMainAction(bool connected, bool enabled)
+    {
+        _mainKind = NeedsTarget || _haloPixelBarService.NeedsTargetConfirmation ? MainKind.None
+            : connected && !enabled ? MainKind.Takeover
+            : connected && _changes.Length > 0 ? MainKind.Apply
+            : !connected && enabled && _changes.Length > 0
+                ? (_pending == null ? MainKind.Queue : MainKind.ReplacePending)
+                : MainKind.None;
+        MainActionText = _mainKind switch
+        {
+            MainKind.Takeover => "一键接管",
+            MainKind.Apply => "应用更改",
+            MainKind.Queue => "连接后应用",
+            MainKind.ReplacePending => "替换待应用方案",
+            _ => ""
+        };
+    }
+
+    private void ShowNotice(string text)
+    {
+        Notice = text;
+        _noticeUntil = Environment.TickCount64 + 3600;
+    }
+
+    private void Ask(ConfirmKind kind, string text)
+    {
+        _profileConfirmation = kind;
+        _askedConnection = _connection;
+        _askedDraft = _draft;
+        _askedBaseline = _baseline;
+        ConfirmText = text;
+    }
+
+    [RelayCommand]
+    private void RequestMain()
+    {
+        if (!CaptureDraft()) return;
+        var kind = _mainKind;
+        switch (kind)
+        {
+            case MainKind.Takeover:
+            case MainKind.Apply:
+                var error = _haloPixelBarService.ApplyProfile(_connection, _draft);
+                if (error == null) _saveDraft = false;
+                ShowNotice(error ?? "方案已记住");
+                break;
+            case MainKind.Queue:
+            case MainKind.ReplacePending:
+                if (_changes.Length > 0) Ask(ConfirmKind.Queue, (kind == MainKind.Queue
+                    ? "原音响连接后应用以下设置" : "替换待应用方案，只保留新版") + "\n" + ChangeText);
+                break;
+        }
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void RequestStop() => Ask(ConfirmKind.Stop, "停止后取消待应用和启动自动接管，保留已确认方案和草稿。");
+
+    [RelayCommand]
+    private void RequestDiscard()
+    {
+        CaptureDraft();
+        Ask(ConfirmKind.Discard, _pending == null ? "放弃修改，恢复已确认方案？" : "放弃新修改，保留待应用方案？");
+    }
+
+    [RelayCommand]
+    private void CancelPending()
+    {
+        CancelConfirm();
+        _haloPixelBarService.CancelPendingProfile();
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void RetrySave()
+    {
+        FlushDraft();
+        _haloPixelBarService.RetryProfileSave();
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void RunScreen()
+    {
+        _haloPixelBarService.RunScreenAction(_connection, ScreenActionText);
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void RequestLight()
+    {
+        if (LightActionText == "切换到呼吸并跟随")
+        {
+            Ask(ConfirmKind.Light, "仅将已开启的灯切换到呼吸模式，跟随结束后尝试恢复原灯效。");
+            return;
+        }
+        _haloPixelBarService.RunLightAction(_connection, LightActionText);
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void RequestOriginal() =>
+        Ask(ConfirmKind.Original, "确认连接的是原音响，恢复之前的接管？\n" + PendingText);
+
+    [RelayCommand]
+    private void Confirm()
+    {
+        var service = _haloPixelBarService;
+        var kind = _profileConfirmation;
+        CancelConfirm();
+        if (kind is ConfirmKind.Discard or ConfirmKind.Queue or ConfirmKind.Original &&
+            (_askedBaseline != service.ComparisonProfile || kind != ConfirmKind.Discard && !CaptureDraft() || _askedDraft != _draft))
+        {
+            ShowNotice("方案已变化，请重新核对。");
+            return;
+        }
+        switch (kind)
+        {
+            case ConfirmKind.Stop:
+                FlushDraft();
+                service.StopTakeover();
+                break;
+            case ConfirmKind.Discard:
+                service.DiscardDraft();
+                if (service.ProfileError == null) LoadDraft(service.DraftProfile);
+                UpdateChanges();
+                break;
+            case ConfirmKind.Queue:
+                var error = service.QueueProfile(_askedDraft, _askedBaseline);
+                if (error == null) _saveDraft = false;
+                ShowNotice(error ?? "已安排原音响连接后应用");
+                break;
+            case ConfirmKind.Light:
+                service.RunLightAction(_askedConnection, "切换到呼吸并跟随");
+                break;
+            case ConfirmKind.Original:
+                service.ConfirmOriginal(_askedConnection);
+                break;
+        }
+        RefreshStatus();
+    }
+
+    [RelayCommand]
+    private void CancelConfirm()
+    {
+        _profileConfirmation = ConfirmKind.None;
+        ConfirmText = "";
+    }
+
+    [RelayCommand]
+    private void AdjustSyncOffset(string delta)
+    {
+        if (delta == "Reset") SyncOffsetMs = 0;
+        else if (int.TryParse(delta, out var amount)) SyncOffsetMs = Math.Clamp(SyncOffsetMs + amount, -3000, 3000);
+    }
+}

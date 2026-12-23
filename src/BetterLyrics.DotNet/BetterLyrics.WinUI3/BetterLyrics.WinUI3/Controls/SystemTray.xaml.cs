@@ -11,6 +11,7 @@ namespace BetterLyrics.WinUI3.Controls;
 public sealed partial class SystemTray : UserControl
 {
     private readonly UISettings _uiSettings;
+    private object? _screenConnection;
 
     private readonly IAppUIThreadProvider _appUiThreadProvider = Ioc.Default.GetRequiredService<IAppUIThreadProvider>();
 
@@ -37,6 +38,8 @@ public sealed partial class SystemTray : UserControl
     private void OnTrayOpening(object sender, object args)
     {
         var halo = Ioc.Default.GetRequiredService<HaloPixelBarService>();
+        // 先记住打开菜单时的连接。随后即便断开又重连，也不能把旧菜单操作交给新设备。
+        _screenConnection = halo.ConnectionId;
         var actions = halo.ClockActions;
         var ended = halo.Desk.Completion(System.DateTime.Now, System.Environment.TickCount64);
         TimerDoneItem.Text = $"倒计时已结束 · {ended:MM/dd HH:mm}（点此清除）";
@@ -45,7 +48,9 @@ public sealed partial class SystemTray : UserControl
         NextPageItem.IsEnabled = actions.Next;
         PinPageItem.IsEnabled = actions.Pin;
         AutoPageItem.IsEnabled = actions.Auto;
-        ResumeScreenItem.Visibility = actions.Resume ? Visibility.Visible : Visibility.Collapsed;
+        var screenAction = halo.ScreenAction;
+        ResumeScreenItem.Text = screenAction ?? "";
+        ResumeScreenItem.Visibility = actions.Resume && screenAction != null ? Visibility.Visible : Visibility.Collapsed;
         ClockMenu.IsEnabled = ended != null || actions.Next || actions.Pin || actions.Auto || actions.Resume;
     }
 
@@ -54,8 +59,13 @@ public sealed partial class SystemTray : UserControl
 
     private void OnClockClick(object sender, RoutedEventArgs e)
     {
+        if (ReferenceEquals(sender, ResumeScreenItem))
+        {
+            Ioc.Default.GetRequiredService<HaloPixelBarService>().RunScreenAction(_screenConnection, ResumeScreenItem.Text);
+            return;
+        }
         if (sender is MenuFlyoutItem { Tag: string name } && System.Enum.TryParse<HaloClockAction>(name, out var action))
-            Ioc.Default.GetRequiredService<HaloPixelBarService>().RunClockAction(action);
+            Ioc.Default.GetRequiredService<HaloPixelBarService>().RunClockAction(_screenConnection, action);
     }
 
     private void TrayIcon_Loaded(object sender, RoutedEventArgs e)

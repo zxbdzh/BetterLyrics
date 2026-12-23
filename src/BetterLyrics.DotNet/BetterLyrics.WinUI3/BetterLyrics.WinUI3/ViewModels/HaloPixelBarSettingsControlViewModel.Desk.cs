@@ -17,7 +17,6 @@ public partial class HaloPixelBarSettingsControlViewModel
     private HaloDesk Desk => _haloPixelBarService.Desk;
     [ObservableProperty] public partial bool DayDesk { get; set; }
     [ObservableProperty] public partial bool NightDesk { get; set; }
-    [ObservableProperty] public partial bool DeskExpanded { get; set; }
     [ObservableProperty] public partial int TimerMinutes { get; set; } = 25;
     [ObservableProperty] public partial int TimerSeconds { get; set; }
     [ObservableProperty] public partial string TimerStatus { get; set; } = "未计时";
@@ -34,7 +33,6 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial bool AnnualEvent { get; set; }
     [ObservableProperty] public partial bool ShowUptime { get; set; }
     [ObservableProperty] public partial bool ShowBattery { get; set; }
-    [ObservableProperty] public partial string DeskInfo { get; set; } = "";
     private HaloPlace[] _places = [];
 
     [ObservableProperty] public partial bool ShowHardware { get; set; }
@@ -42,21 +40,25 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial bool ShowGame { get; set; }
     [ObservableProperty] public partial bool ShowTemperatureRange { get; set; }
     [ObservableProperty] public partial bool ShowRain { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CustomDesk))]
-    public partial int DeskTemplate { get; set; }
-    public bool CustomDesk => DeskTemplate == 3;
-    public string[] DeskFields => HaloDeskPair.Labels;
-    [ObservableProperty] public partial int DeskLeft { get; set; }
-    [ObservableProperty] public partial int DeskRight { get; set; } = 1;
     [ObservableProperty] public partial bool AgendaTitles { get; set; }
     [ObservableProperty] public partial string AgendaStatus { get; set; } = "";
     [ObservableProperty] public partial string MeterStatus { get; set; } = "";
 
+    private HaloMeeting[] _agenda = [];
     private Task<HaloMeeting[]>? _importingAgenda;
+    private void SetAgenda(HaloMeeting[] items)
+    {
+        _agenda = items;
+        AgendaStatus = $"本次会话 · {items.Length} 项";
+        if (_loading) return;
+        if (items.Length > 0) Slot8 = true;
+        MarkDraft();
+    }
+
     [RelayCommand]
     private async Task ImportAgendaAsync(string action, CancellationToken token)
     {
-        if (action == "Clear") { Desk.Agenda([]); AgendaStatus = "已清除日程。"; return; }
+        if (action == "Clear") { SetAgenda([]); return; }
         var generation = _generation;
         if (_importingAgenda is { IsCompleted: false }) { AgendaStatus = "正在结束上次导入，请稍后重试。"; return; }
         var titles = AgendaTitles;
@@ -76,34 +78,18 @@ public partial class HaloPixelBarSettingsControlViewModel
             var items = await _importingAgenda.WaitAsync(stop);
             if (stop.IsCancellationRequested || generation != _generation) return;
             _importingAgenda = null;
-            Desk.Agenda(items);
+            SetAgenda(items);
             AgendaStatus = $"本次会话 · {items.Length} 项 · " + (titles ? "显示标题" : "已隐藏标题");
-            PreviewPeriod = (int)HaloPreviewScene.Desk;
-            _simulator?.Home.Auto();
-            RefreshClockPreview();
+
         }
         catch (OperationCanceledException) { if (generation == _generation) AgendaStatus = "日程导入超时或取消，原日程不变。"; }
         catch (Exception) { if (generation == _generation) AgendaStatus = "未能读取日历，请检查文件大小、时区和重复规则。原日程不变。"; }
     }
 
     private HaloMeterPlan _meterPlan = new();
-    [ObservableProperty] public partial int MeterIndex { get; set; }
-    public string[] MeterItems => _meterPlan.Order.Select(c =>
-        HaloMeterPlan.Labels[c - '0'] + (_meterPlan.Includes((HaloMeter)(c - '0')) ? "" : " · 已隐藏")).ToArray();
-
-    [RelayCommand]
-    private void ArrangeMeter(string action)
+    private void LoadDesk(HaloDeskOptions saved)
     {
-        _meterPlan = _meterPlan.Change(MeterIndex, action, out int selected);
-        OnPropertyChanged(nameof(MeterItems));
-        MeterIndex = selected;
-        DeskInfo = "点「保存桌面信息」应用新的监测顺序和显隐。";
-    }
-
-    private void LoadDesk()
-    {
-        var saved = Desk.Options;
-        SetCities([]);
+        SetCities([], saved.Place);
         EventName = saved.Label;
         EventDate = saved.Anniversary is { } date ? new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue)) : null;
         AnnualEvent = saved.Annual;
@@ -114,17 +100,13 @@ public partial class HaloPixelBarSettingsControlViewModel
         ShowGame = saved.Game;
         ShowRain = saved.Rain;
         ShowTemperatureRange = saved.TemperatureRange;
-        DeskLeft = (int)(saved.Pair?.Left ?? HaloDeskField.Cpu);
-        DeskRight = (int)(saved.Pair?.Right ?? HaloDeskField.Memory);
-        DeskTemplate = saved.Template;
         _meterPlan = saved.MeterPlan ?? new();
-        AgendaStatus = $"本次会话 · {Desk.Meetings} 项";
+        SetAgenda(_draft.Agenda);
     }
 
-    private void SetCities(HaloPlace[] places)
+    private void SetCities(HaloPlace[] places, HaloPlace? saved)
     {
-        // 城市搜索只更新候选。保存其他桌面选项时不能顺带启用天气或改成搜索结果的第一座城市。
-        var saved = Desk.Options.Place;
+        // 搜索只替换候选，不能覆盖尚未应用的选项。
         _places = saved == null ? places : [saved, .. places.Where(p => p != saved)];
         CityNames = ["关闭天气", .. _places.Select(p => p.Label)];
         CityIndex = saved == null ? 0 : 1;
@@ -141,34 +123,23 @@ public partial class HaloPixelBarSettingsControlViewModel
             var results = await HaloWeather.SearchAsync(name, token);
             if (token.IsCancellationRequested || CityQuery.Trim() != name) { CityHint = ""; return; }
             if (results.Length == 0) { CityHint = "未找到地点，可试试拼音。"; return; }
-            SetCities(results);
-            CityHint = "请在列表中选定城市，再点「保存桌面信息」。";
+            SetCities(results, SelectedPlace);
+            CityHint = "选择城市后，应用方案才会在音响上显示天气。";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { CityHint = ""; }
         catch (Exception) { CityHint = "暂时无法查询，已保留原有设置。"; }
     }
 
-    [RelayCommand]
-    private void SaveDesk()
+    private HaloPlace? SelectedPlace => CityIndex > 0 && CityIndex <= _places.Length ? _places[CityIndex - 1] : null;
+
+    private HaloDeskOptions DeskDraft => _draft.Desk with
     {
-        if (CityIndex < 0 || CityIndex > _places.Length || FindCityCommand.IsRunning)
-        {
-            DeskInfo = "请先选定城市或关闭天气。";
-            return;
-        }
-        var pair = new HaloDeskPair((HaloDeskField)DeskLeft, (HaloDeskField)DeskRight);
-        if (CustomDesk && !pair.Valid()) { DeskInfo = "请选择两个不同的信息项。"; return; }
-        var options = new HaloDeskOptions(CityIndex == 0 ? null : _places[CityIndex - 1],
-            EventDate is { } date ? DateOnly.FromDateTime(date.Date) : null,
-            EventName.Trim(), AnnualEvent, ShowUptime, ShowBattery, ShowHardware, ShowPeripherals, ShowGame, ShowRain, Math.Max(0, DeskTemplate), ShowTemperatureRange, _meterPlan, pair.Valid() ? pair : null);
-        if (!options.Valid()) { DeskInfo = "纪念日名称最多 3 个汉字或 6 个半角字符。"; return; }
-        if (!_haloPixelBarService.SaveDesk(options)) { DeskInfo = "未能写入本机设置。"; return; }
-        CityHint = "";
-        DeskInfo = "已保存到本机。在「自定义时钟页」为白天或夜间勾选「桌面信息」后可轮播。";
-        PreviewPeriod = (int)HaloPreviewScene.Desk;
-        _simulator?.Home.Auto();
-        RefreshClockPreview();
-    }
+        Place = SelectedPlace, Anniversary = EventDate is { } date ? DateOnly.FromDateTime(date.Date) : null,
+        Label = EventName.Trim(), Annual = AnnualEvent, Uptime = ShowUptime, Battery = ShowBattery,
+        Hardware = ShowHardware, Peripherals = ShowPeripherals, Game = ShowGame, Rain = ShowRain,
+        TemperatureRange = ShowTemperatureRange,
+        MeterPlan = _draft.Desk.MeterPlan == null && _meterPlan == new HaloMeterPlan() ? null : _meterPlan
+    };
 
     [RelayCommand]
     private void RunTimer(string action)
@@ -196,7 +167,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         RefreshClockPreview();
     }
 
-    private void UpdateDesk(HaloScreenSimulator screen, long now)
+    private void UpdateDesk(HaloScreenSimulator? screen, long now)
     {
         var timer = Desk.Timer;
         TimerActive = timer is { } current && !current.Done(now);
@@ -204,13 +175,12 @@ public partial class HaloPixelBarSettingsControlViewModel
         TimerAction = timer?.Pause != null ? "继续" : "暂停";
         if (timer != null) TimerStatus = timer.Value.Read(now) ?? "计时结束";
         else if (TimerStatus != "请设置至少 1 秒") TimerStatus = "未计时";
-        var utc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var deskScene = PreviewPeriod == (int)HaloPreviewScene.Desk;
-        var include = deskScene || (PreviewPeriod == (int)HaloPreviewScene.Day ? DayDesk :
-            PreviewPeriod == (int)HaloPreviewScene.Night ? NightDesk : IsLyricDemo && Draft.At(DateTime.Now.TimeOfDay).Desk);
-        if (include || DeskExpanded) _ = Desk.RefreshAsync(now);
-        WeatherInfo = Desk.WeatherStatus(utc);
-        screen.Home.Desk = Desk.Snapshot(DateTime.Now, now, utc, include, HaloDesktopStatus.Battery);
-        MeterStatus = screen.Home.Desk.Meters is { Length: > 0 } pages ? string.Join(" · ", pages.Select(p => p.Page)) : "在桌面信息页显示可用读数；无来源自动跳过。";
+        if (ShowAddInfo)
+        {
+            WeatherInfo = SelectedPlace == null ? "天气 · 请选择城市" : "天气 · " + SelectedPlace.Label;
+            MeterStatus = Slot15 || Slot16 || Slot17
+                ? "帧率或温度需由 LibreHardwareMonitor 或 Open Hardware Monitor 提供，未检测到时跳过。" : "";
+        }
+        if (screen != null) screen.Home.Desk = HaloScreenSimulator.ExampleDesk with { Timer = timer?.Read(now) };
     }
 }

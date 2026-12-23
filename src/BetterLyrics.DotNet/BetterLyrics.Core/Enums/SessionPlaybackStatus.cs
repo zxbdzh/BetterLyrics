@@ -4,6 +4,7 @@ namespace BetterLyrics.Core.Enums
     {
         Stopped = 0,
         Playing = 1,
-        Paused = 2
+        Paused = 2,
+        Changing = 3
     }
 }
