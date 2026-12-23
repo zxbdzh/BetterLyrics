@@ -633,6 +633,123 @@ public class HaloPixelBarTests
         Assert.Equal(count, device.Packets.Count);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ScreenRecheckResumesTheCurrentLineWithoutReplayingMissedLyrics(bool badReply, bool seek)
+    {
+        using var device = new RecordingDevice { ConnectionId = new() };
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        long now = 0;
+        using var engine = new DisplayEngine(device, settings) { ScreenTicks = () => now };
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Update(0, 0, false, localTime: Daytime);
+        var clock = device.Screen;
+        display.SetSong(new() { Title = "新歌", DurationMs = 30000 });
+        display.Update(0, 0, true);
+        var title = device.Screen;
+        Assert.NotEqual(clock, title);
+        var mark = device.Packets.Count;
+
+        // 歌词比歌名晚到，第一次写歌词前只读到旧的左对齐布局，或收到损坏的回复。
+        display.SetLyrics(new([
+            new() { PrimaryText = "第一句" },
+            new() { PrimaryText = "第二句", StartMs = 3000 },
+            new() { PrimaryText = "第三句", StartMs = 6000 }
+        ]));
+        device.Screen = badReply ? null : clock;
+        device.ScreenRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        display.Update(0, 0, true);
+        await device.ScreenRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(engine.CheckScreen(force: true));
+        Assert.False(engine.HasYielded);
+        Assert.Equal(mark, device.Packets.Count);
+
+        device.Screen = title;
+        now = 200;
+        display.Update(seek ? 3200 : 200, now, true);
+        await device.WaitForPacketAsync(IsTextPacket, mark);
+        Assert.Equal(seek ? "第二句" : "第一句", DecodeText(device.Packets.Skip(mark).First(IsTextPacket)));
+        now = 300;
+        display.Update(6200, now, true);
+        await device.WaitForTextAsync("第三句");
+        Assert.False(display.CanRun(HaloClockAction.Resume));
+    }
+
+    [Theory]
+    [InlineData("manual")]
+    [InlineData("unreadable")]
+    [InlineData("reconnected")]
+    [InlineData("expired")]
+    public void ScreenRecheckNeverOverwritesAnUnconfirmedScreen(string outcome)
+    {
+        using var device = new RecordingDevice { ConnectionId = new() };
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
+        long now = 0;
+        using var engine = new DisplayEngine(device, settings) { ScreenTicks = () => now };
+        var display = new HaloPlaybackDisplay(engine, settings);
+        engine.ShowText("歌名");
+        var original = device.Screen;
+        var mark = device.Packets.Count;
+        device.Screen = null;
+        Assert.False(engine.CheckScreen(force: true));
+        Assert.False(engine.HasYielded);
+
+        if (outcome == "reconnected") device.ConnectionId = new();
+        device.Screen = outcome switch
+        {
+            "manual" => new(1, 8, 2),
+            "unreadable" => null,
+            _ => original
+        };
+        now = outcome == "expired" ? 1000 : 200;
+        display.Update(0, now, false, localTime: Daytime);
+        Assert.True(engine.HasYielded);
+        device.Screen = original;
+        now = 2000;
+        display.Update(0, now, false, localTime: Daytime);
+        engine.Dispose();
+        Assert.Equal(mark, device.Packets.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ScreenRecheckPreservesThePauseDeadlineAndRetriesTheClock(bool duringHold)
+    {
+        using var device = new RecordingDevice { ConnectionId = new() };
+        var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true }, PauseReturnSeconds = 3 };
+        long now = 0;
+        using var engine = new DisplayEngine(device, settings) { ScreenTicks = () => now };
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([new() { PrimaryText = "暂停中" }]));
+        display.Update(0, now, true);
+        await device.WaitForTextAsync("暂停中");
+        var lyric = device.Screen;
+        var mark = device.Packets.Count;
+        void Pause(long at)
+        {
+            now = at;
+            display.Update(0, now, false, localTime: Daytime);
+        }
+        Pause(100);
+        // 留词时在例行查询中出错，或让例行查询通过，只在回钟写入前出错。
+        if (!duringHold) Pause(2000);
+        device.Screen = null;
+        Pause(duringHold ? 2000 : 3100);
+        Assert.Equal(mark, device.Packets.Count);
+        device.Screen = lyric;
+        Pause(now + 200);
+        if (duringHold)
+        {
+            Assert.Equal(mark, device.Packets.Count);
+            Pause(3100);
+        }
+        Assert.Equal("21:08  周五 12/20", DecodeText(Assert.Single(device.Packets.Skip(mark), IsTextPacket)));
+        Assert.False(engine.HasYielded);
+    }
+
     [Fact]
     public void ResumeRequiresReadableScreenAndPicksCurrentPlaybackInsteadOfOldCaption()
     {
@@ -1562,7 +1679,14 @@ public class HaloPixelBarTests
         public bool IsConnected { get; set; } = true;
         public bool FailWrite { get; set; }
         public Protocol.ScreenState? Screen { get; set; } = new(1, 0, 0);
-        public Protocol.ScreenState? ReadScreen() => Screen;
+        public object? ConnectionId { get; set; }
+        public TaskCompletionSource? ScreenRead { get; set; }
+        public Protocol.ScreenState? ReadScreen()
+        {
+            var screen = Screen;
+            ScreenRead?.TrySetResult();
+            return screen;
+        }
         public byte[]? ReadAmbientLight(out object? connectionId)
         {
             connectionId = null;

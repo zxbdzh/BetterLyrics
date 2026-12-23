@@ -34,6 +34,9 @@ public sealed class DisplayEngine : IDisposable
     private Protocol.ScreenState? _expected;
     private bool _watchScreen;
     private long _checkAt;
+    private (Protocol.ScreenState Layout, long Until)? _previousLayout;
+    private (object Connection, long Due)? _screenRecheck;
+    internal Func<long> ScreenTicks { get; init; } = static () => Environment.TickCount64;
 
     public DisplayEngine(IHaloPixelBarDevice device, HaloPixelBarSettings settings)
     {
@@ -128,7 +131,7 @@ public sealed class DisplayEngine : IDisposable
                 if (now.HasValue && now.Value < _previewUntil) return false;
                 // 接管或读回失败后禁止重发，直至用户主动恢复控制。
                 HasYielded = _device.ReadScreen() != expected;
-                _checkAt = Environment.TickCount64 + 1000;
+                _checkAt = ScreenTicks() + 1000;
                 _preview = null;
             }
 
@@ -522,6 +525,9 @@ public sealed class DisplayEngine : IDisposable
         {
             Reset();
             _preview = _expected = null;
+            if (_screenRecheck.HasValue) HasYielded = true;
+            _screenRecheck = null;
+            _previousLayout = null;
             _checkAt = 0;
             // 已让出的画面仍要用户主动恢复；未让出时重新核对新设备的画面。
         }
@@ -535,9 +541,13 @@ public sealed class DisplayEngine : IDisposable
         // 固定布局下只更新内容，避免每次刷新进度都重新切换画面。
         if (_watchScreen && target.Mode == 2 && _expected == target) return true;
         if (!WritePacket(packet)) return false;
+        // A106 刚切换文字布局时可能仍返回旧值。只认上一次布局，首次确认新值后立即作废。
+        var now = ScreenTicks();
+        _previousLayout = target.Mode == 2 && _expected is { Category: 0 } old
+            ? (old, now + 250) : null;
         _expected = target;
         if (target.Mode == 1 && _settings.ClockHome is not { Enabled: true, IsValid: true }) _watchScreen = false;
-        _checkAt = Environment.TickCount64 + 1000;
+        _checkAt = now + 1000;
         return true;
     }
 
@@ -552,12 +562,32 @@ public sealed class DisplayEngine : IDisposable
         return false;
     }
 
+    // 由播放轮询复查一次。等待期间不持锁、不写屏，错过短窗口后也不能自行取回控制。
+    internal bool TryRecoverScreen()
+    {
+        lock (_sync)
+        {
+            if (_disposed || HasYielded || _screenRecheck is not { } pending) return false;
+            var now = ScreenTicks();
+            if (now < pending.Due) return false;
+            _screenRecheck = null;
+            if (now - pending.Due > 500 || !ReferenceEquals(pending.Connection, _device.ConnectionId) ||
+                _device.ReadScreen() != _expected || !ReferenceEquals(pending.Connection, _device.ConnectionId))
+            {
+                HasYielded = true;
+                return false;
+            }
+            _checkAt = now + 2000;
+            return true;
+        }
+    }
+
     internal bool CheckScreen(bool force = false)
     {
         lock (_sync)
         {
-            if (_disposed || HasYielded) return false;
-            if (!_watchScreen || IsPreviewing || !force && Environment.TickCount64 < _checkAt) return true;
+            if (_disposed || HasYielded || _screenRecheck.HasValue) return false;
+            if (!_watchScreen || IsPreviewing || !force && ScreenTicks() < _checkAt) return true;
             // 尚未连接过设备时等待首次接入，不把离线启动误报成手动接管。
             if (!_device.IsConnected && _expected == null) return false;
             var actual = _device.ReadScreen();
@@ -568,14 +598,23 @@ public sealed class DisplayEngine : IDisposable
                 { Mode: 1, Category: 0, Style: 0xff } => actual is { Mode: 1, Category: 0, Style: <= 10 },
                 _ => actual == _expected
             };
+            var now = ScreenTicks();
+            var previous = _previousLayout;
+            _previousLayout = null;
             if (!valid)
             {
-                HasYielded = true;
+                // 只复查已接管的文字屏。换到其他画面、连接失效或首次读取失败都直接让出。
+                var stale = previous is { } old && actual == old.Layout && now <= old.Until;
+                if (_expected is { Mode: 2, Category: 0 } && (actual == null || stale) &&
+                    _device.ConnectionId is { } connection)
+                    _screenRecheck = (connection, now + 100);
+                else
+                    HasYielded = true;
                 Reset();
                 return false;
             }
             _expected = actual;
-            _checkAt = Environment.TickCount64 + 2000;
+            _checkAt = now + 2000;
             return true;
         }
     }

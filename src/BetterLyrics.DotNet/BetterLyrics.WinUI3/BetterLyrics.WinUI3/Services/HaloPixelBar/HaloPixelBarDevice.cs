@@ -16,6 +16,7 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
         get { lock (_sync) return _stream != null; }
     }
 
+    object? IHaloPixelBarDevice.ConnectionId => ConnectionId;
     internal object? ConnectionId
     {
         get { lock (_sync) return _connectionId; }

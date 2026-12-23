@@ -134,6 +134,8 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         DateTime? localTime = null, bool locked = false)
     {
         FreeForArt = false;
+        // 仅暂停留词沿用原计时。回钟时若写入前读错，必须清掉未发出的标题缓存再画一次。
+        if (engine.TryRecoverScreen() && (playing || !_showingLyric)) Reset();
         if (locked)
         {
             Home.SetPending(0, 0);
