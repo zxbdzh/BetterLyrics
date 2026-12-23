@@ -2,20 +2,34 @@ using PixelBar.Sdk.Protocol;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
 // 设备路径仅用于本次连接的选择，不进入设置、日志或备份。HidSharp 的长度包含报告 ID。
-internal readonly record struct HaloEndpoint(string Path, int Vendor, int Product, uint Usage, int Input, int Output)
+internal readonly record struct HaloEndpoint(string Path, int Vendor, int Product, uint Usage, int Input, int Output, string? Key = null)
 {
     public bool Supported => Vendor == 0x2D99 && Product == 0xA106 && Usage == 0xFF140001 &&
         Input == Protocol.PacketLen && Output == Protocol.PacketLen && !string.IsNullOrWhiteSpace(Path);
+
+    // 无序列号的同型号音响可能共用一个 USB 端口。路径和型号都不能用来认领旧方案。
+    public static string? DeviceKey(string? serial)
+    {
+        var id = serial?.Trim().TrimEnd('\0');
+        if (string.IsNullOrWhiteSpace(id) || id.Length < 4 || id.All(c => c == id[0]) ||
+            id is "123456" or "12345678" or "123456789" or "0123456789" or "00000001" or "A106") return null;
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("A106:" + id)));
+    }
 }
 
 internal sealed class HaloTargets
 {
     private string? _requested;
     private bool _needsChoice;
+    internal string[]? AmbiguousKeys { get; set; }
+    public string? SelectedKey { get; private set; }
+    public bool UserSelected { get; private set; }
     public string[] Paths { get; private set; } = [];
     public string Status { get; private set; } = "等待 A106";
 
@@ -31,15 +45,31 @@ internal sealed class HaloTargets
     {
         _requested = null;
         _needsChoice = true;
+        SelectedKey = null;
+        UserSelected = false;
         Paths = [];
         Status = "连接已失效，请重新选择";
     }
 
-    public string? Resolve(IReadOnlyList<HaloEndpoint> devices)
+    internal void Observe(IEnumerable<HaloEndpoint> devices)
     {
+        // 一旦证实同一个标识属于多个接口，拔掉其中一台不能让另一台变成唯一原机。
+        foreach (var group in devices.Where(d => d.Supported && d.Key != null).GroupBy(d => d.Key!))
+            if (group.Select(d => d.Path).Distinct().Skip(1).Any() && AmbiguousKeys?.Contains(group.Key) != true)
+                AmbiguousKeys = [.. AmbiguousKeys ?? [], group.Key];
+    }
+
+    public string? Resolve(IReadOnlyList<HaloEndpoint> devices, bool bound = false, string? target = null)
+    {
+        SelectedKey = null;
+        UserSelected = false;
         var paths = devices.Where(d => d.Supported).Select(d => d.Path).Distinct().Order(StringComparer.Ordinal).ToArray();
         if (!paths.SequenceEqual(Paths) && _requested != null) _requested = null;
-        if (paths.Length > 1) _needsChoice = true;
+        if (paths.Length > 1)
+        {
+            _needsChoice = true;
+            Observe(devices);
+        }
         Paths = paths;
         if (paths.Length == 0)
         {
@@ -47,13 +77,28 @@ internal sealed class HaloTargets
                 : devices.Count == 0 ? "未连接 A106" : "A106 接口不匹配 · 暂停连接";
             return null;
         }
+        if (bound && _requested == null)
+        {
+            var matches = devices.Where(d => d.Supported && target != null && d.Key == target).ToArray();
+            if (matches.Length == 1 && AmbiguousKeys?.Contains(target!) != true)
+            {
+                SelectedKey = target;
+                Status = "正在连接原音响";
+                return matches[0].Path;
+            }
+            _needsChoice = true;
+        }
         if (_needsChoice && _requested == null)
         {
             Status = "请选择要连接的 A106";
             return null;
         }
         Status = "正在连接 A106";
-        return _requested ?? paths[0];
+        var path = _requested ?? paths[0];
+        UserSelected = _requested != null;
+        _requested = null;
+        SelectedKey = devices.First(d => d.Supported && d.Path == path).Key;
+        return path;
     }
 }
 

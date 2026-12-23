@@ -23,6 +23,9 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
     }
 
     private readonly HaloTargets _targets = new();
+    internal string[]? AmbiguousKeys { get { lock (_sync) return _targets.AmbiguousKeys; } }
+    internal string? SelectedKey { get { lock (_sync) return _targets.SelectedKey; } }
+    internal bool UserSelected { get { lock (_sync) return _targets.UserSelected; } }
     internal string[] Choices { get { lock (_sync) return _stream == null ? _targets.Paths : []; } }
     internal string Status { get { lock (_sync) return _stream == null ? _targets.Status : HaloCapabilities.Summary; } }
     internal bool Choose(string path)
@@ -30,20 +33,46 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
         lock (_sync) return !_disposed && _stream == null && _targets.Choose(path);
     }
 
-    private HidDevice? FindDevice()
+    private static HaloEndpoint Describe(HidDevice device)
     {
-        var candidates = DeviceList.Local.GetHidDevices(0x2D99)
-            .Where(d => d.ProductID is 0xA106 or 0xA160).ToArray();
-        var endpoints = candidates.Select(device => device.ProductID == 0xA160
+        static string? Key(HidDevice device)
+        {
+            try { return HaloEndpoint.DeviceKey(device.GetSerialNumber()); }
+            catch (Exception) { return null; } // 部分固件未提供序列号，仍允许手动选择。
+        }
+        return device.ProductID == 0xA160
             ? new HaloEndpoint(device.DevicePath, device.VendorID, device.ProductID, 0, 0, 0)
             : new HaloEndpoint(device.DevicePath, device.VendorID,
             device.ProductID, device.GetReportDescriptor().DeviceItems.SelectMany(item => item.Usages.GetAllValues())
-                .FirstOrDefault(usage => usage == 0xFF140001), device.GetMaxInputReportLength(), device.GetMaxOutputReportLength())).ToArray();
-        var path = _targets.Resolve(endpoints);
+                .FirstOrDefault(usage => usage == 0xFF140001), device.GetMaxInputReportLength(), device.GetMaxOutputReportLength(), Key(device));
+    }
+
+    internal void CheckDuplicates()
+    {
+        lock (_sync)
+        {
+            if (_stream == null || _targets.SelectedKey is not { } key || _targets.AmbiguousKeys?.Contains(key) == true) return;
+            try
+            {
+                // 只观察同时在线的接口，不能重选目标或重开正在跟随音乐的连接。
+                var devices = DeviceList.Local.GetHidDevices(0x2D99).Where(d => d.ProductID == 0xA106).ToArray();
+                if (devices.Length > 1) _targets.Observe(devices.Select(Describe));
+            }
+            catch (Exception) { } // 枚举期间拔插，保留已确认的重号记录，下一轮再查。
+        }
+    }
+
+    private HidDevice? FindDevice(bool bound, string? target)
+    {
+        var candidates = DeviceList.Local.GetHidDevices(0x2D99)
+            .Where(d => d.ProductID is 0xA106 or 0xA160).ToArray();
+        var path = _targets.Resolve(candidates.Select(Describe).ToArray(), bound, target);
         return path == null ? null : candidates.Single(d => d.DevicePath == path);
     }
 
-    public bool Open()
+    public bool Open() => Open(false, null);
+
+    internal bool Open(bool bound, string? target, string[]? ambiguousKeys = null)
     {
         lock (_sync)
         {
@@ -51,7 +80,8 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
             if (_stream != null) return true;
             try
             {
-                var device = FindDevice();
+                if (ambiguousKeys != null) _targets.AmbiguousKeys = ambiguousKeys;
+                var device = FindDevice(bound, target);
                 if (device == null) return false;
                 if (!device.TryOpen(out var stream))
                 {
@@ -95,10 +125,7 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
         lock (_sync)
         {
             var report = ReadReport(Protocol.BuildScreenQuery());
-            if (report != null) return Protocol.ParseScreen(report);
-            // 断开后主流仍可能非空。让重连计时器换新连接，屏幕控制仍需用户恢复。
-            Close();
-            return null;
+            return report == null ? null : Protocol.ParseScreen(report);
         }
     }
 
@@ -135,7 +162,12 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
             // 原连接可能积压之前的回复，临时打开同一个接口读本次查询，不能换到另一台设备。
             try
             {
-                if (_stream == null || !_stream.Device.TryOpen(out var query)) return null;
+                if (_stream == null) return null;
+                if (!_stream.Device.TryOpen(out var query))
+                {
+                    Close();
+                    return null;
+                }
                 using (query)
                 {
                     query.WriteTimeout = 120;
@@ -147,9 +179,11 @@ public sealed class HaloPixelBarDevice : IHaloPixelBarDevice
                     });
                 }
             }
-            catch (Exception error) when (error is System.IO.IOException or TimeoutException
-                                          or InvalidOperationException or UnauthorizedAccessException)
+            // 单项查询超时不代表 USB 已断开，不能连带中止另一路正常的读写。
+            catch (TimeoutException) { return null; }
+            catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or UnauthorizedAccessException)
             {
+                Close();
                 return null;
             }
         }
