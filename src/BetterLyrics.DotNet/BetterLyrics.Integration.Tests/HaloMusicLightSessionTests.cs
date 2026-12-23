@@ -260,16 +260,22 @@ public sealed class HaloMusicLightSessionTests
     {
         var capture = new FakeCapture(44100);
         var light = new FakeLight();
-        using var session = CreateSession(capture, light);
+        using var session = CreateSession(capture, light, isSourceAlive: () =>
+        {
+            // 播放期间持续送入静音，避免慢轮询先触发断流保护，测不到手动关灯。
+            if (capture.Started.Task.IsCompleted) capture.Publish([0f, 0f]);
+            return true;
+        });
         session.Start();
         Assert.True(await session.Ready.WaitAsync(TimeSpan.FromSeconds(3)));
         capture.Publish(new float[4096]);
-        await light.FirstWrite.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(await session.FirstVerifiedFrame.WaitAsync(TimeSpan.FromSeconds(3)));
         light.Change(41, 0);
         var manualState = light.Snapshot();
 
         Assert.Equal(HaloMusicLightStopReason.ManualLightChanged,
             await session.Completion.WaitAsync(TimeSpan.FromSeconds(3)));
+        Assert.Single(light.Packets);
         Assert.Equal(manualState, light.Snapshot());
     }
 
