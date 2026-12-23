@@ -48,7 +48,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     partial void OnAddInfoChanged(bool value) => OnPropertyChanged(nameof(ShowAddInfo));
     [ObservableProperty] public partial HaloTrialClip[] TrialClips { get; set; } = [];
     private string[] ClipNames => _testingLight ? LightClips : Clips[TrialScene];
-    private string[] ClipHints => _testingLight ? ["轻声起伏", "平滑跟随", "保留底色", "过渡到下一首"] : TrialScene switch
+    private string[] ClipHints => _testingLight ? ["轻声起伏", "疏密对比", "保留底色", "过渡到下一首"] : TrialScene switch
     {
         0 => ["灯塔亮起来", "当潮声漫过这座小城…", "你还记得吗", "3、2、1"],
         1 => ["曲名与歌手", "当前进度和总时长", "不再倒数", "长曲名与进度"],
@@ -72,6 +72,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     public string ClockListKey => IsTrialNight ? "夜间信息清单" : "白天信息清单";
     public bool ShowScreenOptions => TrialPane == 0;
     public bool ShowLightOptions => TrialPane == 1;
+    public bool ShowScreenFollow => !IsTrialClock;
     public bool HasClips => !IsTrialClock;
     public string AccentLabel => UseAccent ? "固定主色" : "备用色";
     public string HoldLabel => Comparing ? (_pending == null ? "正在看原方案" : "正在看待应用") : CompareLabel;
@@ -151,7 +152,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
         RefreshPages();
         foreach (var property in new[] { nameof(TrialHeading), nameof(PaneHeading), nameof(ShowAddInfo), nameof(IsTrialClock), nameof(IsTrialLyrics), nameof(IsTrialPause), nameof(IsTrialBreak),
-            nameof(IsTrialDay), nameof(IsTrialNight), nameof(ClockListKey), nameof(HasClips), nameof(AutoLabel) }) OnPropertyChanged(property);
+            nameof(IsTrialDay), nameof(IsTrialNight), nameof(ClockListKey), nameof(HasClips), nameof(AutoLabel), nameof(ShowScreenFollow) }) OnPropertyChanged(property);
     }
 
     [RelayCommand]
@@ -431,7 +432,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (Following && _song != null) _trialTime = DateTime.Now;
         else if (!Frozen || _trialTime == default) _trialTime = new DateTime(2025, 6, 18, IsTrialNight ? 23 : 14, IsTrialNight ? 8 : 36, 0);
         var time = _trialTime;
-        if (IsTrialClock && !profile.ClockHome.Enabled || !profile.ClockHome.Enabled && paused >= profile.PauseReturnSeconds * 1000)
+        // 关闭屏幕跟随时只换画面：内置钟占位照旧，灯光仍按真实播放处理。
+        if (!profile.ClockHome.Enabled && (IsTrialClock || !profile.ScreenFollowPlayback || paused >= profile.PauseReturnSeconds * 1000))
             TrialFrame = new("音响内置钟", Protocol.Layout.Center);
         else TrialFrame = IsTrialClock ? _trial.Render(time, _position) : _trial.RenderAt(time, _position, pos, paused);
         TrialSource = _source;

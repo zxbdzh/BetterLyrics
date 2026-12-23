@@ -79,14 +79,37 @@ public partial class HaloPixelBarSettingsControlViewModel
         set => ApplyRhythm(Rhythm with { Treble = value });
     }
 
+    // 候选试验入口：默认关，只有单独启用并应用后才上音响；试灯只在电脑预览。
+    public bool BeatEnabled
+    {
+        get => Rhythm.BeatEnabled;
+        set => ApplyRhythm(Rhythm with { BeatEnabled = value });
+    }
+    public int BeatStrength
+    {
+        get => Rhythm.BeatStrength;
+        set { if (value is >= 0 and <= 2) ApplyRhythm(Rhythm with { BeatStrength = value }); }
+    }
+    public int BeatDensity
+    {
+        get => Rhythm.BeatDensity;
+        set { if (value is >= 0 and <= 2) ApplyRhythm(Rhythm with { BeatDensity = value }); }
+    }
+    public string BeatCeilingHint => Brightness == 20 ? "低亮度下只改变颜色明暗，不提高亮度档。" : "";
+
+    // 预设、已存编排和重置只换配色与响应；试验重拍的开关和档位沿用当前草稿，不被旧记录悄悄关掉。
+    private HaloRhythmSettings KeepBeat(HaloRhythmSettings options) =>
+        options with { BeatEnabled = Rhythm.BeatEnabled, BeatStrength = Rhythm.BeatStrength, BeatDensity = Rhythm.BeatDensity };
+
     [RelayCommand]
-    private void ResetRhythm() => ApplyRhythm(new());
+    private void ResetRhythm() => ApplyRhythm(KeepBeat(new()));
 
     private void ApplyRhythm(HaloRhythmSettings options)
     {
         if (options == Rhythm) return;
         var previous = IsLab ? SelectedStyle : null;
         Settings.Rhythm = options;
+        MarkDraft();
         if (IsLab && previous != SelectedStyle && (LabReady || _comparison != null))
         {
             ResetLab();
@@ -106,6 +129,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         OnPropertyChanged(nameof(AccentColor));
         OnPropertyChanged(nameof(BassColor));
         OnPropertyChanged(nameof(TrebleColor));
+        OnPropertyChanged(nameof(BeatEnabled));
+        OnPropertyChanged(nameof(BeatStrength));
+        OnPropertyChanged(nameof(BeatDensity));
         _ = PrepareDemoLightAsync();
     }
 }

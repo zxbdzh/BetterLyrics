@@ -238,6 +238,18 @@
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
                             <StackPanel>
                                 <StackPanel Visibility="{x:Bind ViewModel.ShowScreenOptions, Mode=OneWay}">
+                                    <StackPanel Visibility="{x:Bind ViewModel.ShowScreenFollow, Mode=OneWay}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                                <FontIcon Glyph="&#xE7F4;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Text="屏幕跟随播放" FontSize="13" />
+                                                <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                         Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '屏幕跟随播放'), Mode=OneWay}" />
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" AutomationProperties.Name="屏幕跟随播放" IsOn="{x:Bind ViewModel.ScreenFollowPlayback, Mode=TwoWay}" OnContent="开" OffContent="关" />
+                                        </Grid>
+                                        <TextBlock Margin="10,0,10,6" Text="关闭后，听歌时也显示时钟。音乐律动和桌面歌词不受影响。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
                                     <StackPanel Visibility="{x:Bind ViewModel.IsTrialLyrics, Mode=OneWay}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
@@ -250,6 +262,85 @@
                                             <ComboBoxItem Content="原文" />
                                             <ComboBoxItem Content="译文" />
                                             <ComboBoxItem Content="罗马音" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="显示方式" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '显示方式'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="110" FontSize="13" AutomationProperties.Name="显示方式" SelectedIndex="{x:Bind ViewModel.LyricEffect, Mode=TwoWay}">
+                                            <ComboBoxItem Content="智能分屏" />
+                                            <ComboBoxItem Content="横向滚动" />
+                                            <ComboBoxItem Content="逐字显示" />
+                                            <ComboBoxItem Content="交替显示" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3" Visibility="{x:Bind ViewModel.ShowThreshold, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="长句阈值（格）" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '长句阈值'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <local:SafeNumberBox Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="长句阈值（格）" Width="126"
+                                                             Minimum="4" Maximum="32" SmallChange="2" DefaultValue="30" IsIntegerOnly="True" Value="30"
+                                                             SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.ScrollThreshold, Mode=TwoWay}" />
+                                    </Grid>
+                                    <TextBlock Margin="10,0,10,6" Text="一个汉字占两格。超过阈值的歌词才滚动或交替。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind ViewModel.ShowThreshold, Mode=OneWay}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3" Visibility="{x:Bind ViewModel.ShowAlternation, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="交替间隔（毫秒）" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '交替间隔'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <local:SafeNumberBox Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="交替间隔（毫秒）" Width="126"
+                                                             Minimum="1000" Maximum="10000" SmallChange="500" DefaultValue="3000" IsIntegerOnly="True" Value="3000"
+                                                             SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.AlternateInterval, Mode=TwoWay}" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3" Visibility="{x:Bind ViewModel.ShowTypewriter, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="逐字同步" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '逐字同步'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" AutomationProperties.Name="逐字同步" IsOn="{x:Bind ViewModel.TypewriterSync, Mode=TwoWay}" OnContent="开" OffContent="关" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3" Visibility="{x:Bind ViewModel.ShowTypewriter, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="逐字间隔（毫秒）" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '逐字间隔'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <local:SafeNumberBox Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="逐字间隔（毫秒）" Width="126"
+                                                             Minimum="30" Maximum="500" SmallChange="10" DefaultValue="100" IsIntegerOnly="True" Value="100"
+                                                             SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.TypewriterSpeed, Mode=TwoWay}" />
+                                    </Grid>
+                                    <TextBlock Margin="10,0,10,6" Text="关闭同步或没有逐字时间时，按设定间隔显示。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind ViewModel.ShowTypewriter, Mode=OneWay}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3" Visibility="{x:Bind ViewModel.ShowCompensation, Mode=OneWay}">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="句内补偿（毫秒）" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '句内补偿'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <local:SafeNumberBox Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="句内补偿（毫秒）" Width="126"
+                                                             Minimum="-200" Maximum="1000" SmallChange="50" DefaultValue="100" IsIntegerOnly="True" Value="100"
+                                                             SpinButtonPlacementMode="Inline" IntValue="{x:Bind ViewModel.CompensationMs, Mode=TwoWay}" />
+                                    </Grid>
+                                    <TextBlock Margin="10,0,10,6" Text="仅作用于逐字时间。正值提前，负值延后，不改变换句时间。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind ViewModel.ShowCompensation, Mode=OneWay}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="歌词对齐" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '歌词对齐'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="110" FontSize="13" AutomationProperties.Name="歌词对齐" SelectedIndex="{x:Bind ViewModel.LyricAlignment, Mode=TwoWay}">
+                                            <ComboBoxItem Content="居中" />
+                                            <ComboBoxItem Content="靠左" />
+                                            <ComboBoxItem Content="靠右" />
                                         </ComboBox>
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
@@ -405,8 +496,46 @@
                                             <ComboBoxItem Content="高" />
                                         </ComboBox>
                                     </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                            <TextBlock Text="试验重拍" FontSize="13" />
+                                            <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                     Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '试验重拍'), Mode=OneWay}" />
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" AutomationProperties.Name="试验重拍" IsOn="{x:Bind ViewModel.BeatEnabled, Mode=TwoWay}" OnContent="开" OffContent="关" />
+                                    </Grid>
+                                    <TextBlock Margin="10,0,10,6" Text="在平滑底光上叠加重拍。开启音乐律动并应用后才会写入音响。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <StackPanel Visibility="{x:Bind ViewModel.BeatEnabled, Mode=OneWay}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                                <TextBlock Text="重拍强度" FontSize="13" />
+                                                <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                         Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '重拍强度'), Mode=OneWay}" />
+                                            </StackPanel>
+                                            <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="92" FontSize="13" AutomationProperties.Name="重拍强度" SelectedIndex="{x:Bind ViewModel.BeatStrength, Mode=TwoWay}">
+                                                <ComboBoxItem Content="弱" />
+                                                <ComboBoxItem Content="中" />
+                                                <ComboBoxItem Content="强" />
+                                            </ComboBox>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+                                                <TextBlock Text="跟拍密度" FontSize="13" />
+                                                <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                                         Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '跟拍密度'), Mode=OneWay}" />
+                                            </StackPanel>
+                                            <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="92" FontSize="13" AutomationProperties.Name="跟拍密度" SelectedIndex="{x:Bind ViewModel.BeatDensity, Mode=TwoWay}">
+                                                <ComboBoxItem Content="稀疏" />
+                                                <ComboBoxItem Content="标准" />
+                                                <ComboBoxItem Content="紧跟" />
+                                            </ComboBox>
+                                        </Grid>
+                                        <TextBlock Margin="10,0,10,6" Text="强度调亮暗差，密度调跟拍次数。不会超过亮度上限。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Margin="10,0,10,6" Text="{x:Bind ViewModel.BeatCeilingHint, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Visibility="{x:Bind ViewModel.BeatCeilingHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
+                                    </StackPanel>
                                     <Button Content="试灯" Command="{x:Bind ViewModel.TryLightCommand}" Margin="10,6" />
-                                    <TextBlock Margin="10,2,10,10" Text="示例节奏仅预览。应用后跟随 Oh MyGo Music 平滑起伏。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Margin="10,2,10,10" Text="试灯只在电脑预览。应用后跟随 Oh MyGo Music。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>

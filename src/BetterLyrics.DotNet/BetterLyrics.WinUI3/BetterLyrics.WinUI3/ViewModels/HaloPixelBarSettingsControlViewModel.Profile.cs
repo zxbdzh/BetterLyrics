@@ -23,14 +23,29 @@ public partial class HaloPixelBarSettingsControlViewModel
     private long _noticeUntil;
 
     [ObservableProperty] public partial int LyricMode { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowThreshold), nameof(ShowTypewriter), nameof(ShowAlternation), nameof(ShowCompensation))]
+    public partial int LyricEffect { get; set; }
+    [ObservableProperty] public partial int LyricAlignment { get; set; }
+    [ObservableProperty] public partial int ScrollThreshold { get; set; }
+    [ObservableProperty] public partial int AlternateInterval { get; set; }
+    [ObservableProperty] public partial int TypewriterSpeed { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowCompensation))]
+    public partial bool TypewriterSync { get; set; }
+    [ObservableProperty] public partial int CompensationMs { get; set; }
+    public bool ShowThreshold => LyricEffect is 1 or 3;
+    public bool ShowTypewriter => LyricEffect == 2;
+    public bool ShowAlternation => LyricEffect == 3;
+    public bool ShowCompensation => LyricEffect == 1 || ShowTypewriter && TypewriterSync;
     [ObservableProperty] public partial bool DuetAlignment { get; set; }
     [ObservableProperty] public partial bool ShowCountdown { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SyncOffsetText))]
     public partial int SyncOffsetMs { get; set; }
     [ObservableProperty] public partial int PauseReturnSeconds { get; set; }
+    // 属于音响方案：关闭后听歌时也显示时钟，灯光和桌面歌词不受影响。
+    [ObservableProperty] public partial bool ScreenFollowPlayback { get; set; } = true;
     [ObservableProperty] public partial int ClockStyle { get; set; }
     [ObservableProperty] public partial bool MusicLight { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CeilingIndex))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CeilingIndex), nameof(BeatCeilingHint))]
     public partial int Brightness { get; set; }
 
     [ObservableProperty] public partial bool ClockSource { get; set; }
@@ -97,6 +112,11 @@ public partial class HaloPixelBarSettingsControlViewModel
         (LyricMode, DuetAlignment, ShowCountdown, SyncOffsetMs, PauseReturnSeconds, ClockStyle) =
             (profile.LyricMode, profile.DuetAlignment, profile.ShowCountdown, profile.SyncOffsetMs,
                 profile.PauseReturnSeconds, profile.ClockStyle);
+        ScreenFollowPlayback = profile.ScreenFollowPlayback;
+        var lyrics = profile.Lyrics;
+        (LyricEffect, LyricAlignment, ScrollThreshold, AlternateInterval) =
+            (lyrics.Mode, lyrics.Alignment, lyrics.Threshold, lyrics.IntervalMs);
+        (TypewriterSpeed, TypewriterSync, CompensationMs) = (lyrics.SpeedMs, lyrics.Sync, lyrics.CompensationMs);
         (MusicLight, Brightness) = (profile.MusicLight, profile.Brightness);
         LoadClockDraft(profile.ClockHome, profile.Phrases);
         LoadDesk(profile.Desk);
@@ -110,12 +130,14 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void WatchDraft(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (_loading || e.PropertyName is not (nameof(LyricMode) or nameof(DuetAlignment) or nameof(ShowCountdown) or
-            nameof(SyncOffsetMs) or nameof(PauseReturnSeconds) or nameof(ClockStyle) or nameof(ClockSource) or
+            nameof(LyricEffect) or nameof(LyricAlignment) or nameof(ScrollThreshold) or nameof(AlternateInterval) or
+            nameof(TypewriterSpeed) or nameof(TypewriterSync) or nameof(CompensationMs) or
+            nameof(ScreenFollowPlayback) or nameof(SyncOffsetMs) or nameof(PauseReturnSeconds) or nameof(ClockStyle) or nameof(ClockSource) or
             nameof(DayStart) or nameof(NightStart) or nameof(DayDate) or nameof(NightDate) or nameof(DayFace) or nameof(NightFace) or
             nameof(DayComputer) or nameof(NightComputer) or nameof(DayPhrases) or nameof(NightPhrases) or
             nameof(DayReminders) or nameof(NightReminders) or nameof(DayCenterTime) or nameof(NightCenterTime) or
             nameof(DayDesk) or nameof(NightDesk) or nameof(DayRotationSeconds) or nameof(NightRotationSeconds) or
-            nameof(ClockPhrases) or nameof(MusicLight) or nameof(Brightness) or nameof(UseAccent) or
+            nameof(ClockPhrases) or nameof(MusicLight) or nameof(Brightness) or
             nameof(CityIndex) or nameof(EventDate) or nameof(EventName) or nameof(AnnualEvent) or nameof(ShowUptime) or
             nameof(ShowBattery) or nameof(ShowHardware) or nameof(ShowPeripherals) or nameof(ShowGame) or nameof(ShowRain) or
             nameof(ShowTemperatureRange))) return;
@@ -141,6 +163,12 @@ public partial class HaloPixelBarSettingsControlViewModel
         _draftDirty = false;
         var next = _draft with
         {
+            Lyrics = new()
+            {
+                Mode = LyricEffect, Alignment = LyricAlignment, Threshold = ScrollThreshold, IntervalMs = AlternateInterval,
+                SpeedMs = TypewriterSpeed, Sync = TypewriterSync, CompensationMs = CompensationMs
+            },
+            ScreenFollowPlayback = ScreenFollowPlayback,
             LyricMode = LyricMode, DuetAlignment = DuetAlignment, ShowCountdown = ShowCountdown,
             SyncOffsetMs = SyncOffsetMs, PauseReturnSeconds = PauseReturnSeconds, ClockStyle = ClockStyle,
             ClockHome = Draft, Phrases = ClockPhrases, Desk = DeskDraft, Agenda = _agenda,

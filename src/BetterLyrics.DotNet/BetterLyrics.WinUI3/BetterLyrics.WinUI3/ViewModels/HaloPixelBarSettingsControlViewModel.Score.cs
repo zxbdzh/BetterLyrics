@@ -164,7 +164,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         {
             case "Preset":
                 BindScore();
-                ApplyRhythm(HaloScore.Preset(Mood));
+                ApplyRhythm(KeepBeat(HaloScore.Preset(Mood)));
                 ScoreStatus = "已更新通用律动偏好，不影响已开始的跟随。";
                 return;
             case "Add":
@@ -216,7 +216,7 @@ public partial class HaloPixelBarSettingsControlViewModel
                     SetMarkers(saved.Cues);
                     FadeTime = saved.Transition;
                     GapArt = saved.Gap;
-                    ApplyRhythm(saved.Rhythm);
+                    ApplyRhythm(KeepBeat(saved.Rhythm));
                     MusicLightMode = saved.Smooth ? 0 : 1;
                     ScoreStatus = "已载入本曲编排并更新通用律动偏好，未开始跟随。";
                     break;
