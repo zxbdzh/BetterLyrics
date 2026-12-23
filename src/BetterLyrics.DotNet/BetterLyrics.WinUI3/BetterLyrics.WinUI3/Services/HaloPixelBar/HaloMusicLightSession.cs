@@ -111,6 +111,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     private const int ChannelCount = 2;
     private readonly int _processId;
     private readonly bool _smooth;
+    private readonly int _beatSpacingMs;
     private readonly HaloCoverTransition? _colors;
     private readonly HaloRhythmSettings? _rhythm;
     private readonly Func<HaloLightPreview?> _createPreview;
@@ -134,6 +135,10 @@ internal sealed class HaloMusicLightSession : IDisposable
             SingleReader = true,
             SingleWriter = false
         });
+    // 重拍的音频侧只保留最新底光和最新拍点。控制命令仍严格按序。
+    private readonly object _beatFrames = new();
+    private HaloLightCommand? _beatBase, _beatPulse, _latestAmbient;
+    private bool _beatWakeQueued;
     private readonly CancellationTokenSource _stop = new();
     private readonly TaskCompletionSource<bool> _previewReady =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -166,6 +171,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     {
         _processId = processId;
         _smooth = smooth;
+        _beatSpacingMs = smooth && rhythm is { BeatEnabled: true } ? HaloMusicLight.GetBeatSpacingMs(rhythm.BeatDensity) : 0;
         _colors = colors;
         _rhythm = rhythm;
         _createPreview = createPreview;
@@ -215,7 +221,7 @@ internal sealed class HaloMusicLightSession : IDisposable
 
     // 写前查询可能跨过一次拖动；服务在与 Seek 相同的锁内、真正下发前再验一次。
     private long _writingEpoch;
-    internal bool CanWriteFrame => !IsStopping && !IsPaused && Interlocked.Read(ref _epoch) == _writingEpoch;
+    internal bool CanWriteFrame => !IsStopping && !IsPaused && Interlocked.Read(ref _epoch) == Interlocked.Read(ref _writingEpoch);
     internal void Seek() => Interlocked.Increment(ref _epoch);
     internal void CoverChanged() => Interlocked.Exchange(ref _coverChanged, 1);
     internal void Stop(HaloMusicLightStopReason reason) => RequestStop(reason);
@@ -311,7 +317,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     {
         var processedEpoch = -1L;
         var processedFrames = 0L;
-        long track = 0, sampleColorAt = 0;
+        long track = 0, sampleColorAt = 0, previousChunkEnd = 0;
         Task<IReadOnlyList<AppColor>?>? cover = null;
         async Task<IReadOnlyList<AppColor>?> PaletteAsync()
         {
@@ -338,17 +344,21 @@ internal sealed class HaloMusicLightSession : IDisposable
                     cover = null;
                 }
             }
-            if (epoch != processedEpoch)
+            var chunkFrames = chunk.Samples.Length / ChannelCount;
+            // 取音中断不是静音，禁止让旧检测窗口跨越没有采到的声音。
+            if (epoch != processedEpoch || _beatSpacingMs > 0 &&
+                chunk.CapturedAtMs - previousChunkEnd - chunkFrames * 1000L / SampleRate >= HaloMusicLight.PulseHoldMs)
             {
                 processedFrames = 0;
                 track = light.Reset();
                 light.TrySetAlbumColors(track, _colors == null ? albumColors : [_colors.At(chunk.CapturedAtMs)]);
-                if (_colors == null || processedEpoch < 0)
+                if (epoch != processedEpoch && (_colors == null || processedEpoch < 0))
                     QueueCommand(new(HaloLightCommandKind.Frame, light.AlbumBase, chunk.CapturedAtMs, epoch));
                 processedEpoch = epoch;
             }
 
-            processedFrames += chunk.Samples.Length / ChannelCount;
+            previousChunkEnd = chunk.CapturedAtMs;
+            processedFrames += chunkFrames;
             if (_colors != null && chunk.CapturedAtMs >= sampleColorAt)
             {
                 light.TrySetAlbumColors(track, [_colors.At(chunk.CapturedAtMs)]);
@@ -359,8 +369,15 @@ internal sealed class HaloMusicLightSession : IDisposable
                 if (!AcceptsAudio) return;
                 // 分析器返回本段累计帧数，以块尾时间倒推，跨块时也不能生成未来事件。
                 var capturedAt = GetFrameCapturedAtMs(chunk.CapturedAtMs, processedFrames, at);
-                QueueCommand(new(HaloLightCommandKind.Frame, frame, capturedAt, epoch));
+                var command = new HaloLightCommand(HaloLightCommandKind.Frame, frame, capturedAt, epoch);
+                if (_beatSpacingMs == 0) QueueCommand(command);
+                else if (!frame.IsBeatReturn) QueueBeatFrame(command);
             });
+            if (_beatSpacingMs > 0)
+            {
+                lock (_beatFrames)
+                    _latestAmbient = new(HaloLightCommandKind.Frame, light.Ambient, chunk.CapturedAtMs, epoch);
+            }
         }
     }
 
@@ -377,9 +394,15 @@ internal sealed class HaloMusicLightSession : IDisposable
             if (preview is null) return;
             if (!IsPaused) Volatile.Write(ref _previewReadyFlag, 1);
             _previewReady.TrySetResult(true);
-            await foreach (var command in _commands.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
+            await foreach (var queued in _commands.Reader.ReadAllAsync(_stop.Token).ConfigureAwait(false))
             {
                 _stop.Token.ThrowIfCancellationRequested();
+                var command = queued;
+                if (queued.Kind == HaloLightCommandKind.BeatWake)
+                {
+                    if (TakeBeatFrame() is not { } frame) continue;
+                    command = frame;
+                }
                 if (command.Kind == HaloLightCommandKind.Pause)
                 {
                     Volatile.Write(ref _previewReadyFlag, 0);
@@ -438,15 +461,20 @@ internal sealed class HaloMusicLightSession : IDisposable
                     RequestStop(HaloMusicLightStopReason.SongChanged);
                     return;
                 }
-                _writingEpoch = command.Epoch;
+                Interlocked.Exchange(ref _writingEpoch, command.Epoch);
                 try
                 {
                     // 采音就绪不等于已点亮。丢弃的旧帧、未确认的写入都不能更新接管状态。
-                    if (preview.ApplyFrame(command.Frame, command.CapturedAtMs, _smooth) == HaloFrameDecision.Verified)
+                    if (preview.ApplyFrame(command.Frame, command.CapturedAtMs, _smooth, _beatSpacingMs) == HaloFrameDecision.Verified)
+                    {
                         _firstFrame.TrySetResult(true);
+                        if (_beatSpacingMs > 0 && command.Frame.IsPulse)
+                            await ReturnBeatAsync(preview, command).ConfigureAwait(false);
+                    }
                 }
                 catch (OperationCanceledException) when (IsStopping || IsPaused || command.Epoch != Interlocked.Read(ref _epoch))
                 {
+                    if (_beatSpacingMs > 0 && !IsStopping && !IsPaused) preview.EndBeat();
                     continue;
                 }
                 if (!preview.CanControl)
@@ -471,7 +499,66 @@ internal sealed class HaloMusicLightSession : IDisposable
             {
                 Restore(preview);
             }
+            else if (preview is not null && _beatSpacingMs > 0)
+            {
+                try { preview.EndBeat(); }
+                catch (OperationCanceledException) { } // 方案或连接已不允许写，交回服务原有的恢复流程。
+                catch (System.IO.IOException error)
+                {
+                    RestoreFailure = ((HaloMusicLightStopReason)Volatile.Read(ref _stopReason), error.Message);
+                    Interlocked.Exchange(ref _stopReason, (int)HaloMusicLightStopReason.LightNotConfirmed);
+                }
+            }
         }
+    }
+
+    private async Task ReturnBeatAsync(HaloLightPreview preview, HaloLightCommand pulse)
+    {
+        // 唯一写线程保证一拍一落。断流时也要按时回落，不等下一块 PCM 或 500 ms 的核对。
+        var due = pulse.CapturedAtMs + HaloMusicLight.PulseHoldMs;
+        while (due - preview.NowMs is > 0 and var delay)
+            await Task.Delay((int)delay, _stop.Token).ConfigureAwait(false);
+        if (IsStopping || IsPaused) return;
+        if (!_isTrackCurrent()) { RequestStop(HaloMusicLightStopReason.SongChanged); return; }
+        if (!CanWriteFrame) { preview.EndBeat(); return; }
+
+        HaloLightFrame? ambient = null;
+        lock (_beatFrames)
+        {
+            if (_latestAmbient is { } latest && latest.Epoch == pulse.Epoch &&
+                HaloLightPreview.IsFresh(preview.NowMs, latest.CapturedAtMs)) ambient = latest.Frame;
+        }
+        preview.ReturnBeat(ambient, due, _beatSpacingMs);
+    }
+
+    private void QueueBeatFrame(HaloLightCommand command)
+    {
+        lock (_beatFrames)
+        {
+            if (command.Frame.IsPulse) _beatPulse = command;
+            else _beatBase = command;
+            WakeBeatWriter();
+        }
+    }
+
+    private HaloLightCommand? TakeBeatFrame()
+    {
+        lock (_beatFrames)
+        {
+            _beatWakeQueued = false;
+            var command = _beatPulse ?? _beatBase;
+            if (_beatPulse != null) _beatPulse = null;
+            else _beatBase = null;
+            if (_beatBase != null) WakeBeatWriter();
+            return command;
+        }
+    }
+
+    private void WakeBeatWriter()
+    {
+        if (_beatWakeQueued) return;
+        _beatWakeQueued = true;
+        QueueCommand(new(HaloLightCommandKind.BeatWake));
     }
 
     private bool Restore(HaloLightPreview preview)
@@ -575,7 +662,7 @@ internal sealed class HaloMusicLightSession : IDisposable
     }
 
     private readonly record struct HaloAudioChunk(ReadOnlyMemory<float> Samples, long CapturedAtMs, long Epoch);
-    private enum HaloLightCommandKind { Frame, Pause, Resume, Verify }
+    private enum HaloLightCommandKind { Frame, Pause, Resume, Verify, BeatWake }
     private readonly record struct HaloLightCommand(
         HaloLightCommandKind Kind, HaloLightFrame Frame = default, long CapturedAtMs = 0, long Epoch = 0);
 }

@@ -162,19 +162,26 @@ public sealed partial class HaloPixelBarService
                 return ReadLight(device, id) ?? throw new IOException("灯光状态未确认");
             }
         }
+        HaloLightPreview? owner = null;
         bool CanWrite() => ReferenceEquals(device, _device) && ReferenceEquals(id, device.ConnectionId) &&
-            _profiles.Light == HaloControl.Ready && _lightPreview is { } preview &&
+            _profiles.Light == HaloControl.Ready && _lightPreview is { } preview && ReferenceEquals(preview, owner) &&
             (preview.IsRestoring || _started && Settings.Enable && _profiles.Confirmed.MusicLight &&
                 (preview.Dimming || !_locked && _musicLightSession is { CanWriteFrame: true } && _gsmtcService.CurrentIsPlaying && _currentTrack?.Invoke() == true));
-        void Write(byte[] packet)
+        bool Write(byte[] packet, Func<bool> beginWrite)
         {
             lock (_sync)
             {
                 if (!CanWrite()) throw new OperationCanceledException();
-                if (device.Write(packet, id, CanWrite) != true) throw new IOException("灯效未确认");
+                return device.Write(packet, id, () =>
+                {
+                    if (!beginWrite()) return false;
+                    // 查灯态期间可能换歌。拒绝旧帧时不能留下未发送的目标作为写入证据。
+                    if (!CanWrite()) throw new OperationCanceledException();
+                    return true;
+                }) == true;
             }
         }
-        _lightPreview = new HaloLightPreview(Read, Write, static () => Environment.TickCount64,
+        _lightPreview = owner = new HaloLightPreview(Read, Write, static () => Environment.TickCount64,
             long.MaxValue, int.MaxValue, _profiles.Confirmed.Brightness, _approvedLight);
         return true;
     }

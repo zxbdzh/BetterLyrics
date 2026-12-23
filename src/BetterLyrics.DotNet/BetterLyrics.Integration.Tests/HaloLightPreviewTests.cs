@@ -1,5 +1,6 @@
 using BetterLyrics.Core.Helpers;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using BetterLyrics.Core.Models.Settings;
 using Xunit;
 
 namespace BetterLyrics.Core.Tests;
@@ -273,6 +274,234 @@ public class HaloLightPreviewTests
         Assert.Empty(device.Sent);
     }
 
+    [Theory]
+    [InlineData(120, 20, 2, 0)]
+    [InlineData(132, 40, 2, 1)]
+    [InlineData(140, 60, 2, 2)]
+    [InlineData(140, 20, 1, 0)]
+    [InlineData(140, 40, 2, 0)]
+    [InlineData(140, 60, 2, 0)]
+    public void FourDrumsProduceFourDistinctHidBrightenAndReturnPairs(int bpm, int ceiling, int density, int strength)
+    {
+        const int rate = 44100;
+        var starts = Enumerable.Range(0, 4).Select(i => 500 + (int)Math.Round(60000d * i / bpm)).ToArray();
+        var light = new HaloMusicLight(rate, smooth: true, continuous: true,
+            rhythm: new HaloRhythmSettings { BeatEnabled = true, BeatDensity = density, BeatStrength = strength });
+        light.TrySetAlbumColors(light.Reset(), [new(255, 102, 204, 255)]);
+        var device = new Speaker();
+        using var preview = device.Continuous(ceiling);
+        var spacing = HaloMusicLight.GetBeatSpacingMs(density);
+        Assert.Equal(HaloFrameDecision.Verified, preview.ApplyFrame(light.AlbumBase, 0, true, spacing));
+        var onsets = new List<long>();
+        var on = 0;
+        var returned = 0;
+        long lastOn = 0;
+        light.Process(HaloMusicLightTests.Drums(rate, 2400, starts), (at, frame) =>
+        {
+            device.Now = at * 1000 / rate;
+            var previous = Output(device.Sent[^1]);
+            var decision = preview.ApplyFrame(frame, device.Now, true, spacing);
+            if (frame.IsPulse)
+            {
+                Assert.Equal(HaloFrameDecision.Verified, decision);
+                on = Output(device.Sent[^1]);
+                Assert.True(on > previous);
+                if (strength == 2) Assert.Equal(ceiling, device.Sent[^1][11]);
+                lastOn = device.Now;
+                onsets.Add(lastOn);
+            }
+            else if (frame.IsBeatReturn)
+            {
+                Assert.Equal(HaloFrameDecision.Verified, decision);
+                Assert.True(Output(device.Sent[^1]) < on);
+                Assert.Equal((long)HaloMusicLight.PulseHoldMs, device.Now - lastOn);
+                returned++;
+            }
+        });
+        Assert.Equal(4, onsets.Count);
+        Assert.Equal(4, returned);
+        for (var i = 0; i < starts.Length; i++) Assert.InRange(onsets[i] - starts[i], 0L, 35L);
+        Assert.All(device.Sent, p => Assert.InRange((int)p[11], 20, ceiling));
+        preview.Dispose();
+        Assert.True(device.Original);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SmoothBeatDropsExpiredFramesAndYieldsToManualOffBeforeTheReturn(bool manualOff)
+    {
+        var device = new Speaker();
+        using var preview = device.Continuous(20);
+        var spacing = HaloMusicLight.GetBeatSpacingMs(2);
+        preview.ApplyFrame(Dim, 0, true, spacing);
+        device.Now = 480;
+        preview.ApplyFrame(new(new(255, 50, 125, 40), false), 480, true, spacing);
+        device.Now = 561;
+        Assert.Equal(HaloFrameDecision.Expired, preview.ApplyFrame(Pulse, 500, true, spacing));
+        Assert.Equal(HaloFrameDecision.Ignored, preview.ReturnBeat(Dim, 645, spacing));
+        Assert.Equal(2, device.Sent.Count);
+        device.Now = 1000;
+        preview.ApplyFrame(Dim, 1000, true, spacing);
+        device.Now = 1010;
+        Assert.Equal(HaloFrameDecision.Verified, preview.ApplyFrame(Pulse, 1010, true, spacing));
+        Assert.Equal(HaloFrameDecision.Ignored, preview.ApplyFrame(Dim, 1020, true, spacing));
+        var count = device.Sent.Count;
+        if (manualOff) device.State[41] = 0;
+        device.Now = manualOff ? 1155 : 1216;
+        Assert.Equal(manualOff ? HaloFrameDecision.Stopped : HaloFrameDecision.Expired,
+            preview.ReturnBeat(Dim, 1155, spacing));
+        Assert.False(preview.CanControl);
+        Assert.Equal(manualOff, preview.ManualChange);
+        Assert.Equal(count + (manualOff ? 0 : 2), device.Sent.Count);
+        if (manualOff) Assert.Equal(0, device.State[41]);
+        else Assert.True(device.Original);
+    }
+
+    [Fact]
+    public void MatchingAmbientEndsBeatWithoutRepeatingTheWrite()
+    {
+        var device = new Speaker();
+        using var preview = device.Continuous(40);
+        const int spacing = 300;
+        preview.ApplyFrame(Dim, 0, true, spacing);
+        preview.ApplyFrame(Pulse, device.Now = 500, true, spacing);
+        var ambient = Pulse with { IsPulse = false };
+        Assert.Equal(HaloFrameDecision.Verified, preview.ReturnBeat(ambient, device.Now = 645, spacing));
+        Assert.Equal(2, device.Sent.Count);
+        Assert.Equal(HaloFrameDecision.Verified, preview.ApplyFrame(Dim, device.Now = 900, true, spacing));
+    }
+
+    [Fact]
+    public void ExpiryInsideTheSendLockDoesNotWriteOrLeaveAnUnconfirmedPulse()
+    {
+        var device = new Speaker();
+        using var control = device.Continuous(20, () =>
+        {
+            if (device.Now != 550) return;
+            device.Now += 11;
+        });
+        var spacing = HaloMusicLight.GetBeatSpacingMs(2);
+        control.ApplyFrame(Dim, 0, true, spacing);
+        device.Now = 550;
+        Assert.Equal(HaloFrameDecision.Expired, control.ApplyFrame(Pulse, 500, true, spacing));
+        Assert.Single(device.Sent);
+        Assert.True(control.CanControl);
+        device.Now = 1000;
+        Assert.Equal(HaloFrameDecision.Verified, control.ApplyFrame(Pulse, 1000, true, spacing));
+        Assert.Equal(2, device.Sent.Count);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)] // 压暗两次未确认，恢复前已关灯。
+    [InlineData(3)] // 恢复读到旧快照，等到写入时用户已关灯。
+    public void LostEndOfSongDimRestoresOnlyIfTheLightIsStillOurs(int offAfterRead)
+    {
+        var device = new Speaker();
+        using var preview = device.Continuous(40);
+        var spacing = HaloMusicLight.GetBeatSpacingMs(2);
+        preview.ApplyFrame(Dim, 0, true, spacing);
+        preview.ApplyFrame(Pulse, device.Now = 500, true, spacing);
+        var bright = device.State.ToArray();
+        device.AfterWrite = () =>
+        {
+            device.State = bright;
+            int reads = 0;
+            device.AfterRead = () =>
+            {
+                if (++reads != offAfterRead) return;
+                device.State[1] = 7;
+                device.State[41] = 0;
+            };
+        };
+        Assert.Throws<IOException>(preview.EndBeat);
+        Assert.False(preview.CanControl);
+        bool manualOff = offAfterRead > 0;
+        Assert.Equal(manualOff, preview.ManualChange);
+        Assert.Equal(manualOff ? 3 : 5, device.Sent.Count);
+        if (manualOff) Assert.Equal(0, device.State[41]);
+        else Assert.True(device.Original);
+    }
+
+    [Theory]
+    [InlineData(0)] // 首帧底光
+    [InlineData(1)] // 提亮
+    [InlineData(2)] // 回落
+    public void ManualOffWhileWaitingForPlaybackWritePreventsThatPacket(int beforePacket)
+    {
+        var device = new Speaker();
+        using var preview = device.Continuous(40, () =>
+        {
+            if (device.Sent.Count != beforePacket) return;
+            device.State[1] = 7;
+            device.State[41] = 0;
+        });
+        const int spacing = 300;
+        preview.ApplyFrame(Dim, 0, true, spacing);
+        preview.ApplyFrame(Pulse, device.Now = 500, true, spacing);
+        preview.ReturnBeat(Dim, device.Now = 645, spacing);
+        preview.Dispose();
+        Assert.True(preview.ManualChange);
+        Assert.Equal(beforePacket, device.Sent.Count);
+        // 一次初始快照，每个成功帧最多写前、写后各一次，最后一次读到关灯即停。
+        Assert.InRange(device.ReadCount, 1, 2 + 2 * beforePacket);
+        Assert.Equal(7, device.State[1]);
+        Assert.Equal(0, device.State[41]);
+    }
+
+    [Theory]
+    [InlineData(0, 41)] // 恢复恒亮颜色前关灯
+    [InlineData(1, 41)] // 切回呼吸前关灯
+    [InlineData(1, 3)]  // 手动修改非当前预设
+    public void ManualChangeWhileWaitingForEitherRestoreWriteYieldsWithoutSending(int restored, int offset)
+    {
+        var device = new Speaker();
+        byte[]? manual = null;
+        using var preview = device.Continuous(40, () =>
+        {
+            if (device.Sent.Count != 1 + restored) return;
+            device.State[offset] ^= 1;
+            if (offset == 41) device.State[1] = 7; // 关灯时模式与开关位一同变化。
+            manual = device.State.ToArray();
+        });
+        preview.Apply(Dim, 0, smooth: true);
+        preview.Dispose();
+        Assert.NotNull(manual);
+        Assert.True(preview.ManualChange);
+        Assert.Equal(1 + restored, device.Sent.Count);
+        Assert.Equal(manual, device.State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BeatDeadlinesAndSpacingUseTheFinalWriteLockTime(bool lateReturn)
+    {
+        var device = new Speaker();
+        using var control = device.Continuous(40, () =>
+        {
+            if (device.Now == 500) device.Now += 55;
+            else if (device.Now == 645 && lateReturn) device.Now += 61;
+        });
+        const int spacing = 300;
+        control.ApplyFrame(Dim, 0, true, spacing);
+        Assert.Equal(HaloFrameDecision.Verified, control.ApplyFrame(Pulse, device.Now = 500, true, spacing));
+        var result = control.ReturnBeat(Dim, device.Now = 645, spacing);
+        if (lateReturn)
+        {
+            Assert.Equal(HaloFrameDecision.Expired, result);
+            Assert.True(device.Original);
+            Assert.Equal(4, device.Sent.Count); // 底光、提亮、两步还原，不补发过期回落。
+            return;
+        }
+        Assert.Equal(HaloFrameDecision.Verified, result);
+        Assert.Equal(HaloFrameDecision.Spacing, control.ApplyFrame(Pulse, device.Now = 854, true, spacing));
+        Assert.Equal(HaloFrameDecision.Verified, control.ApplyFrame(Pulse, device.Now = 855, true, spacing));
+    }
+
+    private static int Output(byte[] packet) => Math.Max(packet[8], Math.Max(packet[9], packet[10])) * packet[11];
+
     private static HaloLightLab Lab(int bpm = 140, int rate = 44100) => new(HaloLightLab.Example(bpm, rate),
         new(255, 102, 204, 255), new(), default);
 
@@ -369,6 +598,14 @@ public class HaloLightPreviewTests
 
     private sealed class Speaker : HaloVirtualLight
     {
+        internal HaloLightPreview Continuous(int ceiling, Action? beforeWrite = null) =>
+            new(Read, (packet, beginWrite) =>
+            {
+                beforeWrite?.Invoke();
+                if (!beginWrite()) return false;
+                Write(packet);
+                return true;
+            }, () => Now, long.MaxValue, int.MaxValue, ceiling);
         protected override void Write(byte[] packet)
         {
             Assert.Equal(64, packet.Length);
