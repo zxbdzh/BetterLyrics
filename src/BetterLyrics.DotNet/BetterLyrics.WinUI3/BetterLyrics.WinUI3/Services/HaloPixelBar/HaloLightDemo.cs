@@ -20,10 +20,26 @@ internal sealed class HaloLightDemo
         var ms = Math.Max(0, positionMs) % 8000;
         var color = rhythm.Accent;
         var fade = rhythm.UseAccent ? 0 : Math.Max(0, ms - 6000) / 2000d;
-        var beat = ms is >= 2000 and < 4000 ? Math.Exp(-(ms % 500) / (rhythm.Response == 2 ? 260d : 140d)) : 0;
-        var energy = ms switch { < 2000 => 0.28, < 4000 => 0.38 + beat * 0.62, < 6000 => 0, _ => 0.7 };
+        var energy = ms switch { < 2000 => 0.28, < 4000 => 0.65, < 6000 => 0, _ => 0.7 };
         var level = paused ? 0.12 : 0.12 + 0.88 * Math.Clamp(energy + (energy > 0 ? rhythm.Sensitivity / 42d : 0), 0, 1);
         if (rhythm.Response == 1) level = 0.12 + (level - 0.12) * 0.35;
+        if (rhythm.BeatEnabled)
+        {
+            level *= HaloMusicLight.BeatBaseScale;
+            // 四拍有疏有密，拖动和定格均按当前位置取色，不补闪已错过的拍。
+            if (!paused && ms is >= 2000 and < 4000)
+            {
+                var next = 0;
+                foreach (int at in (ReadOnlySpan<int>)[2000, 2420, 2770, 3190])
+                {
+                    if (at > ms) break;
+                    if (at < next) continue;
+                    next = at + HaloMusicLight.GetBeatSpacingMs(rhythm.BeatDensity);
+                    if (ms - at < HaloMusicLight.PulseHoldMs)
+                        level += (1 - level) * HaloMusicLight.GetBeatStrength(rhythm.BeatStrength);
+                }
+            }
+        }
         if (ceiling > 0) level *= ceiling / 60d;
         byte Channel(int first, int next) => (byte)Math.Round((first + (next - first) * fade) * level);
         return new(255, Channel(color.R, 252), Channel(color.G, 145), Channel(color.B, 63));

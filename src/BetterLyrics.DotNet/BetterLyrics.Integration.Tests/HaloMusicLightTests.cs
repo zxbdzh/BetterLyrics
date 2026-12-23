@@ -1,5 +1,6 @@
 using BetterLyrics.Core.Helpers;
 using BetterLyrics.Core.Models.Domain;
+using BetterLyrics.Core.Models.Settings;
 using Xunit;
 
 namespace BetterLyrics.Core.Tests;
@@ -190,6 +191,39 @@ public class HaloMusicLightTests
         Assert.True(changes[1].Frame.Color.G > changes[0].Frame.Color.G);
         Assert.True(changes[3].Frame.Color.G < changes[2].Frame.Color.G);
         Assert.True(changes[3].Frame.Color.G < changes[1].Frame.Color.G);
+    }
+
+    [Fact]
+    public void SmoothBeatDensityChangesTimingWithoutChangingStrengthOrBase()
+    {
+        const int rate = 48000;
+        var drums = Drums(rate, 2300, 500, 929, 1357, 1786);
+        List<(long At, HaloLightFrame Frame)> Run(int density, int strength)
+        {
+            var rhythm = new HaloRhythmSettings { BeatEnabled = true, BeatDensity = density, BeatStrength = strength };
+            var light = new HaloMusicLight(rate, smooth: true, rhythm: rhythm, continuous: true);
+            light.TrySetAlbumColors(light.Reset(), [new(255, 32, 192, 64)]);
+            var events = new List<(long At, HaloLightFrame Frame)>();
+            light.Process(drums, (at, frame) => events.Add((at, frame)));
+            Assert.All(events.Where(e => e.At > 2000L * rate / 1000), e => Assert.False(e.Frame.IsPulse));
+            return events;
+        }
+
+        var weak = Run(2, 0);
+        var strong = Run(2, 2);
+        Assert.Equal(weak.Select(e => e.At), strong.Select(e => e.At));
+        Assert.Equal(weak.Where(e => !e.Frame.IsPulse), strong.Where(e => !e.Frame.IsPulse));
+        var pulses = weak.Where(e => e.Frame.IsPulse).ToArray();
+        Assert.Equal(4, pulses.Length);
+        Assert.Equal(4, Run(1, 0).Count(e => e.Frame.IsPulse));
+        Assert.Equal(2, Run(0, 0).Count(e => e.Frame.IsPulse));
+        foreach (var (at, pulse) in pulses)
+        {
+            var (_, ambient) = Assert.Single(weak, e => e.At == at + rate * HaloMusicLight.PulseHoldMs / 1000);
+            Assert.True(ambient.IsBeatReturn && !ambient.IsPulse);
+            Assert.True(ambient.Color.G < pulse.Color.G);
+            Assert.True(pulse.Color.G < Assert.Single(strong, e => e.At == at).Frame.Color.G);
+        }
     }
 
     private static void NoFlash(long at, HaloLightFrame frame) => Assert.Fail($"Unexpected change at {at}: {frame}");

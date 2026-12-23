@@ -41,6 +41,10 @@ public sealed record HaloRhythmSettings
     // 仅平滑模式使用：标准、低对比、慢回落。旧设置保持标准响应。
     public int Response { get; init => field = Math.Clamp(value, 0, 2); }
     public int Sensitivity { get; init => field = Math.Clamp(value, -12, 12); }
+    // 旧方案和平滑模式默认不闪。强度与密度分别对应弱/中/强、稀疏/标准/紧跟。
+    public bool BeatEnabled { get; init; }
+    public int BeatStrength { get; init => field = Math.Clamp(value, 0, 2); } = 1;
+    public int BeatDensity { get; init => field = Math.Clamp(value, 0, 2); } = 1;
     public bool UseAccent { get; init; }
     public AppColor Accent { get; init; } = new(255, 102, 204, 255);
     public AppColor Bass { get; init; } = new(255, 255, 130, 50);

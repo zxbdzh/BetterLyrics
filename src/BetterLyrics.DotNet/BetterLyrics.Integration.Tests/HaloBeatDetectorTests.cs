@@ -47,6 +47,18 @@ public class HaloBeatDetectorTests
         Assert.Empty(beats);
     }
 
+    [Theory]
+    [InlineData(44100, 120)]
+    [InlineData(44100, 132)]
+    [InlineData(44100, 140)]
+    [InlineData(48000, 140)]
+    public void FourFastKicksAreDetectedBeforeTheSelectedDensityIsApplied(int sampleRate, int bpm)
+    {
+        var onsets = Enumerable.Range(0, 4).Select(i => Onset(sampleRate, 500 + (int)Math.Round(60000d * i / bpm))).ToArray();
+        var samples = BuildSignal(sampleRate, 2400, onsets, NormalKick);
+        AssertBeatsMatchKicks(sampleRate, Collect(sampleRate, samples, 512), onsets);
+    }
+
     [Fact]
     public void ProcessRejectsNullCallback()
     {

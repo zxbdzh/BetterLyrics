@@ -5,10 +5,11 @@ using Vector3 = System.Numerics.Vector3;
 
 namespace BetterLyrics.Core.Helpers;
 
-/// <summary>只使用 A106 恒亮短测过的两档亮度。档内强弱由 RGB 调节。</summary>
+/// <summary>亮度默认沿用旧试灯的两档；日常模式还按设备上限校准。</summary>
 public readonly record struct HaloLightFrame(AppColor Color, bool IsPulse)
 {
     public byte Brightness => IsPulse ? (byte)40 : (byte)20;
+    public bool IsBeatReturn { get; init; }
 }
 
 /// <summary>
@@ -18,6 +19,10 @@ public sealed class HaloMusicLight
 {
     private const int FftBits = 11;
     private const int FftSize = 1 << FftBits;
+    public const int PulseHoldMs = 145;
+    public static int GetBeatSpacingMs(int density) => density switch { 0 => 520, 2 => 300, _ => 390 };
+    public const float BeatBaseScale = 0.5f;
+    public static float GetBeatStrength(int strength) => strength switch { 0 => 0.28f, 2 => 0.86f, _ => 0.52f };
     private static readonly Vector3 SkyBlue = new(102, 204, 255);
     private readonly HaloRhythmSettings _rhythm;
     private readonly Vector3 _warm, _cool;
@@ -28,6 +33,7 @@ public sealed class HaloMusicLight
     private readonly int _spacing;
     private readonly int _hold;
     private readonly bool _smooth;
+    private readonly bool _smoothBeat;
     private readonly bool _continuous;
     private readonly float[] _mono;
     private readonly float[] _stereo;
@@ -49,23 +55,27 @@ public sealed class HaloMusicLight
     public (double Low, double Mid, double High) Bands { get; private set; }
 
     /// <summary>进入恒亮时直接使用封面底色，不必等到第一拍回落。</summary>
-    public HaloLightFrame AlbumBase => new(ToColor(_accent * (_continuous ? 0.12f : 0.5f)), false);
+    public HaloLightFrame AlbumBase => BaseFrame(_accent * (_continuous ? 0.12f : 0.5f));
 
     /// <summary>跟随音乐平滑变化的底色，供短闪回落时取用。</summary>
-    public HaloLightFrame Ambient => new(ToColor(_ambient), false);
+    public HaloLightFrame Ambient => BaseFrame(_ambient);
+
+    // 留出 RGB 余量，即使设备亮度档被限定在 20 也能提亮。
+    private HaloLightFrame BaseFrame(Vector3 rgb) => new(ToColor(rgb * (_smoothBeat ? BeatBaseScale : 1f)), false);
 
     public HaloMusicLight(int sampleRate, bool smooth = false, HaloRhythmSettings? rhythm = null, bool continuous = false)
     {
         _smooth = smooth;
         _continuous = continuous;
         _rhythm = rhythm ?? new();
+        _smoothBeat = smooth && _rhythm.BeatEnabled;
         _warm = Rgb(_rhythm.Bass);
         _cool = Rgb(_rhythm.Treble);
         _beats = new HaloBeatDetector(sampleRate);
         _rememberBeat = end => _candidate = end;
         _rate = sampleRate;
-        _spacing = sampleRate * 460 / 1000;
-        _hold = (sampleRate * 145 + 999) / 1000;
+        _spacing = sampleRate * (_smoothBeat ? GetBeatSpacingMs(_rhythm.BeatDensity) : 460) / 1000;
+        _hold = (sampleRate * PulseHoldMs + 999) / 1000;
         _mono = new float[sampleRate / 100];
         _hann = new float[_mono.Length * 4];
         _stereo = new float[2 * _hann.Length];
@@ -116,7 +126,7 @@ public sealed class HaloMusicLight
     }
 
     /// <summary>
-    /// 输入为归一化的 L、R 成对样本。重拍模式报告提亮与回落，平滑模式每 250 毫秒报告底色。
+    /// 输入为归一化的 L、R 成对样本。平滑底色每 250 毫秒报告，重拍期间只报告提亮和最新回落。
     /// 时间来自音频，不是设备时钟。发送端仍须丢弃过期事件、限制次数并处理暂停或断流。
     /// </summary>
     public void Process(ReadOnlySpan<float> stereo, Action<long, HaloLightFrame> onChange) =>
@@ -145,24 +155,21 @@ public sealed class HaloMusicLight
                 if (_hopIndex == _mono.Length)
                 {
                     _hopIndex = 0;
-                    if (!_smooth) _beats.Process(_mono, _rememberBeat);
+                    if (!_smooth || _smoothBeat) _beats.Process(_mono, _rememberBeat);
                     if (_frames >= _hann.Length) UpdateAmbient();
-                    if (_smooth)
-                    {
-                        if (_frames % (_rate / 4) == 0) onChange(_frames, Ambient);
-                    }
-                    else if (_candidate == _frames)
+                    if (_candidate == _frames)
                     {
                         onBeat?.Invoke(_frames);
                         if (_frames >= _nextPulse) EmitPulse(onChange);
                     }
+                    if (_smooth && _release == 0 && _frames % (_rate / 4) == 0) onChange(_frames, Ambient);
                 }
 
                 // 145 毫秒不是 10 毫秒的整数倍，不能等下一分析窗才回落。
                 if (_release == _frames)
                 {
                     _release = 0;
-                    onChange(_frames, Ambient);
+                    onChange(_frames, Ambient with { IsBeatReturn = _smoothBeat });
                 }
             }
         }
@@ -176,9 +183,18 @@ public sealed class HaloMusicLight
     {
         _nextPulse = _frames + _spacing;
         _release = _frames + _hold;
-        // 短闪走瞬时低频，不等底色平滑；高频增加明亮的辅助色。
-        var pulse = Mix(0.58f, 0.42f);
-        onChange(_frames, new HaloLightFrame(ToColor(Normalize(pulse)), true));
+        if (_smoothBeat)
+        {
+            // 强度只改变亮暗差，不参与检测、间隔或持续时间。
+            var basis = _ambient * BeatBaseScale;
+            var strength = GetBeatStrength(_rhythm.BeatStrength);
+            onChange(_frames, new(ToColor(Vector3.Lerp(basis, Normalize(basis), strength)), true));
+        }
+        else
+        {
+            // 旧实验保留瞬时三频混色与写灯预算。
+            onChange(_frames, new(ToColor(Normalize(Mix(0.58f, 0.42f))), true));
+        }
     }
 
     private void UpdateAmbient()
