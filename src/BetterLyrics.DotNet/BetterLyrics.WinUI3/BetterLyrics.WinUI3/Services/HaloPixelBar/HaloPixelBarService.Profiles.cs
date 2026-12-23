@@ -252,7 +252,8 @@ public sealed partial class HaloPixelBarService
             if (previous.Phrases != active.Phrases) _display.Home.SetPhrases(HaloClockHome.Lines(active.Phrases));
             else if (previous.ClockHome != active.ClockHome || previous.Desk != active.Desk || previous.Agenda != active.Agenda)
                 _display.Home.Auto();
-            if (_isPlaying && (previous.LyricMode != active.LyricMode || previous.SyncOffsetMs != active.SyncOffsetMs ||
+            if (_isPlaying && active.ScreenFollowPlayback && (previous.Lyrics != active.Lyrics || previous.LyricMode != active.LyricMode ||
+                previous.SyncOffsetMs != active.SyncOffsetMs ||
                 previous.DuetAlignment != active.DuetAlignment || previous.ShowCountdown != active.ShowCountdown)) _display.Reset();
             if (previous.MusicLight != active.MusicLight || previous.FollowCover != active.FollowCover ||
                 previous.Rhythm != active.Rhythm || previous.Brightness != active.Brightness)

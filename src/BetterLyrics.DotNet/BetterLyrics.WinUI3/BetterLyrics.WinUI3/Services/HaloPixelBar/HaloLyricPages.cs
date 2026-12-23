@@ -13,9 +13,8 @@ internal static class HaloLyricPages
 {
     private readonly record struct Element(string Text, int Start, int End, int Width, int Bytes);
 
-    public static HaloTextPage[] Split(string text, HashSet<int>? boundaries = null)
+    private static List<Element> Elements(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return [];
         var elements = new List<Element>();
         var iterator = StringInfo.GetTextElementEnumerator(text);
         while (iterator.MoveNext())
@@ -41,6 +40,49 @@ internal static class HaloLyricPages
             }
         }
 
+        return elements;
+    }
+
+    // 同一行只排一次，播放和模拟器拖动都直接定位到目标窗口，不另启墙钟动画。
+    internal static HaloTextPage[] Scroll(string text, int threshold)
+    {
+        var elements = Elements(text);
+        var windows = new List<HaloTextPage>();
+        for (int start = 0; start < elements.Count; start++)
+        {
+            int cells = 0, bytes = 0, end = start;
+            while (end < elements.Count && (cells += elements[end].Width) <= threshold &&
+                (bytes += elements[end].Bytes) <= Protocol.TextByteBudget) end++;
+            // 单个组合字形可能比自定义窗口更宽，但一定装得下物理屏。
+            int from = elements[start].Start, to = elements[Math.Max(start, end - 1)].End;
+            var window = text[from..to].Trim();
+            if (window.Length > 0) windows.Add(new(window, from, to));
+            if (to == text.Length) break;
+        }
+        return windows.ToArray();
+    }
+
+    internal static HaloTextPage[] Alternate(string text, HashSet<int>? boundaries)
+    {
+        int half = Protocol.DisplayWidth(text) / 2, cells = 0;
+        foreach (var element in Elements(text))
+        {
+            cells += element.Width;
+            if (cells < half) continue;
+            var first = text[..element.End].TrimEnd();
+            var last = text[element.End..].TrimStart();
+            if (first.Length > 0 && last.Length > 0 && Fits(first) && Fits(last))
+                return [new(first, 0, first.Length), new(last, text.Length - last.Length, text.Length)];
+            break;
+        }
+        // 两半仍装不下时轮换所有自然页，不能让固件截掉每半句的末尾。
+        return Split(text, boundaries);
+    }
+
+    public static HaloTextPage[] Split(string text, HashSet<int>? boundaries = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+        var elements = Elements(text);
         // 先算出每个起点至少还需几屏，只在不会增加屏数的范围内回找自然断点。
         var counts = new int[elements.Count + 1];
         for (int i = elements.Count - 1; i >= 0; i--)

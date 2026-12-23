@@ -1,5 +1,6 @@
 using BetterLyrics.Core.Models.Domain;
 using CommunityToolkit.Mvvm.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace BetterLyrics.Core.Models.Settings;
 
@@ -18,14 +19,19 @@ public partial class HaloPixelBarSettings : ObservableObject
 
     // 新首页只在明确启用后替代内置钟。固定页和短句不随设置导出。
     [ObservableProperty] public partial HaloClockSettings ClockHome { get; set; } = new();
+    [ObservableProperty] public partial bool ScreenFollowPlayback { get; set; } = true;
     [ObservableProperty] public partial int LyricMode { get; set; }
-    [ObservableProperty] public partial bool AutoScroll { get; set; } = true;
+    [ObservableProperty] public partial bool AutoScroll { get; set; }
     [ObservableProperty] public partial int ScrollThreshold { get; set; } = 30;
     [ObservableProperty] public partial bool Typewriter { get; set; }
     [ObservableProperty] public partial int TypewriterSpeed { get; set; } = 100;
-    [ObservableProperty] public partial bool TypewriterSync { get; set; } = true;
+    // 旧版允许只开同步。缺字段沿用逐字模式的默认值，但保存时不能凭空变成明确开启。
+    [JsonPropertyName(nameof(TypewriterSync)), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TypewriterSync))]
+    public partial bool? SavedTypewriterSync { get; set; }
+    [JsonIgnore] public bool TypewriterSync { get => SavedTypewriterSync ?? true; set => SavedTypewriterSync = value; }
     [ObservableProperty] public partial int LatencyCompMs { get; set; } = 100;
-    // 整句与分页共用校准，正值提前。旧逐字补偿不参与迁移。
+    // 整句与分页共用校准，正值提前。旧逐字补偿只影响句内，不叠加到换句时间。
     [ObservableProperty] public partial int SyncOffsetMs { get; set; }
     [ObservableProperty] public partial int TextAlignment { get; set; }
     [ObservableProperty] public partial bool DuetAlignment { get; set; } = true;

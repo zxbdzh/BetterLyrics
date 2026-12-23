@@ -4,13 +4,17 @@ using BetterLyrics.Core.Models.Lyrics;
 using BetterLyrics.Core.Models.Settings;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
-// 播放服务在同一把锁内驱动；歌词分页按播放位置静态换页，暂停留屏仍用单调时钟。
+// 播放服务在同一把锁内驱动；歌词效果只跟随播放位置，暂停留屏仍用单调时钟。
 internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSettings settings)
 {
+    internal const int RefreshMs = 100;
+    // 给定时器调度和写屏锁留 25ms 余量；真正换句时仍直接取新句，绝不补播上一句。
+    private const int TailWindowMs = RefreshMs + 25;
     private sealed record Cue(LyricsLine Line, Protocol.Layout? Layout, int? EndMs);
     private readonly List<Cue> _cues = [];
     private SongInfo? _song;
@@ -20,6 +24,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private double _furthestMs = double.NegativeInfinity;
     private string? _caption;
     private bool _showingPlayback;
+    private bool _following = true;
     private long? _pausedAt;
     private double _progressAt = double.NaN;
     private Protocol.Layout? _fixedLayout;
@@ -28,6 +33,8 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private HaloTextPage[] _pages = [];
     private double[] _pageStarts = [];
     private int _pageIndex;
+    private double _lineEndMs;
+    private int _lineCompensationMs;
     public HaloClockHome Home { get; } = new();
     public bool ShowingHome { get; private set; }
     private bool Custom => settings.ClockHome is { Enabled: true, IsValid: true };
@@ -59,7 +66,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     {
         _song = song == SongInfoExtensions.Placeholder ? null : song;
 
-        Home.ResetWaiting();
+        if (settings.ScreenFollowPlayback) Home.ResetWaiting();
         SetLyrics(null);
     }
 
@@ -68,7 +75,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
     public void SetLyrics(LyricsData? data)
     {
-        Reset();
+        if (settings.ScreenFollowPlayback) Reset();
         _cues.Clear();
         if (data is not { IsPlaceholder: false, LyricsLines.Count: > 0 }) return;
 
@@ -148,7 +155,6 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         _pausedAt = null;
         _progressAt = double.NaN;
         _pageCue = -1;
-
         _pageSource = null;
         _pages = [];
         _pageStarts = [];
@@ -185,11 +191,16 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         if (!engine.EndPreview(now) || !engine.CheckScreen()) return;
         var local = localTime ?? DateTime.Now;
         if (Custom) Home.SetPeriod(IsDay(settings.ClockHome, local.TimeOfDay));
-        Home.PrioritizePlayback();
-        ShowingHome = false;
-        if (!playing)
+        // 只切换屏幕内容，不伪造暂停。开关变化时丢弃旧歌词和留屏期限，保留时钟轮播位置。
+        if (_following != settings.ScreenFollowPlayback)
         {
-            if (_showingPlayback)
+            _following = settings.ScreenFollowPlayback;
+            Reset();
+        }
+        ShowingHome = false;
+        if (!_following || !playing)
+        {
+            if (_following && _showingPlayback)
             {
                 if (_pausedAt == null && engine.HoldLyric()) _pausedAt = now;
                 if (_pausedAt is long since && now - since < settings.PauseReturnSeconds * 1000L) return;
@@ -205,6 +216,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             else ShowCaption("");
             return;
         }
+        Home.PrioritizePlayback();
         if (_pausedAt.HasValue || rewind) Reset();
 
         // 只把校准加到声画判断，不改播放器位置、计时或显示进度。
@@ -252,11 +264,28 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
         var text = SelectedText(cue.Line);
         EnsurePages(cue, text, next);
-        while (_pageIndex + 1 < _pageStarts.Length && _pageStarts[_pageIndex + 1] <= _furthestMs) _pageIndex++;
+        if (settings.AlternateSplit && _pages.Length > 1)
+        {
+            // 短句要能看完一轮；唱完后停住，不能在普通句间反复翻页。
+            double duration = Math.Max(1, _lineEndMs - cue.Line.StartMs);
+            var interval = Math.Min(Math.Max(1000, settings.AlternateInterval), duration / _pages.Length);
+            var elapsed = Math.Min(_furthestMs - cue.Line.StartMs, duration - 1);
+            _pageIndex = (int)(elapsed / interval) % _pages.Length;
+        }
+        else if ((settings.AutoScroll || settings.Typewriter) && _lineEndMs - _furthestMs <= TailWindowMs)
+        {
+            // 最后一帧必须能看到句尾，不能让逐字延迟把末字推到下一句。
+            _pageIndex = _pages.Length - 1;
+        }
+        else
+        {
+            var at = _furthestMs + _lineCompensationMs;
+            while (_pageIndex + 1 < _pageStarts.Length && _pageStarts[_pageIndex + 1] <= at) _pageIndex++;
+        }
         var layout = settings.DuetAlignment ? cue.Layout : null;
-        ShowCaption(_pages[_pageIndex].Text, layout ?? Protocol.Layout.Center, holdPlayback: true);
+        layout ??= settings.TextAlignment switch { 1 => Protocol.Layout.Left, 2 => Protocol.Layout.Right, _ => Protocol.Layout.Center };
+        ShowCaption(_pages[_pageIndex].Text, layout, holdPlayback: true);
     }
-
 
     private void EnsurePages(Cue cue, string text, int? next)
     {
@@ -265,29 +294,88 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         _pageSource = text;
         var timed = ReferenceEquals(text, cue.Line.PrimaryText) && cue.Line.IsPrimaryHasRealSyllableInfo;
         var boundaries = timed ? cue.Line.PrimarySyllables.Where(s => s.Length > 1).Select(s => s.StartIndex).ToHashSet() : null;
-        _pages = HaloLyricPages.Split(text, boundaries);
+        int threshold = Math.Clamp(settings.ScrollThreshold, 4, Protocol.LineCells);
+        bool longLine = Protocol.DisplayWidth(text) > threshold || !Protocol.FitsSinglePacket(text);
+        _pages = settings.AutoScroll && longLine ? HaloLyricPages.Scroll(text, threshold)
+            : settings.AlternateSplit && longLine ? HaloLyricPages.Alternate(text, boundaries)
+            : HaloLyricPages.Split(text, boundaries);
         if (_pages.Length == 0) _pages = [new(text, 0, text.Length)];
         _pageStarts = new double[_pages.Length];
         _pageStarts[0] = cue.Line.StartMs;
         // 可信结束时间之后可能是长间奏，最后一页不能被分配到无人唱的时段。
         var finish = next ?? (DurationMs > cue.Line.StartMs ? DurationMs : cue.EndMs ?? cue.Line.StartMs + 5000d);
         if (cue.EndMs is int end) finish = Math.Min(end, finish);
+        _lineEndMs = finish;
+        _pageIndex = 0;
+        if (settings.AlternateSplit) return;
         var duration = Math.Max(0, finish - cue.Line.StartMs);
+        var line = cue.Line;
+        if (timed && (_pages.Length > 1 || settings.Typewriter && settings.TypewriterSync) && line.PrimaryChars.Count == 0)
+        {
+            // 只展开本行的音节，不能改写播放器或桌面歌词共享的原始数据。
+            line = new LyricsLine { PrimaryText = line.PrimaryText, PrimarySyllables = line.PrimarySyllables };
+            line.RebuildPrimaryChars();
+        }
+        var synced = timed && line.PrimaryChars.Count > 0 && (settings.AutoScroll || settings.Typewriter && settings.TypewriterSync);
+        _lineCompensationMs = synced ? settings.LatencyCompMs : 0;
+        if (settings.AutoScroll)
+        {
+            // 有逐字时间就让正在唱的字进入窗口右端；只有整行时间时均匀滚到最后一窗。
+            int c = 0;
+            var chars = line.PrimaryChars;
+            for (int i = 1; i < _pages.Length; i++)
+            {
+                while (c < chars.Count && chars[c].StartIndex < _pages[i - 1].EndIndex) c++;
+                var at = synced && c < chars.Count && chars[c].StartMs < finish ? chars[c].StartMs
+                    : cue.Line.StartMs + duration * i / _pages.Length;
+                _pageStarts[i] = Math.Max(_pageStarts[i - 1], at);
+            }
+            return;
+        }
         var weights = _pages.Select(page => Math.Max(1, Protocol.DisplayWidth(page.Text))).ToArray();
         var total = weights.Sum();
         int consumed = weights[0];
         for (int i = 1; i < _pages.Length; i++)
         {
             var page = _pages[i];
+            // 关闭逐字同步只改变页内出字节奏，换页仍尊重真实唱词的起点。
             var timing = timed
-                ? cue.Line.PrimaryChars.FirstOrDefault(c => c.StartIndex == page.StartIndex)
-                    ?? cue.Line.PrimarySyllables.FirstOrDefault(word => word.StartIndex == page.StartIndex)
+                ? line.PrimaryChars.FirstOrDefault(c => c.StartIndex == page.StartIndex)
+                    ?? line.PrimarySyllables.FirstOrDefault(word => word.StartIndex == page.StartIndex)
                 : null;
             _pageStarts[i] = timing != null && timing.StartMs > _pageStarts[i - 1] && timing.StartMs < finish
                 ? timing.StartMs : Math.Max(_pageStarts[i - 1], cue.Line.StartMs + duration * consumed / total);
             consumed += weights[i];
         }
-        _pageIndex = 0;
+        if (settings.Typewriter) RevealLetters(line, synced);
+    }
+
+    private void RevealLetters(LyricsLine line, bool timed)
+    {
+        var frames = new List<HaloTextPage>();
+        var starts = new List<double>();
+        int c = 0;
+        for (int i = 0; i < _pages.Length; i++)
+        {
+            var page = _pages[i];
+            var offsets = StringInfo.ParseCombiningCharacters(page.Text);
+            double start = _pageStarts[i], end = i + 1 < _pages.Length ? _pageStarts[i + 1] : _lineEndMs;
+            var step = Math.Min(settings.TypewriterSpeed, (end - start) / offsets.Length);
+            for (int j = 0; j < offsets.Length; j++)
+            {
+                var index = page.StartIndex + offsets[j];
+                while (c < line.PrimaryChars.Count && line.PrimaryChars[c].StartIndex < index) c++;
+                var at = start + step * j;
+                if (timed && c < line.PrimaryChars.Count && line.PrimaryChars[c].StartIndex == index &&
+                    line.PrimaryChars[c].StartMs >= start && line.PrimaryChars[c].StartMs < end)
+                    at = line.PrimaryChars[c].StartMs;
+                int length = j + 1 < offsets.Length ? offsets[j + 1] : page.Text.Length;
+                frames.Add(page with { Text = page.Text[..length] });
+                starts.Add(starts.Count == 0 ? at : Math.Max(starts[^1], at));
+            }
+        }
+        _pages = frames.ToArray();
+        _pageStarts = starts.ToArray();
     }
 
     private string SelectedText(LyricsLine line) => settings.LyricMode switch
@@ -296,7 +384,6 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         2 when !string.IsNullOrWhiteSpace(line.TertiaryText) => line.TertiaryText,
         _ => line.PrimaryText
     };
-
 
     private string OpeningText(double next, double positionMs)
     {
@@ -356,7 +443,6 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         var text = Home.Render(theme, local, now, dayPeriod);
         ShowCaption(text, Home.Layout);
     }
-
 
     internal void ShowCaption(string text, Protocol.Layout? fixedLayout = null, bool progress = false,
         bool holdPlayback = false)

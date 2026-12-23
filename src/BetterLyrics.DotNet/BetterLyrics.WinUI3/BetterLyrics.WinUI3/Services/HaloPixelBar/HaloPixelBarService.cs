@@ -460,7 +460,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
                 if (_isPlaying) _localPositionMs += now - _lastTickCount;
                 _lastTickCount = now;
                 SendCurrentLine(false);
-            }), null, 100, 100);
+            }), null, HaloPlaybackDisplay.RefreshMs, HaloPlaybackDisplay.RefreshMs);
             _reconnectTimer = new Timer(_ => Execute(ConnectTarget), null, 0, 3000);
         }
     }
@@ -499,7 +499,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
         _lastTickCount = Environment.TickCount64;
         _lastReportedPositionMs = _localPositionMs;
-        if (_isPlaying) _display?.Reset();
+        if (_isPlaying && Settings.ScreenFollowPlayback) _display?.Reset();
         SendCurrentLine(true);
     });
 
@@ -508,8 +508,11 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         _lightRetrySong = null;
         StopCurrentSongMusicLight(HaloMusicLightStopReason.SourceChanged);
         // 播放源或时间偏移换了，之前的行选择不再可信，按当前位置重新选行。
-        _display?.Home.ResetWaiting();
-        _display?.Reset();
+        if (Settings.ScreenFollowPlayback)
+        {
+            _display?.Home.ResetWaiting();
+            _display?.Reset();
+        }
         _localPositionMs = _gsmtcService.CurrentPosition.TotalMilliseconds;
         _lastReportedPositionMs = _localPositionMs;
         _lastTickCount = Environment.TickCount64;
@@ -542,7 +545,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         }
         var local = DateTime.Now;
         var home = _display.Home;
-        if (!_locked && !_isPlaying && !HasYielded &&
+        if (!_locked && (!_isPlaying || !Settings.ScreenFollowPlayback) && !HasYielded &&
             Settings.ClockHome is { Enabled: true, IsValid: true } clock)
         {
             var theme = clock.At(local.TimeOfDay);

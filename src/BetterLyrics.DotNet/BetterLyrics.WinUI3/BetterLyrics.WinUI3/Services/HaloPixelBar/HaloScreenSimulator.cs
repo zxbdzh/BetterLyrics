@@ -137,6 +137,7 @@ internal sealed class HaloScreenSimulator : IDisposable
     private void SyncPreferences()
     {
         _demo.PauseReturnSeconds = _source.PauseReturnSeconds;
+        _demo.ScreenFollowPlayback = _source.ScreenFollowPlayback;
         _demo.LyricMode = _source.LyricMode;
         _demo.TextAlignment = _source.TextAlignment;
         _demo.DuetAlignment = _source.DuetAlignment;

@@ -315,8 +315,10 @@ public class HaloPixelBarTests
         Assert.DoesNotContain(device.Packets.Skip(mark), IsTextPacket);
     }
 
-    [Fact]
-    public async Task LongLineWindowFollowsSyllableTiming()
+    [Theory]
+    [InlineData(8600, "四五六七八九十甲乙丙丁戊己庚辛")]
+    [InlineData(9000, "五六七八九十甲乙丙丁戊己庚辛壬")]
+    public async Task LongLineWindowFollowsSyllableTiming(int positionMs, string expected)
     {
         using var device = new RecordingDevice();
         using var engine = new DisplayEngine(device, new HaloPixelBarSettings
@@ -327,10 +329,10 @@ public class HaloPixelBarTests
         var timings = text.Select((character, index) =>
             new CharTiming(character.ToString(), index * 500, 400)).ToList();
 
-        // 第 18 个字正在唱：窗口右端应停在该字，而不是按行时长线性估算。
-        engine.SendLyric(text, 8600, 10000, timings, 1, 0);
-
-        await device.WaitForTextAsync("五六七八九十甲乙丙丁戊己庚辛壬");
+        // 按指定进度核对首帧，不等后台计时器走到下一字才误判通过。
+        engine.SendLyric(text, positionMs, 10000, timings, playbackRate: 0);
+        await device.WaitForPacketAsync(IsTextPacket);
+        Assert.Equal(expected, DecodeText(device.Packets.First(IsTextPacket)));
     }
 
     [Fact]
@@ -348,7 +350,7 @@ public class HaloPixelBarTests
             new CharTiming(character.ToString(), index * 500, 400)).ToList();
 
         // 唱到第 28 个字符（下标 27）：窗口要从下标 11 开始，正在唱的字才留在屏幕内。
-        engine.SendLyric(text, 27 * 500, text.Length * 500, timings, 1, 0);
+        engine.SendLyric(text, 27 * 500, text.Length * 500, timings, playbackRate: 0);
         var expected = new string('a', 4) + chinese[..13];
         await device.WaitForTextAsync(expected);
 
@@ -1032,7 +1034,7 @@ public class HaloPixelBarTests
     }
 
     [Fact]
-    public async Task SimulatorUsesRealCountdownAndLyricPacketsAndRestartsTheDemo()
+    public void SimulatorUsesRealCountdownAndLyricPacketsAndRestartsTheDemo()
     {
         var settings = new HaloPixelBarSettings { TextAlignment = 2 };
         using var sim = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Lyrics, 0);
@@ -1040,38 +1042,20 @@ public class HaloPixelBarTests
         Assert.Equal(("3", 124), (first.Text, first.Left));
         Assert.Equal("2", sim.Render(Daytime, 1000).Text);
         Assert.Equal("1", sim.Render(Daytime, 2000).Text);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var lyric = sim.Render(Daytime, 3000);
-        while (lyric.Text == "1")
-        {
-            await Task.Delay(10, timeout.Token);
-            lyric = sim.Render(Daytime, 3000);
-        }
-        Assert.Equal(("风把晚霞吹向海面", 64), (lyric.Text, lyric.Left));
+        Assert.Equal(("风把晚霞吹向海面", 128), (lyric.Text, lyric.Left));
         Assert.Equal(first, sim.Render(Daytime, HaloScreenSimulator.DemoDurationMs));
     }
 
-    private static async Task WaitForDemoAsync(HaloScreenSimulator sim, long now, HaloScreenFrame expected)
-    {
-        // 经过与音响相同的去抖和动画定时器，不假定本机调度精度。
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var frame = sim.Render(Daytime, now);
-        while (!timeout.IsCancellationRequested && frame != expected)
-        {
-            await Task.Delay(15);
-            frame = sim.Render(Daytime, now);
-        }
-        Assert.Equal(expected, frame);
-    }
 
     [Fact]
-    public async Task OfflinePauseHoldsLyricsThenShowsDraftWithoutEnablingTheDevice()
+    public void OfflinePauseHoldsLyricsThenShowsDraftWithoutEnablingTheDevice()
     {
         var source = new HaloPixelBarSettings { PauseReturnSeconds = 10 };
         var draft = new HaloClockSettings { Day = new() { CenterTimeOnly = true } };
         using var sim = new HaloScreenSimulator(source, draft, [], HaloPreviewScene.Lyrics, 0);
         var first = new HaloScreenFrame("风把晚霞吹向海面", Protocol.Layout.Center);
-        await WaitForDemoAsync(sim, 4000, first);
+        Assert.Equal(first, sim.Render(Daytime, 4000));
         sim.TogglePause(4100);
         Assert.Equal(first, sim.Render(Daytime, 4100));
         Assert.True(sim.IsPaused);
@@ -1085,7 +1069,7 @@ public class HaloPixelBarTests
         Assert.Equal("21:08", sim.Render(Daytime, 80000).Text);
         Assert.Equal(8000, sim.PositionMs);
         sim.TogglePause(80000);
-        await WaitForDemoAsync(sim, 80000, new("灯塔在远方亮起", Protocol.Layout.Center));
+        Assert.Equal(new HaloScreenFrame("灯塔在远方亮起", Protocol.Layout.Center), sim.Render(Daytime, 80000));
         Assert.False(sim.IsPaused);
         source.PauseReturnSeconds = 0;
         sim.TogglePause(80001);
@@ -1094,26 +1078,26 @@ public class HaloPixelBarTests
     }
 
     [Fact]
-    public async Task DemoSeeksAcrossSingersAndInterludeAndRefreshesCurrentLyricMode()
+    public void DemoSeeksAcrossSingersAndInterludeAndRefreshesCurrentLyricMode()
     {
         var source = new HaloPixelBarSettings { TextAlignment = 1 };
         using var sim = new HaloScreenSimulator(source, source.ClockHome, [], HaloPreviewScene.Lyrics, 900);
         sim.Seek(14500, 1000);
-        await WaitForDemoAsync(sim, 1000, new("等你靠岸", Protocol.Layout.Right));
+        Assert.Equal(new HaloScreenFrame("等你靠岸", Protocol.Layout.Right), sim.Render(Daytime, 1000));
         source.LyricMode = 1;
-        await WaitForDemoAsync(sim, 1000, new("Till you reach shore", Protocol.Layout.Right));
+        Assert.Equal(new HaloScreenFrame("Till you reach shore", Protocol.Layout.Right), sim.Render(Daytime, 1000));
         source.LyricMode = 2;
-        await WaitForDemoAsync(sim, 1000, new("deng ni kao an", Protocol.Layout.Right));
+        Assert.Equal(new HaloScreenFrame("deng ni kao an", Protocol.Layout.Right), sim.Render(Daytime, 1000));
         source.DuetAlignment = false;
-        await WaitForDemoAsync(sim, 1000, new("deng ni kao an", Protocol.Layout.Center));
+        Assert.Equal(new HaloScreenFrame("deng ni kao an", Protocol.Layout.Left), sim.Render(Daytime, 1000));
         source.DuetAlignment = true;
         source.LyricMode = 0;
         sim.Seek(17000, 1000);
         Assert.Equal("21:08  00:17/00:34", sim.Render(Daytime, 1000).Text);
         Assert.Equal("3", sim.Render(Daytime, 4000).Text);
-        await WaitForDemoAsync(sim, 7000, new("一起回家", Protocol.Layout.Center));
+        Assert.Equal(new HaloScreenFrame("一起回家", Protocol.Layout.Center), sim.Render(Daytime, 7000));
         sim.Seek(13500, 7100);
-        await WaitForDemoAsync(sim, 7100, new("沿着星光出发", Protocol.Layout.Left));
+        Assert.Equal(new HaloScreenFrame("沿着星光出发", Protocol.Layout.Left), sim.Render(Daytime, 7100));
         sim.Seek(-1, 7500);
         Assert.Equal("3", sim.Render(Daytime, 7500).Text);
         source.ShowCountdown = false;
@@ -1522,7 +1506,7 @@ public class HaloPixelBarTests
             new() { PrimaryText = "无", StartMs = 3000 }
         ]));
         foreach (var (time, text, layout) in new[] { (0, "你", Protocol.Layout.Left), (1000, "我", Protocol.Layout.Right),
-            (2000, "合", Protocol.Layout.Center), (3000, "无", Protocol.Layout.Center) })
+            (2000, "合", Protocol.Layout.Center), (3000, "无", Protocol.Layout.Right) })
         {
             display.Update(time, time, true);
             await device.WaitForTextAsync(text);

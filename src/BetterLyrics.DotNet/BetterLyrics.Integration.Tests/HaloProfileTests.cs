@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using Xunit;
@@ -47,6 +48,7 @@ public sealed class HaloProfileTests
             Assert.Equal(original, stopped.Confirmed);
             Assert.Equal(draft, stopped.Draft);
             Assert.Throws<InvalidDataException>(() => store.Save(state with { Draft = draft with { Brightness = 99 } }));
+            Assert.Throws<InvalidDataException>(() => store.Save(state with { Draft = draft with { Lyrics = new() { Mode = 4 } } }));
             Assert.Equal(saved, store.Load());
         }
         finally { File.Delete(path); }
@@ -83,6 +85,181 @@ public sealed class HaloProfileTests
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void Version5665KeepsThreeIndependentProfilesAndDoesNotOptInToBeats()
+    {
+        // .5 存档里没有屏幕跟随、歌词样式、试验重拍字段。不要用新版对象反序列化自己的输出代替这个样本。
+        var path = Path.Combine(Path.GetTempPath(), $"halo-{Guid.NewGuid():N}.json");
+        try
+        {
+            static string Legacy(int mode, int offset) => $$"""
+                {"LyricMode":{{mode}},"SyncOffsetMs":{{offset}},"MusicLight":true,"Rhythm":{"Sensitivity":5},
+                 "ClockHome":{"DayStart":"08:00:00","NightStart":"22:00:00","Day":{"RotationSeconds":13},"Night":{} },
+                 "Phrases":"","Desk":{},"PauseReturnSeconds":7,"DuetAlignment":true,"FollowCover":true}
+                """;
+            File.WriteAllText(path, $$"""
+                {"Enabled":true,"Confirmed":{{Legacy(1, 0)}},"Pending":{{Legacy(0, 120)}},"Draft":{{Legacy(2, 0)}},"Screen":2}
+                """);
+            var store = new HaloProfileStore(path);
+            var state = Assert.IsType<HaloProfiles>(store.Load());
+            Assert.Equal(1, state.Confirmed.LyricMode);
+            Assert.True(state.Confirmed.MusicLight);
+            Assert.Equal(5, state.Confirmed.Rhythm.Sensitivity);
+            Assert.Equal(120, state.Pending!.SyncOffsetMs);
+            Assert.Equal(2, state.Draft.LyricMode);
+            Assert.Equal(HaloControl.Yielded, state.Screen);
+            foreach (var profile in new[] { state.Confirmed, state.Pending, state.Draft })
+            {
+                Assert.True(profile.ScreenFollowPlayback);
+                Assert.Equal(0, profile.Lyrics.Mode);
+                Assert.False(profile.Rhythm.BeatEnabled);
+                Assert.Equal(1, profile.Rhythm.BeatStrength);
+                Assert.Equal(1, profile.Rhythm.BeatDensity);
+                Assert.Equal(7, profile.PauseReturnSeconds);
+                Assert.Equal(13, profile.ClockHome.Day.RotationSeconds);
+            }
+            var queued = state.Pending with { ScreenFollowPlayback = false, Lyrics = new() { Mode = 1, Threshold = 12 } };
+            var later = state.Draft with { Lyrics = new() { Mode = 2, Alignment = 2, SpeedMs = 200 },
+                Rhythm = new() { BeatEnabled = true, BeatStrength = 0, BeatDensity = 2 } };
+            store.Save(state with { Pending = queued, Draft = later });
+            var saved = Assert.IsType<HaloProfiles>(store.Load());
+            Assert.Equal(queued, saved.Pending);
+            Assert.Equal(later, saved.Draft);
+            // 控件用差异行的字段名点亮修改标记，名称必须与设置页一致。
+            var changes = saved.Draft.ChangesFrom(saved.Confirmed);
+            Assert.Contains("试验重拍  关 → 开", changes);
+            Assert.Contains("重拍强度  中 → 弱", changes);
+            Assert.Contains("跟拍密度  标准 → 紧跟", changes);
+            Assert.Equal(state.Confirmed, saved.Confirmed);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(1, "灯塔", "塔亮", "起来")]
+    [InlineData(2, "灯", "灯塔亮起", "灯塔亮起来")]
+    [InlineData(3, "灯塔亮", "起来", "起来")]
+    public void LyricEffectsSeekFreezeAndReplayOnTheSameTimeline(int mode, string first, string middle, string last)
+    {
+        var profile = HaloProfile.Default with { Lyrics = new() { Mode = mode, Threshold = 4, IntervalMs = 1800,
+            SpeedMs = 500, CompensationMs = 0, Alignment = 2 } };
+        using var sim = new HaloScreenSimulator(profile.ToSettings(), profile.ClockHome, [], HaloPreviewScene.Lyrics, 0, HaloRehearsal.Example);
+        HaloScreenFrame At(int pos, long now) => sim.RenderAt(DateTime.UnixEpoch, now, pos);
+        Assert.Equal(new HaloScreenFrame(first, Protocol.Layout.Right), At(0, 0));
+        var frame = At(1900, 1900);
+        Assert.Equal(middle, frame.Text);
+        Assert.Equal(frame, At(1900, 30000));
+        Assert.Equal(last, At(3550, 31000).Text);
+        Assert.Equal(first, At(0, 32000).Text);
+        Assert.Equal(frame, At(1900, 33000));
+    }
+
+    [Fact]
+    public void SyllablesDriveScrollAndTypewriterButNotUntimedOrTranslatedText()
+    {
+        var sample = HaloRehearsal.Example;
+        var style = new HaloLyricStyle { Mode = 2, SpeedMs = 500, CompensationMs = 100, Threshold = 4 };
+        var settings = (HaloProfile.Default with { Lyrics = style }).ToSettings();
+        using var sim = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Lyrics, 0, sample);
+        string At(int pos) => sim.RenderAt(DateTime.UnixEpoch, pos, pos).Text;
+        Assert.Equal("灯", At(499));
+        Assert.Equal("灯塔", At(500));
+        Assert.Equal("当", At(8343));
+        Assert.Equal("当潮", At(8344));
+        Assert.Equal("我们还会记得那片海", At(13999));
+        Assert.Equal("你", At(15000));
+        settings.LyricMode = 1;
+        Assert.Equal("A", At(8100));
+        settings.LyricMode = 0;
+        settings.TypewriterSync = false;
+        Assert.Equal("当", At(8344));
+        settings.Typewriter = false;
+        settings.AutoScroll = true;
+        Assert.Equal("当潮", At(8787));
+        Assert.Equal("潮声", At(8788));
+        Assert.Equal("片海", At(13999));
+        Assert.Empty(sample.Data.LyricsLines[2].PrimaryChars);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void DelayedSyllablesCannotHideTheEndOfALine(int mode)
+    {
+        var profile = HaloProfile.Default with { Lyrics = new() { Mode = mode, Threshold = 4, CompensationMs = -200 } };
+        var sample = HaloRehearsal.Example with { Data = new([
+            new() { PrimaryText = "灯塔亮", StartMs = 0, IsPrimaryHasRealSyllableInfo = true,
+                PrimarySyllables = [new() { Text = "灯塔", StartMs = 0, EndMs = 950 },
+                    new() { Text = "亮", StartIndex = 2, StartMs = 950, EndMs = 1000 }] },
+            new() { PrimaryText = "海", StartMs = 1000 }
+        ]) };
+        using var sim = new HaloScreenSimulator(profile.ToSettings(), profile.ClockHome, [], HaloPreviewScene.Lyrics, 0, sample);
+        string At(int pos) => sim.RenderAt(DateTime.UnixEpoch, pos, pos).Text;
+        Assert.Equal("灯塔", At(850));
+        Assert.EndsWith("塔亮", At(899));
+        Assert.Equal("海", At(1001));
+        Assert.EndsWith("塔亮", At(900));
+        Assert.Equal("海", At(1000));
+    }
+
+    [Fact]
+    public void TypingUsesTheSamePageOnsetsBeforeAndAfterCharacterExpansion()
+    {
+        const string text = "一二三四五六七八九十一二三四五六七八九十";
+        var sample = HaloRehearsal.Example with { Data = new([
+            new() { PrimaryText = text, StartMs = 0, IsPrimaryHasRealSyllableInfo = true,
+                PrimarySyllables = [new() { Text = text, StartMs = 0, EndMs = 2000 }] },
+            new() { PrimaryText = "海", StartMs = 4000 }
+        ]) };
+        var profile = HaloProfile.Default with { Lyrics = new() { Mode = 2, CompensationMs = 0 } };
+        string AtSecondPage()
+        {
+            using var sim = new HaloScreenSimulator(profile.ToSettings(), profile.ClockHome, [], HaloPreviewScene.Lyrics, 0, sample);
+            return sim.RenderAt(DateTime.UnixEpoch, 1600, 1600).Text;
+        }
+        var lazy = AtSecondPage();
+        var line = sample.Data.LyricsLines[0];
+        Assert.Empty(line.PrimaryChars);
+        line.RebuildPrimaryChars();
+        Assert.Equal("七", AtSecondPage());
+        Assert.Equal("七", lazy);
+    }
+
+    [Fact]
+    public void LongGraphemeRunsStayWithinBothBudgetsAndReachTheLastWord()
+    {
+        const string glyph = "e\u0301";
+        var line = string.Concat(Enumerable.Repeat(glyph, 44)) + "结尾";
+        var alternate = HaloLyricPages.Alternate(line, null);
+        Assert.True(alternate.Length > 2);
+        Assert.Equal(line, string.Concat(alternate.Select(page => page.Text)));
+        var scroll = HaloLyricPages.Scroll(line, Protocol.LineCells);
+        Assert.EndsWith("结尾", scroll[^1].Text);
+        foreach (var page in scroll.Concat(alternate))
+        {
+            Assert.True(Protocol.FitsSinglePacket(page.Text));
+            Assert.True(Protocol.DisplayWidth(page.Text) <= Protocol.LineCells);
+            Assert.DoesNotContain("\u0301", page.Text.Replace(glyph, ""));
+        }
+    }
+
+    [Fact]
+    public void FollowingOffSkipsHoldCountdownAndSongChangesButNotClockRotation()
+    {
+        var profile = HaloProfile.Default with { PauseReturnSeconds = 60 };
+        var settings = profile.ToSettings();
+        using var sim = new HaloScreenSimulator(settings, profile.ClockHome, [], HaloPreviewScene.Lyrics, 0, HaloRehearsal.Example);
+        string At(int pos, int now) => sim.RenderAt(new DateTime(2025, 6, 18, 14, 36, 0), now, pos).Text;
+        Assert.Equal("灯塔亮起来", At(1000, 1000));
+        settings.ScreenFollowPlayback = false;
+        var clock = At(1000, 1001);
+        Assert.Contains("CPU 18%", clock);
+        Assert.Equal(clock, At(31000, 9000));
+        Assert.Contains("内存 62%", At(32000, 11001));
+        settings.ScreenFollowPlayback = true;
+        Assert.Equal("我还记得啊", At(18300, 11002));
+        Assert.Equal("1", At(32000, 11003));
+    }
     [Fact]
     public void TimedPhrasesUseTheSecondOnsetEvenWithoutExpandedCharacters()
     {
@@ -139,10 +316,46 @@ public sealed class HaloProfileTests
     }
 
     [Fact]
-    public void UpgradePreservesPreferencesButDoesNotAuthorizePlaybackOrOldCompensation()
+    public void TrialShowsDensityAndStrengthIndependentlyWithinTheCeiling()
+    {
+        var rhythm = new HaloRhythmSettings { BeatEnabled = true, Accent = new(255, 64, 128, 255) };
+        int Level(int ms, int density, int strength = 1, int ceiling = 60, bool paused = false) =>
+            HaloLightDemo.Trial(rhythm with { BeatDensity = density, BeatStrength = strength }, ceiling, ms, paused).B;
+        int Count(int density) => new[] { 2000, 2420, 2770, 3190 }.Count(at => Level(at, density) > Level(at + 160, density));
+        Assert.Equal((2, 3, 4), (Count(0), Count(1), Count(2)));
+        Assert.True(Level(2000, 1, 0) < Level(2000, 1) && Level(2000, 1) < Level(2000, 1, 2));
+        Assert.Equal(Level(2160, 0, 0), Level(2160, 2, 2));
+        Assert.Equal(Level(2000, 2), Level(2144, 2));
+        Assert.Equal(Level(2160, 2), Level(2145, 2));
+        var off = rhythm with { BeatEnabled = false };
+        Assert.Equal(HaloLightDemo.Trial(off, 60, 2000, false), HaloLightDemo.Trial(off, 60, 2160, false));
+        Assert.InRange(Level(2000, 2, 2, 20), 1, 85);
+        Assert.Equal(Level(4000, 2), Level(2000, 2, paused: true));
+        Assert.Equal(Level(3190, 2), Level(11190, 2));
+    }
+
+    [Fact]
+    public void LegacySyncOnItsOwnIsNotTheSameAsAnAbsentSetting()
+    {
+        static HaloProfile Upgrade(HaloPixelBarSettings old)
+        {
+            var settings = JsonSerializer.Deserialize<HaloPixelBarSettings>(JsonSerializer.Serialize(old))!;
+            return HaloProfile.Migrate(settings, "", new());
+        }
+        Assert.Equal(0, Upgrade(new()).Lyrics.Mode);
+        Assert.Equal(0, Upgrade(new() { TypewriterSync = false }).Lyrics.Mode);
+        Assert.False(Upgrade(new() { Typewriter = true, TypewriterSync = false }).Lyrics.Sync);
+        var synced = Upgrade(new() { TypewriterSync = true, Typewriter = false, LatencyCompMs = 135 }).ToSettings();
+        Assert.True(synced.Typewriter && synced.TypewriterSync);
+        Assert.Equal(135, synced.LatencyCompMs);
+        Assert.Equal(1, Upgrade(new() { AutoScroll = true, TypewriterSync = true }).Lyrics.Mode);
+    }
+
+    [Fact]
+    public void LegacyTypewriterRestoresOnlyItsOwnCompensationAndDoesNotAuthorizePlayback()
     {
         var old = new HaloPixelBarSettings { Enable = true, LyricMode = 2, DuetAlignment = false, Typewriter = true,
-            LatencyCompMs = 120, ClockStyle = 2, SmoothMusicLight = false, Rhythm = new() { UseAccent = true } };
+            LatencyCompMs = 120, ClockStyle = 2, SmoothMusicLight = false, Rhythm = new() { UseAccent = true, BeatEnabled = true } };
         var profile = HaloProfile.Migrate(old, "提醒", new());
         Assert.False(new HaloProfiles(profile, profile).Enabled);
         Assert.False(profile.MusicLight);
@@ -155,7 +368,9 @@ public sealed class HaloProfileTests
         Assert.Equal(2, settings.ClockStyle);
         Assert.False(settings.DuetAlignment);
         Assert.Equal(0, settings.SyncOffsetMs);
-        Assert.False(settings.AutoScroll || settings.Typewriter);
+        Assert.True(settings.Typewriter && settings.TypewriterSync);
+        Assert.False(settings.AutoScroll || settings.AlternateSplit || settings.Rhythm.BeatEnabled);
+        Assert.Equal(120, settings.LatencyCompMs);
         Assert.True(settings.SmoothMusicLight);
     }
 

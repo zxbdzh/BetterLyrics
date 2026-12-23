@@ -8,10 +8,28 @@ using System.Text.Json.Serialization;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
+// 模式互斥，但各自的参数不随切换丢失。旧方案缺少这个字段时仍用智能分屏。
+internal sealed record HaloLyricStyle
+{
+    public int Mode { get; init; }
+    public int Alignment { get; init; }
+    public int Threshold { get; init; } = 30;
+    public int IntervalMs { get; init; } = 3000;
+    public int SpeedMs { get; init; } = 100;
+    public bool Sync { get; init; } = true;
+    public int CompensationMs { get; init; } = 100;
+
+    public bool Valid() => Mode is >= 0 and <= 3 && Alignment is >= 0 and <= 2 &&
+        Threshold is >= 4 and <= Protocol.LineCells && IntervalMs is >= 1000 and <= 10000 &&
+        SpeedMs is >= 30 and <= 500 && CompensationMs is >= -200 and <= 1000;
+}
+
 // 只保存可应用的偏好。预览帧、播放位置、单曲编排、音量和音源不属于方案。
 internal sealed record HaloProfile
 {
     public static HaloProfile Default { get; } = new();
+    public bool ScreenFollowPlayback { get; init; } = true;
+    public HaloLyricStyle Lyrics { get; init; } = new();
     public int LyricMode { get; init; }
     public bool DuetAlignment { get; init; } = true;
     public bool ShowCountdown { get; init; } = true;
@@ -30,12 +48,19 @@ internal sealed record HaloProfile
 
     internal static HaloProfile Migrate(HaloPixelBarSettings old, string phrases, HaloDeskOptions desk) => new HaloProfile()
     {
+        Lyrics = new()
+        {
+            Mode = old.AlternateSplit ? 3 : old.Typewriter ? 2 : old.AutoScroll ? 1 : old.SavedTypewriterSync == true ? 2 : 0,
+            Alignment = Math.Clamp(old.TextAlignment, 0, 2), Threshold = Math.Clamp(old.ScrollThreshold, 4, Protocol.LineCells),
+            IntervalMs = Math.Clamp(old.AlternateInterval, 1000, 10000), SpeedMs = Math.Clamp(old.TypewriterSpeed, 30, 500),
+            Sync = old.TypewriterSync, CompensationMs = Math.Clamp(old.LatencyCompMs, -200, 1000)
+        },
         LyricMode = Math.Clamp(old.LyricMode, 0, 2), DuetAlignment = old.DuetAlignment,
         ShowCountdown = old.ShowCountdown, PauseReturnSeconds = old.PauseReturnSeconds,
         ClockStyle = Math.Clamp(old.ClockStyle, 0, 11),
         ClockHome = old.ClockHome is { IsValid: true } ? old.ClockHome : new(),
         Phrases = ValidPhrases(phrases) ? phrases : "", Desk = desk.Valid() ? desk : new(),
-        Rhythm = old.Rhythm ?? new(), FollowCover = old.Rhythm?.UseAccent != true
+        Rhythm = (old.Rhythm ?? new HaloRhythmSettings()) with { BeatEnabled = false }, FollowCover = old.Rhythm?.UseAccent != true
     }.UpgradeClock();
 
     internal HaloProfile UpgradeClock()
@@ -59,6 +84,7 @@ internal sealed record HaloProfile
     internal void Configure(HaloPixelBarSettings settings)
     {
         settings.Enable = true;
+        settings.ScreenFollowPlayback = ScreenFollowPlayback;
         settings.LyricMode = LyricMode;
         settings.DuetAlignment = DuetAlignment;
         settings.ShowCountdown = ShowCountdown;
@@ -68,13 +94,20 @@ internal sealed record HaloProfile
         settings.ClockHome = ClockHome;
         settings.Rhythm = Rhythm with { UseAccent = !FollowCover };
         settings.SmoothMusicLight = true;
-        settings.AutoScroll = settings.TypewriterSync = false;
-        settings.LatencyCompMs = 0;
+        settings.TextAlignment = Lyrics.Alignment;
+        settings.AutoScroll = Lyrics.Mode == 1;
+        settings.Typewriter = Lyrics.Mode == 2;
+        settings.AlternateSplit = Lyrics.Mode == 3;
+        settings.ScrollThreshold = Lyrics.Threshold;
+        settings.AlternateInterval = Lyrics.IntervalMs;
+        settings.TypewriterSpeed = Lyrics.SpeedMs;
+        settings.TypewriterSync = settings.Typewriter && Lyrics.Sync;
+        settings.LatencyCompMs = settings.AutoScroll || settings.TypewriterSync ? Lyrics.CompensationMs : 0;
     }
     private static bool ValidPhrases(string? phrases) => phrases is { Length: <= HaloClockHome.MaxPhraseLength } &&
         Array.TrueForAll(HaloClockHome.Lines(phrases), HaloClockHome.Fits);
 
-    internal bool Valid() => LyricMode is >= 0 and <= 2 && SyncOffsetMs is >= -3000 and <= 3000 &&
+    internal bool Valid() => Lyrics?.Valid() == true && LyricMode is >= 0 and <= 2 && SyncOffsetMs is >= -3000 and <= 3000 &&
         PauseReturnSeconds is >= 0 and <= 60 && ClockStyle is >= 0 and <= 11 &&
         ClockHome is { IsValid: true } && ValidPhrases(Phrases) && Desk?.Valid() == true &&
         Rhythm != null && Brightness is 0 or 20 or 40 or 60;
@@ -111,7 +144,18 @@ internal sealed record HaloProfile
         }
         static string Language(int mode) => mode switch { 1 => "译文", 2 => "罗马音", _ => "原文" };
         static string Level(int value) => value switch { 20 => "低", 40 => "中", 60 => "高", _ => "自动" };
+        Add("屏幕跟随播放", baseline.ScreenFollowPlayback, ScreenFollowPlayback);
         Add("显示语言", Language(baseline.LyricMode), Language(LyricMode));
+        var old = baseline.Lyrics;
+        static string Effect(int mode) => mode switch { 1 => "横向滚动", 2 => "逐字显示", 3 => "交替显示", _ => "智能分屏" };
+        static string Align(int index) => index switch { 1 => "靠左", 2 => "靠右", _ => "居中" };
+        Add("显示方式", Effect(old.Mode), Effect(Lyrics.Mode));
+        Add("歌词对齐", Align(old.Alignment), Align(Lyrics.Alignment));
+        Add("长句阈值", old.Threshold + " 格", Lyrics.Threshold + " 格");
+        Add("交替间隔", old.IntervalMs + " 毫秒", Lyrics.IntervalMs + " 毫秒");
+        Add("逐字间隔", old.SpeedMs + " 毫秒", Lyrics.SpeedMs + " 毫秒");
+        Add("逐字同步", old.Sync, Lyrics.Sync);
+        Add("句内补偿", old.CompensationMs + " 毫秒", Lyrics.CompensationMs + " 毫秒");
         Add("左右对唱", baseline.DuetAlignment, DuetAlignment);
         Add("开唱倒数", baseline.ShowCountdown, ShowCountdown);
         Add("同步校准", baseline.SyncOffsetMs + " 毫秒", SyncOffsetMs + " 毫秒");
@@ -135,6 +179,11 @@ internal sealed record HaloProfile
         Add("律动风格", baseline.Rhythm.Style, Rhythm.Style);
         Add("平滑响应", baseline.Rhythm.Response, Rhythm.Response);
         Add("灵敏度", baseline.Rhythm.Sensitivity, Rhythm.Sensitivity);
+        static string Strength(int value) => value switch { 0 => "弱", 2 => "强", _ => "中" };
+        static string Density(int value) => value switch { 0 => "稀疏", 2 => "紧跟", _ => "标准" };
+        Add("试验重拍", baseline.Rhythm.BeatEnabled, Rhythm.BeatEnabled);
+        Add("重拍强度", Strength(baseline.Rhythm.BeatStrength), Strength(Rhythm.BeatStrength));
+        Add("跟拍密度", Density(baseline.Rhythm.BeatDensity), Density(Rhythm.BeatDensity));
         return changes.ToArray();
     }
 }
@@ -192,8 +241,26 @@ internal sealed class HaloProfileStore(string path)
     {
         if (!File.Exists(path)) return null;
         using var input = File.OpenRead(path);
-        var saved = JsonSerializer.Deserialize(input, HaloProfileJson.Default.HaloProfiles);
-        if (saved?.Valid() != true) throw new InvalidDataException();
+        using var document = JsonDocument.Parse(input);
+        var root = document.RootElement;
+        var saved = root.Deserialize(HaloProfileJson.Default.HaloProfiles) ?? throw new InvalidDataException();
+        // 源生成反序列化会用 null/零覆盖缺失的 init 初值。只给确实不含新字段的 .5 快照补默认值。
+        HaloProfile Upgrade(string key, HaloProfile? profile)
+        {
+            if (profile?.Rhythm == null || !root.TryGetProperty(key, out var node)) throw new InvalidDataException();
+            if (!node.TryGetProperty(nameof(HaloProfile.Lyrics), out _) &&
+                !node.TryGetProperty(nameof(HaloProfile.ScreenFollowPlayback), out _) &&
+                !node.GetProperty(nameof(HaloProfile.Rhythm)).TryGetProperty(nameof(HaloRhythmSettings.BeatEnabled), out _))
+                return profile with { ScreenFollowPlayback = true, Lyrics = new(),
+                    Rhythm = profile.Rhythm with { BeatEnabled = false, BeatStrength = 1, BeatDensity = 1 } };
+            return profile;
+        }
+        saved = saved with
+        {
+            Confirmed = Upgrade(nameof(saved.Confirmed), saved.Confirmed), Draft = Upgrade(nameof(saved.Draft), saved.Draft),
+            Pending = saved.Pending == null ? null : Upgrade(nameof(saved.Pending), saved.Pending)
+        };
+        if (!saved.Valid()) throw new InvalidDataException();
         try
         {
             var keys = File.ReadAllLines(path + ".duplicates");
