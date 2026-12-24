@@ -30,12 +30,12 @@ public sealed class HaloBoardTests
             song: new() { DurationMs = 180000 }, position: 4000 + ms, offset: ms);
 
         home.UpdateWaiting(new(10000, 3, 9100), 10000, 0, false);
-        Assert.Equal("00:04/03:00  CPU 18%    内存 62%", At(0));
+        Assert.Equal("00:04/03:00  CPU 18%  内存 62%", At(0));
         Assert.Equal(2, board.Target);
         Assert.EndsWith("内存 62%", At(3999));
-        Assert.Equal("00:08/03:00  CPU 18%    待处理 3", At(4000));
+        Assert.Equal("00:08/03:00  CPU 18%  待处理 3", At(4000));
         home.UpdateWaiting(new(15000, 0, 0), 15000, 5000, false);
-        Assert.Equal("00:09/03:00  CPU 18%    内存 62%", At(5000));
+        Assert.Equal("00:09/03:00  CPU 18%  内存 62%", At(5000));
         Assert.EndsWith("内存 62%", At(9000));
     }
 
@@ -51,7 +51,7 @@ public sealed class HaloBoardTests
 
         var memory = At(0);
         Assert.StartsWith("1:01:01 ", memory);
-        Assert.EndsWith(" CPU 100%   内存 100%", memory);
+        Assert.EndsWith(" CPU 100%  内存 100%", memory);
         var waiting = At(4000);
         Assert.StartsWith("1:01:05 ", waiting);
         Assert.EndsWith(" CPU 100% 待处理 9999", waiting);

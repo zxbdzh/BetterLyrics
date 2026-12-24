@@ -129,9 +129,9 @@ internal static partial class HaloLayout
         1 => new([new(8, [new(HaloPart.Time)]), new(12, [new(HaloPart.Cpu)]), new(12, [new(HaloPart.Memory)])]),
         2 => new([new(8, [new(HaloPart.Time)]), new(12, [new(HaloPart.Waiting, 1)]),
             new(12, [new(HaloPart.Phase)])]),
-        // 进度与 CPU 常驻；即使 CPU 100% 与四位待处理数同时出现，两侧也各留一格。
+        // 中、右列都居中，常见读数两侧各隔两格，CPU 100% 和四位待处理数仍隔一格。
         3 => new([new(12, [new(HaloPart.Progress, Format: 1)]), new(9, [new(HaloPart.Cpu, Align: 1)]),
-            new(11, [new(HaloPart.Memory, Align: 2), new(HaloPart.Waiting, Align: 2)], 4, Primary: true, Alert: true)]),
+            new(11, [new(HaloPart.Memory, Align: 1), new(HaloPart.Waiting, Align: 1)], 4, Primary: true, Alert: true)]),
         4 => new([new(16, [new(HaloPart.Time, Align: 2)]), new(1, [new(HaloPart.Space)]), new(15, [new(HaloPart.Weekday)])]),
         _ => new([new(8, [new(HaloPart.Time)]), new(6, [new(HaloPart.Weekday)]), new(8, [new(HaloPart.Date)])])
     };
