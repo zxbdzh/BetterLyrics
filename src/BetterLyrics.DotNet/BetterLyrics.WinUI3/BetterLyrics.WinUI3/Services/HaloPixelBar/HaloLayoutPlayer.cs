@@ -81,6 +81,11 @@ internal sealed class HaloLayoutPlayer
     }
     public bool WaitingVisible { get; private set; }
 
+    // 当前页可能是长文本的后半段，也可能跳过了没有读数的项。编辑器按实际帧选中组件。
+    internal int? VisibleItem(int column) =>
+        _cover != -2 && _cover != column && (uint)column < _columns.Length && _columns[column].Visible() != null
+            ? _columns[column].Current?.Item : null;
+
     public bool CanAdvance(int column) => _cover != -2 && _cover != column && (uint)column < _columns.Length && _columns[column].Pages.Count > 1;
     public bool CanPin(int column) => CanAdvance(column) && _columns[column] is { Pinnable: true, Pinned: false };
     public bool Pinned(int column) => (uint)column < _columns.Length && _columns[column].Pinned;
@@ -113,7 +118,8 @@ internal sealed class HaloLayoutPlayer
         }
     }
 
-    public string Render(HaloRow row, long elapsedMs, double availableMs, Func<HaloItem, string?> read, string? notice = null, HaloReading[]? meters = null)
+    public string Render(HaloRow row, long elapsedMs, double availableMs, Func<HaloItem, string?> read,
+        string? notice = null, HaloReading[]? meters = null, (int Column, int Item)? preview = null)
     {
         if (elapsedMs < _last) Restart(false);
         _last = elapsedMs;
@@ -156,6 +162,13 @@ internal sealed class HaloLayoutPlayer
                 column.Items[was.Item].Part == HaloPart.Waiting && next.Visible() != null)
                 next.Due = elapsedMs + period;
             next.Choose(elapsedMs, availableMs, period);
+            // 仅定格试排指定成员。已在长文本的后半页时保持原页，无读数时留空。
+            if (preview is { } focus && focus.Column == i && focus.Item != next.Current?.Item)
+            {
+                int index = next.Pages.FindIndex(page => page.Item == focus.Item);
+                next.Current = index < 0 ? null : next.Pages[index];
+                next.Due = elapsedMs + period;
+            }
             // XInput 槽位可被其他手柄复用。手动翻到手柄时解除固定，保留本页完整停留时间。
             next.Pinnable = next.Current is { } page && column.Items[page.Item].Part != HaloPart.Controller;
             if (!next.Pinnable) next.Pinned = false;

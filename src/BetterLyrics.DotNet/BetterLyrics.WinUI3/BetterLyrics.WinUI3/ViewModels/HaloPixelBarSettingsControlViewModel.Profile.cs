@@ -21,6 +21,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private ConfirmKind _profileConfirmation;
     private long _nextDiscoverAt;
     private long _noticeUntil;
+    private bool _layoutErrorNotice;
 
     [ObservableProperty] public partial int LyricMode { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowThreshold), nameof(ShowTypewriter), nameof(ShowAlternation), nameof(ShowCompensation))]
@@ -264,8 +265,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         };
     }
 
-    private void ShowNotice(string text)
+    private void ShowNotice(string text, bool layoutError = false)
     {
+        _layoutErrorNotice = layoutError;
         Notice = text;
         _noticeUntil = Environment.TickCount64 + 3600;
     }

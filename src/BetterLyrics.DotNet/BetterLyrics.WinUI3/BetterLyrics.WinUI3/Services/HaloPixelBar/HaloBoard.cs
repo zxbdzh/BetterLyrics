@@ -26,6 +26,8 @@ internal sealed class HaloBoard(HaloClockHome home)
     internal bool ReadsHerdr(HaloScene scene) => _herdr[(int)scene];
     internal HaloScene? Active { get; private set; }
     internal HaloRow? Row => Active is { } scene ? _layouts.Get(scene) : null;
+    internal int? VisibleItem(int column) => Active is { } scene ? _players[(int)scene].VisibleItem(column) : null;
+    internal (int Column, int Item)? PreviewItem { get; set; }
     internal int Target => Active is { } scene ? _targets[(int)scene] : -1;
     internal bool Pinned => Active is { } scene && Target >= 0 && _players[(int)scene].Pinned(Target);
     internal bool CanAdvance => Active is { } scene && Target >= 0 && _players[(int)scene].CanAdvance(Target);
@@ -171,7 +173,7 @@ internal sealed class HaloBoard(HaloClockHome home)
                 _ => null
             };
         }
-        var text = player.Render(row, elapsed, available, Read, notice, desk.Meters);
+        var text = player.Render(row, elapsed, available, Read, notice, desk.Meters, _sample ? PreviewItem : null);
         if (player.WaitingVisible) home.DismissNotice();
         return text;
     }

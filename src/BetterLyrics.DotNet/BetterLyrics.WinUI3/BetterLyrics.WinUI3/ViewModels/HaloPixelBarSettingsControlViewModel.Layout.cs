@@ -17,6 +17,7 @@ public partial class HaloPixelBarSettingsControlViewModel
 {
     private HaloLayouts _layouts = new();
     private HaloScene _scene;
+    private (int Column, int Item)? _previewMember;
     private readonly List<(HaloScene Scene, HaloRow? Row, bool Trial)> _history = [];
     internal HaloLayoutEdit Editor { get; private set; } = null!;
     internal event Action? LayoutChanged;
@@ -25,6 +26,8 @@ public partial class HaloPixelBarSettingsControlViewModel
     public bool NormalView => WorkspaceIndex == 0;
     public bool ShowDraftTools => !NormalView;
     public bool EditingLayout => WorkspaceIndex == 1;
+    [ObservableProperty] public partial bool EditingFrame { get; private set; }
+    internal int VisibleLayoutItem(int column) => EditingFrame ? _trial?.Board.VisibleItem(column) ?? 0 : 0;
     public bool ViewingSources => WorkspaceIndex == 2;
     public bool ShowWorkspace => !ViewingSources;
     public bool ShowClips => HasClips && NormalView;
@@ -45,7 +48,16 @@ public partial class HaloPixelBarSettingsControlViewModel
     internal int DefaultSeconds => _scene == HaloScene.Gap ? 4 : _scene == HaloScene.Instrumental ? 5
         : _scene == HaloScene.Day ? DayRotationSeconds : NightRotationSeconds;
     internal bool CanUndoLayout => _history.Any(x => x.Scene == _scene);
-    internal bool CanUndoTrial => _history.Any(x => x.Scene == _scene && x.Trial);
+    internal string UndoTrialLabel
+    {
+        get
+        {
+            int at = _history.FindLastIndex(x => x.Scene == _scene && x.Trial);
+            if (at < 0) return "";
+            int steps = _history.Skip(at + 1).Count(x => x.Scene == _scene);
+            return steps == 0 ? "撤销试用" : $"撤销试用及后续 {steps} 步";
+        }
+    }
     internal bool OriginalLayout => _layouts.Get(_scene) == null;
     internal string? LayoutError => LayoutIssue(_layouts);
     public bool LayoutValid => LayoutError == null;
@@ -86,6 +98,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             bool resume = ViewingSources && Editor != null;
             CancelConfirm();
             MoreOpen = LabOpen = AddInfo = Comparing = false;
+            EditingFrame = false;
             _workspaceIndex = value;
             _rendered = null;
             foreach (var name in new[] { nameof(WorkspaceIndex), nameof(NormalView), nameof(ShowDraftTools), nameof(EditingLayout),
@@ -109,6 +122,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             else if (NormalView)
             {
                 Editor = null!;
+                _previewMember = null;
                 if (_statusTimer == null) return;
                 UpdateTrialControls();
                 RenderTrial(Environment.TickCount64);
@@ -151,9 +165,16 @@ public partial class HaloPixelBarSettingsControlViewModel
         RenderTrial(_lastTick);
     }
 
+    private void PreviewMember(HaloLayoutEdit? edit)
+    {
+        _previewMember = edit?.Group.Items.Length > 1 ? (edit.Column, edit.Index) : null;
+        if (_previewMember != null) Frozen = true;
+    }
     internal void SelectLayoutItem(int column, int item = 0)
     {
         Editor = new(Editor.Row, column, item);
+        PreviewMember(Editor);
+        RenderTrial(Environment.TickCount64);
         LayoutChanged?.Invoke();
     }
 
@@ -169,6 +190,8 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void SetLayout(HaloRow? row, HaloLayoutEdit? edit = null, bool trial = false, bool undo = false)
     {
+        // 成功编辑或撤销后清掉旧的文件错误，保留同一位置显示的设备通知。
+        if (_layoutErrorNotice) Notice = "";
         var old = _layouts.Get(_scene);
         if (!undo && !HaloLayout.Same(row, old))
         {
@@ -177,6 +200,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
         _layouts = _layouts.Set(_scene, row);
         Editor = edit ?? new(Editable(_scene));
+        PreviewMember(edit);
         MarkDraft();
         RefreshLayout();
         if (trial) TryLayout();
@@ -200,7 +224,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (index == LayoutIndex || index is < 0 or > 3) return;
         // 跨场景与导入都只复制排版，新的外部组件须由用户在目标位置绑定。
         var row = Editable((HaloScene)index);
-        if (HaloLayout.Error(row, HaloScene.Gap) != null) { ShowNotice("请先修正来源布局"); return; }
+        if (HaloLayout.Error(row, HaloScene.Gap) != null) { ShowNotice("请先修正来源布局", layoutError: true); return; }
         SetLayout(HaloLayout.Import(HaloLayout.Export(row))!, trial: true);
     }
 
@@ -214,7 +238,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
             if (action == "Export")
             {
-                if (HaloLayout.Error(selection.Row, _scene) != null) { ShowNotice("请先修正当前布局"); return; }
+                if (HaloLayout.Error(selection.Row, _scene) != null) { ShowNotice("请先修正当前布局", layoutError: true); return; }
                 var (_, path) = await picker.PickSaveFileAsync(new Dictionary<string, IList<string>>
                     { ["花再布局"] = [".halolayout"] }, "Halo", WindowType.SettingsWindow);
                 if (string.IsNullOrEmpty(path)) return;
@@ -228,7 +252,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             if (bind)
             {
                 if (selection.Item.Part != HaloPart.External || !HaloLayout.LocalJson(file))
-                { ShowNotice("请选择本机磁盘上的 JSON 文件"); return; }
+                { ShowNotice("请选择本机磁盘上的 JSON 文件", layoutError: true); return; }
                 EditLayout(selection.Replace(selection.Item with { Path = file }));
                 return;
             }
@@ -237,13 +261,13 @@ public partial class HaloPixelBarSettingsControlViewModel
             int size = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
             if (!EditingLayout || !ReferenceEquals(selection, Editor)) return;
             var row = size < buffer.Length ? HaloLayout.Import(new UTF8Encoding(false, true).GetString(buffer, 0, size)) : null;
-            if (row == null) { ShowNotice("布局文件无效或超过 64 KB，已保留草稿"); return; }
+            if (row == null) { ShowNotice("布局文件无效或超过 64 KB，已保留草稿", layoutError: true); return; }
             SetLayout(row, trial: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            ShowNotice("无法读取或保存布局，请检查文件和访问权限");
+            ShowNotice("无法读取或保存布局，请检查文件和访问权限", layoutError: true);
         }
     }
 }

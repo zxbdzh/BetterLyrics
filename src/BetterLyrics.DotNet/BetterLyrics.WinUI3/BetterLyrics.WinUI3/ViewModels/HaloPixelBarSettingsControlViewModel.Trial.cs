@@ -109,7 +109,11 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (_statusTimer != null) RenderTrial(Environment.TickCount64);
     }
     partial void OnCompareLabelChanged(string value) => OnPropertyChanged(nameof(HoldLabel));
-    partial void OnFrozenChanged(bool value) => OnPropertyChanged(nameof(FreezeLabel));
+    partial void OnFrozenChanged(bool value)
+    {
+        if (!value) _previewMember = null;
+        OnPropertyChanged(nameof(FreezeLabel));
+    }
     partial void OnLabOpenChanged(bool value)
     {
         if (_statusTimer == null) return;
@@ -364,6 +368,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     partial void OnTrialSecondsChanged(double value)
     {
         if (_movingSlider || !double.IsFinite(value)) return;
+        _previewMember = null;
         Detach();
         var pos = Math.Clamp((int)(value * 1000), 0, (int)(TrialLength * 1000) - 1);
         if (pos < _from || pos >= _to)
@@ -384,8 +389,18 @@ public partial class HaloPixelBarSettingsControlViewModel
     {
         // 连续勾选后立刻翻页时，先用最新草稿建立轮播。
         if (_draftDirty) RenderTrial(Environment.TickCount64);
+        // 试排只翻选中的轮播组，不改变方案中的托盘常用组。
+        bool selected = EditingFrame && _trial!.Board.Select(Editor.Column);
+        _previewMember = null;
         _trial?.NextPage(_position, direction == "Previous");
         RenderTrial(Environment.TickCount64);
+        if (selected && _trial?.Board.VisibleItem(Editor.Column) is int index)
+        {
+            if (Frozen) _previewMember = (Editor.Column, index);
+            if (index == Editor.Index) return;
+            Editor = Editor with { Index = index };
+            LayoutChanged?.Invoke();
+        }
     }
 
     [RelayCommand]
@@ -427,9 +442,13 @@ public partial class HaloPixelBarSettingsControlViewModel
                 clock = clock with { Enabled = true };
             }
             _trial = new HaloScreenSimulator(settings, clock, HaloClockHome.Lines(profile.Phrases), scene, 0, _material);
-            _trial.Board.Configure(profile, sample: true);
+            // 旧布局只投影到模拟屏，保证文字与可点区域按同一份列宽排版。仅打开编辑器不迁移设置。
+            var preview = EditingLayout && !Comparing && OriginalLayout && HaloLayout.Error(Editor.Row, _scene) == null
+                ? profile with { Layouts = profile.Layouts.Set(_scene, Editor.Row) } : profile;
+            _trial.Board.Configure(preview, sample: true);
             _trial.Home.Desk = HaloScreenSimulator.ExampleDesk;
         }
+        _trial.Board.PreviewItem = EditingLayout && !Comparing && Frozen ? _previewMember : null;
         int pos = _position;
         // 定格保留已等的暂停秒数与屏幕时间；按住对比时只更换方案。
         if (Following || !Frozen)
@@ -449,6 +468,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (!EditingLayout && !profile.ClockHome.Enabled && (IsTrialClock || !profile.ScreenFollowPlayback || paused >= profile.PauseReturnSeconds * 1000))
             TrialFrame = new("音响内置钟", Protocol.Layout.Center);
         else TrialFrame = IsTrialClock ? _trial.Render(time, _position) : _trial.RenderAt(time, _position, pos, paused);
+        EditingFrame = EditingLayout && !Comparing && _trial.Board.Active == _scene && HaloLayout.Same(Editor.Row, _trial.Board.Row);
         TrialSource = _source;
         DrawTrialLamp(profile, paused);
         if (IsTrialClock) return;

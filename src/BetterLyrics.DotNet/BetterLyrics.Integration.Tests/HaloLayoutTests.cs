@@ -89,6 +89,44 @@ public sealed class HaloLayoutTests
         Assert.Same(external, source.Item);
     }
 
+    [Fact]
+    public void SelectingAMemberOnlyOverridesTheSampleAndResumesAfterAFullPeriod()
+    {
+        var home = new HaloClockHome { Computer = (18, 62) };
+        var board = new HaloBoard(home) { PreviewItem = (0, 1) };
+        var profile = HaloProfile.Default with { Layouts = new(Day: Group) };
+        board.Configure(profile);
+        Assert.Equal("CPU 18%", board.Render(HaloScene.Day, default, 0));
+
+        board.Configure(profile, sample: true);
+        Assert.Equal("内存 62%", board.Render(HaloScene.Day, default, 1500));
+        Assert.Equal(1, board.VisibleItem(0));
+        board.PreviewItem = null;
+        Assert.Equal("内存 62%", board.Render(HaloScene.Day, default, 5499));
+        Assert.Equal("待处理 3", board.Render(HaloScene.Day, default, 5500));
+    }
+    [Fact]
+    public void ScreenSelectionFollowsVisibleItemAcrossMissingDataPagesAndNotice()
+    {
+        var row = new HaloRow([new(8, [new(HaloPart.Phase), new(HaloPart.Title), new(HaloPart.Cpu)], 4, Alert: true)]);
+        var player = new HaloLayoutPlayer();
+        static string? Read(HaloItem item) => item.Part == HaloPart.Title ? "一二三四五六" : Value(item);
+        Assert.Null(player.VisibleItem(0));
+        Assert.Equal("一二三四", player.Render(row, 0, 20000, Read));
+        Assert.Equal(1, player.VisibleItem(0));
+        Assert.Equal("五六", player.Render(row, 4000, 16000, Read));
+        Assert.Equal("五六", player.Render(row, 4000, 16000, Read, preview: (0, 1)));
+        Assert.Equal(1, player.VisibleItem(0));
+        Assert.Equal("CPU 18%", player.Render(row, 8000, 12000, Read));
+        Assert.Equal("", player.Render(row, 8000, 12000, Read, preview: (0, 0)));
+        Assert.Null(player.VisibleItem(0));
+        Assert.Equal("CPU 18%", player.Render(row, 8000, 12000, Read, preview: (0, 2)));
+        Assert.Equal(2, player.VisibleItem(0));
+        Assert.Equal("待办", player.Render(row, 8100, 11900, Read, "待办"));
+        Assert.Null(player.VisibleItem(0));
+        Assert.Null(player.VisibleItem(1));
+    }
+
     [Theory]
     [InlineData(2000, "内存 62%")]
     [InlineData(1999, "CPU 18%")]

@@ -25,7 +25,9 @@ public sealed partial class HaloPixelBarSettingsControl
     private enum Kind { Part, Column, Member, Insert }
     private sealed record Spot(Kind Kind, int At);
     private (Spot Spot, HaloLayoutEdit Origin)? _drag;
-    private HaloPart _part;
+    private enum Tool { None, Inspect, Insert, Join, Replace, Templates }
+    private Tool _tool;
+    private int _toolScene = -1, _insertAt;
     private bool _refreshing;
     private int[] _destinations = [];
 
@@ -46,10 +48,27 @@ public sealed partial class HaloPixelBarSettingsControl
             int cells = columns.Sum(c => c.Width);
             bool space = item.Part == HaloPart.Space;
             bool rotate = group.Seconds > 0;
-            RowBudget.Text = cells > Protocol.LineCells ? $"已超出 {cells - Protocol.LineCells} 格"
-                : $"已用 {cells} / {Protocol.LineCells} 格   ·   剩余 {Protocol.LineCells - cells} 格";
-            GroupTitle.Text = $"第 {edit.Column + 1} 列   ·   {ColumnName(group)}";
-            ItemTitle.Text = $"{(rotate ? $"第 {edit.Index + 1} 项   ·   " : "")}{label}";
+            if (_toolScene != ViewModel.LayoutIndex)
+            {
+                _toolScene = ViewModel.LayoutIndex;
+                _tool = Tool.None;
+                MoreLayout.IsExpanded = false;
+            }
+            bool inspect = _tool == Tool.Inspect;
+            bool library = _tool is Tool.Insert or Tool.Join or Tool.Replace;
+            EditorTools.Visibility = _tool == Tool.None ? Visibility.Collapsed : Visibility.Visible;
+            Inspector.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
+            ComponentLibrary.Visibility = library ? Visibility.Visible : Visibility.Collapsed;
+            LayoutTemplates.Visibility = _tool == Tool.Templates ? Visibility.Visible : Visibility.Collapsed;
+            RowBudget.Text = cells > Protocol.LineCells ? $"超出 {cells - Protocol.LineCells} 格" : $"{cells} / {Protocol.LineCells} 格";
+            GroupTitle.Text = _tool switch
+            {
+                Tool.Insert => $"添加组件到第 {_insertAt + 1} 列",
+                Tool.Join => $"加入第 {edit.Column + 1} 列的轮播",
+                Tool.Replace => $"替换第 {edit.Column + 1} 列的{label}",
+                Tool.Templates => "模板与跨场景复制",
+                _ => $"第 {edit.Column + 1} 列  ·  {label}" + (rotate ? $"  ·  轮播 {edit.Index + 1}/{group.Items.Length}" : "")
+            };
             ColumnLeft.IsEnabled = edit.Column > 0;
             ColumnRight.IsEnabled = edit.Column < columns.Length - 1;
             RemovePart.IsEnabled = columns.Length > 1 || group.Items.Length > 1;
@@ -58,7 +77,9 @@ public sealed partial class HaloPixelBarSettingsControl
             ColumnInterval.Value = rotate ? group.Seconds : ViewModel.DefaultSeconds;
             MainColumn.IsChecked = group.Primary;
             AlertColumn.IsChecked = group.Alert;
-            GroupSettings.Visibility = rotate ? Visibility.Visible : Visibility.Collapsed;
+            MemberMoves.Visibility = GroupSettings.Visibility = MainColumn.Visibility = rotate ? Visibility.Visible : Visibility.Collapsed;
+            AlertColumn.Visibility = AddToGroup.Visibility = space ? Visibility.Collapsed : Visibility.Visible;
+            AddToGroup.IsEnabled = group.Items.Length < 32;
             EarlierItem.IsEnabled = edit.Index > 0;
             LaterItem.IsEnabled = edit.Index + 1 < group.Items.Length;
             ItemSettings.Visibility = space ? Visibility.Collapsed : Visibility.Visible;
@@ -71,7 +92,7 @@ public sealed partial class HaloPixelBarSettingsControl
                 HaloPart.Cpu or HaloPart.Memory or HaloPart.Progress or HaloPart.Battery => ["常规", "紧凑"],
                 _ => []
             };
-            ItemFormat.Visibility = formats.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            FormatField.Visibility = formats.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             ItemFormat.ItemsSource = formats;
             ItemFormat.SelectedIndex = formats.Length == 0 ? -1 : item.Format;
             ExternalSettings.Visibility = item.Part == HaloPart.External ? Visibility.Visible : Visibility.Collapsed;
@@ -79,15 +100,21 @@ public sealed partial class HaloPixelBarSettingsControl
                 : $"已绑定 {Path.GetFileName(item.Path)} · 预览仍用示例";
             ClearBinding.IsEnabled = item.Path != null;
             UndoEdit.IsEnabled = ViewModel.CanUndoLayout;
-            UndoPreset.Visibility = ViewModel.CanUndoTrial ? Visibility.Visible : Visibility.Collapsed;
+            UndoPreset.Content = ViewModel.UndoTrialLabel;
+            UndoPreset.Visibility = UndoPreset.Content is "" ? Visibility.Collapsed : Visibility.Visible;
             ResetLayout.IsEnabled = !ViewModel.OriginalLayout;
             if (CopyPicker.SelectedIndex < 0 || CopyPicker.SelectedIndex == (int)scene)
                 CopyPicker.SelectedIndex = scene == HaloScene.Day ? 1 : 0;
             if (PresetPicker.SelectedIndex < 0) PresetPicker.SelectedIndex = 0;
             var error = HaloLayout.Error(edit.Row, scene);
             ExportLayout.IsEnabled = error == null;
-            LayoutHelp.Text = error != null ? "预览保留上次有效布局。修正后才能应用。"
-                : (ViewModel.OriginalLayout ? "沿用原布局。首次调整后改用自定义列。" : "拖到 ＋ 并排，拖入列中轮播。") +
+            int fit = Math.Clamp(group.Width, edit.MinWidth, Math.Max(edit.MinWidth, edit.MaxWidth));
+            bool repair = fit != group.Width && fit <= edit.MaxWidth;
+            FitColumn.Visibility = repair ? Visibility.Visible : Visibility.Collapsed;
+            FitColumn.Content = $"改为 {fit} 格";
+            LayoutHelp.Text = repair ? $"第 {edit.Column + 1} 列「{ColumnName(group)}」需要 {edit.MinWidth} 到 {edit.MaxWidth} 格。预览保留上次有效布局。"
+                : error != null ? "预览保留上次有效布局。点列名修正后才能应用。"
+                : (inspect ? "拖到列间并排，拖到列中轮播。" : "点屏幕编辑，点加号选组件。") +
                 (scene is HaloScene.Day or HaloScene.Night ? ViewModel.ClockSource ? "" : " 需切到信息钟才会上屏。"
                     : ViewModel.ScreenFollowPlayback ? "" : " 需开启屏幕跟随播放才会上屏。");
             ItemHint.Text = !HaloLayout.Supports(item.Part, scene) ? "此场景无法使用，请替换选中项。"
@@ -107,64 +134,92 @@ public sealed partial class HaloPixelBarSettingsControl
             Destination.ItemsSource = _destinations.Select(i => $"{i + 1} · {ColumnName(columns[i])}").ToArray();
             Destination.SelectedIndex = _destinations.Length > 0 ? 0 : -1;
             GroupTransfer.Visibility = !space && _destinations.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ColumnsStrip.Children.Clear();
-            for (int i = 0; i <= columns.Length; i++)
-            {
-                Chip(ColumnsStrip, "＋", new(Kind.Insert, i), false, $"在位置 {i + 1} 插入选中的组件");
-                if (i < columns.Length)
-                {
-                    var col = columns[i];
-                    var name = ColumnName(col);
-                    Chip(ColumnsStrip, $"{name}\n{col.Width} 格", new(Kind.Column, i), i == edit.Column,
-                        $"第 {i + 1} 列，{name}，{col.Width} 格");
-                }
-            }
+            DrawColumns(columns, cells, inspect);
             MembersStrip.Children.Clear();
-            if (rotate)
+            if (inspect && rotate)
                 for (int i = 0; i < group.Items.Length; i++)
                     Chip(MembersStrip, HaloLayout.Label(group.Items[i].Part), new(Kind.Member, i), i == edit.Index);
-            if (Category.ItemsSource == null) Category.ItemsSource = Library.Select(g => g.Name).ToArray();
-            if (Category.SelectedIndex < 0) Category.SelectedIndex = 0;
-            RefreshLibrary();
+            if (library) RefreshLibrary();
         }
         finally { _refreshing = false; }
     }
 
-    private void CategoryChanged(object sender, SelectionChangedEventArgs args)
+    private void DrawColumns(HaloColumn[] columns, int cells, bool inspect)
     {
-        if (Category.SelectedIndex < 0 || _refreshing) return;
-        _part = Library[Category.SelectedIndex].Parts[0];
-        RefreshLibrary();
+        ColumnsStrip.Children.Clear();
+        ScreenTargets.Children.Clear();
+        ScreenTargets.ColumnDefinitions.Clear();
+        for (int i = 0; i <= columns.Length; i++)
+        {
+            var insert = new Spot(Kind.Insert, i);
+            string add = $"在第 {i + 1} 列添加组件";
+            Chip(ColumnsStrip, add, insert, _tool == Tool.Insert && _insertAt == i);
+            if (i == columns.Length)
+            {
+                // 布局没有铺满时，右侧余位仍属于 32 格，不能把前面的点击区拉宽。
+                if (cells < Protocol.LineCells) ScreenTarget(insert, add, Protocol.LineCells - cells, false);
+                break;
+            }
+            var col = columns[i];
+            var spot = new Spot(Kind.Column, i);
+            string name = ColumnName(col);
+            bool active = i == ViewModel.Editor.Column && (inspect || _tool is Tool.Join or Tool.Replace);
+            string title = $"第 {i + 1} 列，{name}，{col.Width} 格";
+            Chip(ColumnsStrip, name, spot, active && !(inspect && col.Seconds > 0), title);
+            ScreenTarget(spot, title, col.Width, active);
+        }
+    }
+
+    private void ScreenTarget(Spot spot, string name, int width, bool selected)
+    {
+        int index = ScreenTargets.ColumnDefinitions.Count;
+        ScreenTargets.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
+        var target = Chip(ScreenTargets, name, spot, selected);
+        Grid.SetColumn(target, index);
+        if (selected) target.BorderThickness = new Thickness(3);
     }
 
     private void RefreshLibrary()
     {
         var edit = ViewModel.Editor;
         PartsStrip.Children.Clear();
-        foreach (var part in Library[Category.SelectedIndex].Parts)
+        foreach (var (name, parts) in Library)
         {
-            var button = Chip(PartsStrip, HaloLayout.Label(part), new(Kind.Part, (int)part), part == _part);
-            button.IsEnabled = HaloLayout.Supports(part, (HaloScene)ViewModel.LayoutIndex);
+            var row = new CommunityToolkit.WinUI.Controls.WrapPanel { HorizontalSpacing = 6, VerticalSpacing = 5 };
+            foreach (var part in parts)
+            {
+                if (!HaloLayout.Supports(part, (HaloScene)ViewModel.LayoutIndex)) continue;
+                if (part == HaloPart.Space && (_tool == Tool.Join || _tool == Tool.Replace && edit.Group.Seconds > 0)) continue;
+                string label = HaloLayout.Label(part);
+                var button = Chip(row, label, new(Kind.Part, (int)part), false, $"{label}，建议 {HaloLayout.Width(part)} 格");
+                button.IsEnabled = _tool != Tool.Replace || part != edit.Item.Part;
+            }
+            if (row.Children.Count == 0) continue;
+            PartsStrip.Children.Add(new TextBlock { Text = name, FontSize = 12, Margin = new Thickness(0, 3, 0, 0) });
+            PartsStrip.Children.Add(row);
         }
-        bool supported = HaloLayout.Supports(_part, (HaloScene)ViewModel.LayoutIndex);
-        AddPart.IsEnabled = supported && edit.Row.Columns.Length < Protocol.LineCells;
-        AddToGroup.IsEnabled = supported && _part != HaloPart.Space && edit.Item.Part != HaloPart.Space && edit.Group.Items.Length < 32;
-        ReplacePart.IsEnabled = supported && (_part != HaloPart.Space || edit.Group.Seconds == 0) && edit.Item.Part != _part;
-        LibraryHint.Text = supported ? $"已选 {HaloLayout.Label(_part)} · 建议 {HaloLayout.Width(_part)} 格。点 ＋ 可插入指定位置。"
-            : "音乐组件仅在间奏、尾奏或纯音乐布局中可用。";
+        LibraryHint.Text = "点组件放入指定位置，也可拖到屏幕。拖到列间并排，拖到列中轮播。";
     }
 
     private Button Chip(Panel panel, string text, Spot spot, bool selected, string? name = null)
     {
         bool insert = spot.Kind == Kind.Insert;
+        bool screen = panel == ScreenTargets;
         var button = new Button
         {
-            Content = text, Tag = spot, CanDrag = !insert, AllowDrop = spot.Kind != Kind.Part,
-            MinWidth = insert ? 22 : 38, MinHeight = insert ? 46 : 32, FontSize = 13,
-            Padding = new Thickness(insert ? 2 : 9, 5, insert ? 2 : 9, 5),
-            Style = (Style)Resources[selected ? "HaloSelectedChip" : insert ? "HaloInsertChip" : "HaloPartChip"]
+            Tag = spot, CanDrag = !insert, AllowDrop = spot.Kind != Kind.Part,
+            Style = (Style)Resources[screen ? "HaloScreenTarget" : selected ? "HaloSelectedChip" : insert ? "HaloInsertChip" : "HaloPartChip"]
         };
+        if (!screen)
+        {
+            button.Content = insert ? new FontIcon { Glyph = "\uE710", FontSize = 12 } : text;
+            button.MinWidth = insert ? 28 : 38;
+            button.MinHeight = 32;
+            button.FontSize = 13;
+            button.Padding = new Thickness(insert ? 3 : 9, 4, insert ? 3 : 9, 4);
+        }
         AutomationProperties.SetName(button, (name ?? text) + (selected ? "，已选中" : ""));
+        ToolTipService.SetToolTip(button, name ?? text);
         button.Click += SelectChip;
         if (!insert)
         {
@@ -180,24 +235,48 @@ public sealed partial class HaloPixelBarSettingsControl
         return button;
     }
 
+    private void OpenTool(Tool tool, int position = 0)
+    {
+        _tool = tool;
+        _insertAt = position;
+        RefreshEditor();
+    }
+
     private void SelectChip(object sender, RoutedEventArgs args)
     {
         var button = (Button)sender;
         var spot = (Spot)button.Tag;
         bool keyboard = button.FocusState == FocusState.Keyboard;
         var vm = ViewModel;
+        var edit = vm.Editor;
         switch (spot.Kind)
         {
-            case Kind.Part: _part = (HaloPart)spot.At; RefreshLibrary(); break;
-            case Kind.Column: vm.SelectLayoutItem(spot.At); break;
-            case Kind.Member: vm.SelectLayoutItem(vm.Editor.Column, spot.At); break;
-            default:
-                if (AddPart.IsEnabled) vm.EditLayout(vm.Editor.Place(spot.At, true, vm.DefaultSeconds, _part));
+            case Kind.Part:
+                var part = (HaloPart)spot.At;
+                if (_tool == Tool.Replace) ApplyPlacement(edit, edit.Replace(new(part)));
+                else PlaceLayout(edit, _tool == Tool.Insert ? Kind.Insert : Kind.Column,
+                    _tool == Tool.Insert ? _insertAt : edit.Column, part, false);
+                break;
+            case Kind.Column:
+                _tool = Tool.Inspect;
+                vm.SelectLayoutItem(spot.At, vm.VisibleLayoutItem(spot.At));
+                break;
+            case Kind.Member:
+                vm.SelectLayoutItem(edit.Column, spot.At);
+                break;
+            case Kind.Insert:
+                OpenTool(Tool.Insert, spot.At);
                 break;
         }
         if (!keyboard) return;
-        var panel = spot.Kind switch { Kind.Part => PartsStrip, Kind.Member => MembersStrip, _ => ColumnsStrip };
-        panel.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, spot))?.Focus(FocusState.Keyboard);
+        if (ComponentLibrary.Visibility == Visibility.Visible)
+            PartsStrip.Children.OfType<Panel>().SelectMany(p => p.Children.OfType<Button>()).FirstOrDefault(b => b.IsEnabled)?.Focus(FocusState.Keyboard);
+        else
+        {
+            Panel panel = spot.Kind == Kind.Member ? MembersStrip : ColumnsStrip;
+            var focus = spot.Kind == Kind.Member ? spot : new Spot(Kind.Column, vm.Editor.Column);
+            panel.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, focus))?.Focus(FocusState.Keyboard);
+        }
     }
 
     private void StartLayoutDrag(UIElement sender, DragStartingEventArgs args)
@@ -209,9 +288,30 @@ public sealed partial class HaloPixelBarSettingsControl
         args.Data.RequestedOperation = spot.Kind == Kind.Part ? DataPackageOperation.Copy : DataPackageOperation.Move;
     }
 
+    // 点阵两侧留出并排插入区，中间是轮播。悬停提示和释放必须命中同一位置。
+    private Spot DropSpot(Button button, double x)
+    {
+        var spot = (Spot)button.Tag;
+        double width = button.ActualWidth;
+        if (spot.Kind == Kind.Member && x > width / 2) return spot with { At = spot.At + 1 };
+        if (button.Parent != ScreenTargets || spot.Kind != Kind.Column) return spot;
+        double edge = Math.Min(34, width / 4);
+        if (x < edge) return new(Kind.Insert, spot.At);
+        if (x > width - edge) return new(Kind.Insert, spot.At + 1);
+        return spot;
+    }
+
     private void DragLayout(object sender, DragEventArgs args)
     {
         if (_drag is not { } drag || !ReferenceEquals(drag.Origin, ViewModel.Editor)) return;
+        var button = (Button)sender;
+        var target = DropSpot(button, args.GetPosition(button).X);
+        args.DragUIOverride.Caption = target.Kind switch
+        {
+            Kind.Insert => $"并排放到第 {target.At + 1} 列",
+            Kind.Member => $"移到组内第 {target.At + 1} 个位置",
+            _ => $"加入第 {target.At + 1} 列轮播"
+        };
         args.AcceptedOperation = drag.Spot.Kind == Kind.Part ? DataPackageOperation.Copy : DataPackageOperation.Move;
         args.Handled = true;
     }
@@ -221,12 +321,16 @@ public sealed partial class HaloPixelBarSettingsControl
         if (_drag is not { } drag || !ReferenceEquals(drag.Origin, ViewModel.Editor)) return;
         _drag = null;
         args.Handled = true;
-        var target = (Spot)((Button)sender).Tag;
-        var source = drag.Origin;
-        if (drag.Spot.Kind == Kind.Column) source = new(source.Row, drag.Spot.At);
-        if (drag.Spot.Kind == Kind.Member) source = source with { Index = drag.Spot.At };
-        var add = drag.Spot.Kind == Kind.Part ? (HaloPart?)drag.Spot.At : null;
-        PlaceLayout(source, target.Kind, target.At, add, drag.Spot.Kind == Kind.Column);
+        var button = (Button)sender;
+        DropOn(drag.Origin, drag.Spot, DropSpot(button, args.GetPosition(button).X));
+    }
+
+    private void DropOn(HaloLayoutEdit source, Spot dragged, Spot target)
+    {
+        if (dragged.Kind == Kind.Column) source = new(source.Row, dragged.At);
+        if (dragged.Kind == Kind.Member) source = source with { Index = dragged.At };
+        var add = dragged.Kind == Kind.Part ? (HaloPart?)dragged.At : null;
+        PlaceLayout(source, target.Kind, target.At, add, dragged.Kind == Kind.Column);
     }
 
     private void PlaceLayout(HaloLayoutEdit source, Kind kind, int at, HaloPart? add, bool whole)
@@ -235,14 +339,25 @@ public sealed partial class HaloPixelBarSettingsControl
         int? before = kind == Kind.Member ? at : null;
         if (whole && source.Group.Items.Length > 1)
         {
-            if (kind == Kind.Insert) ViewModel.EditLayout(source.MoveColumn(target));
+            if (kind == Kind.Insert) ApplyPlacement(source, source.MoveColumn(target));
             else LayoutHelp.Text = "轮播组不能嵌套。整列请拖到加号上，单个组件可直接拖入其他列。";
             return;
         }
         if (whole && target == source.Column && kind == Kind.Column) return;
         var next = source.Place(target, kind == Kind.Insert, ViewModel.DefaultSeconds, add, before);
-        if (ReferenceEquals(next, source)) LayoutHelp.Text = "此处无法放入。留白需独占一列，每组最多 32 项。";
-        else ViewModel.EditLayout(next);
+        ApplyPlacement(source, next);
+    }
+
+    private void ApplyPlacement(HaloLayoutEdit source, HaloLayoutEdit next)
+    {
+        if (ReferenceEquals(next, source))
+        {
+            LayoutHelp.Text = source.Item.Part == HaloPart.Space ? "留白只能单独放一列。"
+                : "这里放不下。可拖入已有列轮播，或先移除一项。留白需独占一列。";
+            return;
+        }
+        _tool = Tool.Inspect;
+        ViewModel.EditLayout(next);
     }
 
     private void LayoutValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
@@ -259,8 +374,19 @@ public sealed partial class HaloPixelBarSettingsControl
     {
         if (_refreshing || DataContext == null || !ViewModel.EditingLayout || ((ComboBox)sender).SelectedIndex < 0) return;
         var edit = ViewModel.Editor;
-        ViewModel.EditLayout(edit.Replace(ReferenceEquals(sender, ItemAlign) ? edit.Item with { Align = ItemAlign.SelectedIndex }
-            : edit.Item with { Format = ItemFormat.SelectedIndex }));
+        var item = ReferenceEquals(sender, ItemAlign) ? edit.Item with { Align = ItemAlign.SelectedIndex }
+            : edit.Item with { Format = ItemFormat.SelectedIndex };
+        var next = edit.Replace(item);
+        if (ReferenceEquals(next, edit))
+        {
+            // 整行无法让出足够空间时，同步还原下拉框，不产生撤销记录。
+            RefreshEditor();
+            LayoutHelp.Text = ReferenceEquals(sender, ItemFormat)
+                ? $"「{HaloLayout.Label(item.Part)}」采用此格式至少需要 {HaloLayout.Minimum(item)} 格。空间不足，已保留原格式。"
+                : "整行放不下，已保留原对齐方式。请先调整列宽。";
+            return;
+        }
+        ViewModel.EditLayout(next);
     }
 
     private void LayoutAction(object sender, RoutedEventArgs args)
@@ -269,8 +395,16 @@ public sealed partial class HaloPixelBarSettingsControl
         var edit = vm.Editor;
         switch (((FrameworkElement)sender).Tag)
         {
-            case "Undo": vm.UndoLayout(false); break;
-            case "UndoPreset": vm.UndoLayout(true); break;
+            case "Add": OpenTool(Tool.Insert, edit.Row.Columns.Length); break;
+            case "Join": OpenTool(Tool.Join); break;
+            case "Replace": OpenTool(Tool.Replace); break;
+            case "Templates": OpenTool(Tool.Templates); break;
+            case "Close": OpenTool(Tool.None); break;
+            case "Fit" when edit.MaxWidth >= edit.MinWidth:
+                vm.EditLayout(edit.Update(edit.Group with { Width = Math.Clamp(edit.Group.Width, edit.MinWidth, edit.MaxWidth) }));
+                break;
+            case "Undo": _tool = Tool.None; vm.UndoLayout(false); break;
+            case "UndoPreset": _tool = Tool.None; vm.UndoLayout(true); break;
             case "Original": vm.RestoreLayout(); break;
             case "Preset" when PresetPicker.SelectedIndex >= 0: vm.UsePreset(PresetPicker.SelectedIndex); break;
             case "Copy": vm.CopyLayout(CopyPicker.SelectedIndex); break;
@@ -279,14 +413,11 @@ public sealed partial class HaloPixelBarSettingsControl
             case "Remove": vm.EditLayout(edit.Remove()); break;
             case "Earlier": vm.EditLayout(edit.Place(edit.Column, false, vm.DefaultSeconds, before: edit.Index - 1)); break;
             case "Later": vm.EditLayout(edit.Place(edit.Column, false, vm.DefaultSeconds, before: edit.Index + 2)); break;
-            case "Split": vm.EditLayout(edit.Group.Items.Length == 1
+            case "Split": ApplyPlacement(edit, edit.Group.Items.Length == 1
                 ? edit.Update(edit.Group with { Seconds = 0, Primary = false })
                 : edit.Place(edit.Column + 1, true, vm.DefaultSeconds)); break;
             case "Transfer" when Destination.SelectedIndex >= 0:
-                vm.EditLayout(edit.Place(_destinations[Destination.SelectedIndex], false, vm.DefaultSeconds)); break;
-            case "Add": vm.EditLayout(edit.Place(edit.Column + 1, true, vm.DefaultSeconds, _part)); break;
-            case "Join": vm.EditLayout(edit.Place(edit.Column, false, vm.DefaultSeconds, _part)); break;
-            case "Replace": vm.EditLayout(edit.Replace(new(_part))); break;
+                ApplyPlacement(edit, edit.Place(_destinations[Destination.SelectedIndex], false, vm.DefaultSeconds)); break;
             case "Primary": vm.EditLayout(edit.Update(edit.Group with { Primary = MainColumn.IsChecked == true })); break;
             case "Alert": vm.EditLayout(edit.Update(edit.Group with { Alert = AlertColumn.IsChecked == true })); break;
             case "Unbind": vm.EditLayout(edit.Replace(edit.Item with { Path = null })); break;

@@ -37,8 +37,13 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
     private void ResizeWorkspace(object sender, SizeChangedEventArgs args)
     {
         // 取设置区本身的宽度，侧栏或小窗切换不重建模拟器。
-        bool wide = args.NewSize.Width >= 790;
-        SideWidth.Width = new(wide ? Math.Max(324, args.NewSize.Width / 3) : 0);
+        ArrangeWorkspace(args.NewSize.Width);
+    }
+
+    private void ArrangeWorkspace(double width)
+    {
+        bool wide = width >= 790 && ViewModel.NormalView;
+        SideWidth.Width = new(wide ? Math.Max(324, width / 3) : 0);
         Workspace.ColumnSpacing = wide ? 20 : 0;
         Grid.SetColumn(Options, wide ? 1 : 0);
         Grid.SetRow(Options, wide ? 0 : 1);
@@ -58,6 +63,8 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
     private void WorkspaceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
         if (args.PropertyName != nameof(ViewModel.WorkspaceIndex)) return;
+        ArrangeWorkspace(Workspace.ActualWidth);
+        if (ViewModel.NormalView) _tool = Tool.None;
         MiniPreview.Visibility = Visibility.Collapsed;
         ContentScroll.ChangeView(null, 0, null, true);
         _drag = null;
@@ -71,7 +78,11 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         Matrix.Height = zoom ? 134 : 86;
         Enclosure.Height = zoom ? 186 : 166;
         Enclosure.CornerRadius = new(zoom ? 9 : 26);
+        // 文字和点击层同缩放，放大后仍按 32 格定位。
+        ScreenSurface.Width = zoom ? 992 : 608;
+        ScreenSurface.Height = ScreenSurface.Width / 8;
         TrialFallback.FontSize = zoom ? 50 : 31;
+        EditorZoom.Content = zoom ? "还原屏幕" : "放大屏幕";
     }
 
     private long _press, _miniPress;
