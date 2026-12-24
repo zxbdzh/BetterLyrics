@@ -62,9 +62,9 @@ internal sealed record HaloLayoutEdit(HaloRow Row, int Column = 0, int Index = 0
         return new(new([.. columns]), before, Index);
     }
 
-    internal HaloLayoutEdit Remove()
+    internal HaloLayoutEdit Remove(bool wholeColumn = false)
     {
-        if (Group.Items.Length == 1)
+        if (wholeColumn || Group.Items.Length == 1)
         {
             if (Row.Columns.Length == 1) return this;
             var columns = Row.Columns.ToList();

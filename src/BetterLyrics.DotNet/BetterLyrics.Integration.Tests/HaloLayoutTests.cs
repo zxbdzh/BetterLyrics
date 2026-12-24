@@ -16,6 +16,48 @@ public sealed class HaloLayoutTests
     };
 
     [Fact]
+    public void SourceUsageIncludesHiddenMembersAndKeepsLocalBindingsSeparate()
+    {
+        var row = new HaloRow([new(32, [new(HaloPart.Cpu), new(HaloPart.Fps), new(HaloPart.External)], 4)]);
+        var layouts = new HaloLayouts(Day: row, Gap: row);
+        var clock = HaloClockSettings.Information;
+        var uses = HaloLayout.Sources(layouts, clock with { Night = clock.Day }).ToArray();
+        var files = uses.Where(u => u.Source == HaloSource.External).ToArray();
+        Assert.Equal([HaloScene.Day, HaloScene.Gap], files.Select(u => u.Scene));
+        Assert.All(files, u => Assert.Equal(2, u.Slot.Index));
+        var bound = files[1].Slot.Replace(new(HaloPart.External, Path: @"C:\data\test.json"));
+        Assert.Null(files[0].Slot.Item.Path);
+        Assert.Null(files[1].Slot.Item.Path);
+        Assert.Null(HaloLayout.MissingSource(bound.Item, new(), false, "", 0));
+        Assert.NotNull(HaloLayout.MissingSource(files[0].Slot.Item, new(), false, "", 0));
+        Assert.Contains(uses, u => u.Scene == HaloScene.Night && u.Source == HaloSource.Computer);
+        Assert.Null(layouts.Night);
+    }
+
+    [Fact]
+    public void SourceHintsDistinguishSeparatePermissionsAndMissingConfiguration()
+    {
+        var desk = new HaloDeskOptions(Hardware: true);
+        string? Missing(HaloPart part) => HaloLayout.MissingSource(new(part), desk, false, "", 0);
+        Assert.Null(Missing(HaloPart.Cpu));
+        Assert.Null(Missing(HaloPart.Gpu));
+        Assert.NotNull(Missing(HaloPart.Fps));
+        Assert.NotNull(Missing(HaloPart.Controller));
+        Assert.NotNull(Missing(HaloPart.Phase));
+        Assert.Null(Missing(HaloPart.Waiting));
+        Assert.NotNull(Missing(HaloPart.Phrase));
+        Assert.NotNull(Missing(HaloPart.Agenda));
+        Assert.NotNull(Missing(HaloPart.Rain));
+        desk = desk with { Game = true, Peripherals = true, Place = new("上海", 31, 121),
+            MeterPlan = new(Hidden: 1 << (int)HaloMeter.Gpu) };
+        Assert.NotNull(Missing(HaloPart.Gpu));
+        Assert.Null(Missing(HaloPart.Fps));
+        Assert.Null(Missing(HaloPart.Controller));
+        Assert.Null(Missing(HaloPart.Weather));
+        Assert.NotNull(Missing(HaloPart.Rain));
+    }
+
+    [Fact]
     public void EditingAcrossColumnsPreservesOriginalAndCorrectsDropIndices()
     {
         var original = HaloLayout.Preset(1);
@@ -58,6 +100,22 @@ public sealed class HaloLayoutTests
         Assert.True(added.Row.Columns[2].Primary && added.Row.Columns[2].Alert);
         Assert.Equal(16, row.Columns[2].Width);
         Assert.Null(HaloLayout.Error(chosen.Row, HaloScene.Day));
+    }
+
+    [Fact]
+    public void RemovingAMemberAndRemovingItsColumnHaveDifferentScopes()
+    {
+        var music = new HaloLayoutEdit(HaloLayout.Preset(3), 1, 1);
+        var remaining = music.Remove();
+        Assert.Equal(2, remaining.Row.Columns.Length);
+        Assert.Equal([HaloPart.Cpu, HaloPart.Waiting], remaining.Group.Items.Select(i => i.Part));
+        var progress = music.Remove(wholeColumn: true);
+        Assert.Equal(HaloPart.Progress, Assert.Single(progress.Row.Columns).Items.Single().Part);
+        Assert.Equal(0, progress.Column);
+        Assert.Equal(3, music.Group.Items.Length);
+        var only = new HaloLayoutEdit(new([music.Group]), 0, 1);
+        Assert.Same(only, only.Remove(wholeColumn: true));
+        Assert.Equal(2, only.Remove().Group.Items.Length);
     }
 
     [Fact]

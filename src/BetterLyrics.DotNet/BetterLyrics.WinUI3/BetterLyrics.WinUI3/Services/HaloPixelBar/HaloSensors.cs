@@ -112,6 +112,9 @@ internal sealed class HaloSensors
         _next = _expires = 0;
     }
 
+    // 设置页只查看尚未过期的结果，不因打开权限面板而启动采集。
+    internal HaloReading[] Recent(long now) => now < _expires ? _last : [];
+
     public HaloReading[] Sample(long now, HaloDeskOptions options)
     {
         var mode = (options.Hardware, options.Peripherals, options.Game, options.MeterPlan);
@@ -143,7 +146,7 @@ internal sealed class HaloSensors
                 _collected = await ReadAsync(options, generation, token).ConfigureAwait(false);
             });
         }
-        return now < _expires ? _last : [];
+        return Recent(now);
     }
 
 #if WINDOWS

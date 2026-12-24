@@ -173,6 +173,7 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
     public void Agenda(HaloMeeting[] items) { lock (_gate) _meetings = items; }
     public int Meetings { get { lock (_gate) return _meetings.Length; } }
 
+    internal HaloReading[] RecentReadings(long now) { lock (_gate) return _sensors.Recent(now); }
     public HaloDeskOptions Options { get { lock (_gate) return _options; } }
     public HaloTimer? Timer { get { lock (_gate) return _timer; } }
     private DateTime? _ended;
