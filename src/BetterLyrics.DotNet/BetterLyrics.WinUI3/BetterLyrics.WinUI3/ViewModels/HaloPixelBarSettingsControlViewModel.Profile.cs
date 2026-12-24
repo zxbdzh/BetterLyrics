@@ -152,6 +152,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     {
         if (_loading) return;
         _draftDirty = true;
+        if (ViewingSources) RefreshSources();
         _saveAt = Environment.TickCount64 + 400;
     }
 
@@ -257,8 +258,9 @@ public partial class HaloPixelBarSettingsControlViewModel
                 : MainKind.None;
         MainActionText = _mainKind switch
         {
+            MainKind.Takeover when _changes.Length > 0 => $"接管并应用 {_changes.Length} 项更改",
             MainKind.Takeover => "一键接管",
-            MainKind.Apply => "应用更改",
+            MainKind.Apply => $"应用 {_changes.Length} 项更改",
             MainKind.Queue => "连接后应用",
             MainKind.ReplacePending => "替换待应用方案",
             _ => ""
@@ -292,7 +294,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             case MainKind.Apply:
                 var error = _haloPixelBarService.ApplyProfile(_connection, _draft);
                 if (error == null) _saveDraft = false;
-                ShowNotice(error ?? "方案已记住");
+                ShowNotice(error ?? "已应用到音响");
                 break;
             case MainKind.Queue:
             case MainKind.ReplacePending:

@@ -35,6 +35,17 @@ public partial class HaloPixelBarSettingsControlViewModel
     public bool CustomClock => ClockSource && !OldClock;
     public string[] LayoutScenes { get; } = ["白天", "夜间", "间奏与尾奏", "纯音乐与暂无歌词"];
     public string[] LayoutPresets => HaloLayout.Presets;
+    // 按钮文案与实际打开的布局共用片段映射，避免纯音乐误标为间奏。
+    private HaloScene TargetScene => TrialScene switch
+    {
+        4 => HaloScene.Night,
+        1 when TrialClip == 3 => HaloScene.Instrumental,
+        2 when TrialClip == 2 => HaloScene.Instrumental,
+        2 when TrialClip == 1 => HaloScene.Gap,
+        1 or 0 => HaloScene.Gap,
+        _ => HaloScene.Day
+    };
+    public string EditLayoutLabel => $"编辑{LayoutScenes[(int)TargetScene]}布局";
     public int LayoutIndex
     {
         get => (int)_scene;
@@ -105,7 +116,12 @@ public partial class HaloPixelBarSettingsControlViewModel
                 nameof(ViewingSources), nameof(ShowWorkspace), nameof(ShowClips), nameof(ShowAddInfo), nameof(ShowMain) })
                 OnPropertyChanged(name);
 
-            if (EditingLayout)
+            if (ViewingSources)
+            {
+                _nextHerdrCheck = 0;
+                RefreshSources(selectFile: true);
+            }
+            else if (EditingLayout)
             {
                 // 临时查看数据授权后回到同一项，保留定格位置。
                 if (resume)
@@ -113,11 +129,7 @@ public partial class HaloPixelBarSettingsControlViewModel
                     RefreshLayout();
                     RenderTrial(Environment.TickCount64);
                 }
-                else OpenLayout(TrialScene switch
-                {
-                    4 => HaloScene.Night, 1 when TrialClip == 3 => HaloScene.Instrumental,
-                    1 or 0 => HaloScene.Gap, _ => HaloScene.Day
-                });
+                else OpenLayout(TargetScene);
             }
             else if (NormalView)
             {
@@ -126,7 +138,7 @@ public partial class HaloPixelBarSettingsControlViewModel
                 if (_statusTimer == null) return;
                 UpdateTrialControls();
                 RenderTrial(Environment.TickCount64);
-                ChangesOpen = HasChanges;
+                ChangesOpen = false;
             }
         }
     }
@@ -188,21 +200,31 @@ public partial class HaloPixelBarSettingsControlViewModel
         SetLayout(edit.Row, edit);
     }
 
-    private void SetLayout(HaloRow? row, HaloLayoutEdit? edit = null, bool trial = false, bool undo = false)
+    private void SetLayout(HaloRow? row, HaloLayoutEdit? edit = null, bool trial = false, bool undo = false, HaloScene? target = null)
     {
         // 成功编辑或撤销后清掉旧的文件错误，保留同一位置显示的设备通知。
         if (_layoutErrorNotice) Notice = "";
-        var old = _layouts.Get(_scene);
+        var scene = target ?? _scene;
+        var old = _layouts.Get(scene);
         if (!undo && !HaloLayout.Same(row, old))
         {
             if (_history.Count >= 40) _history.RemoveAt(0);
-            _history.Add((_scene, old, trial));
+            _history.Add((scene, old, trial));
         }
-        _layouts = _layouts.Set(_scene, row);
-        Editor = edit ?? new(Editable(_scene));
-        PreviewMember(edit);
+        _layouts = _layouts.Set(scene, row);
+        // 数据来源页可绑定另一套布局，不切换正在编辑的场景或轮播成员。
+        if (ViewingSources)
+        {
+            if (Editor != null && scene == _scene) Editor = Editor with { Row = row! };
+        }
+        else
+        {
+            Editor = edit ?? new(Editable(_scene));
+            PreviewMember(edit);
+        }
         MarkDraft();
         RefreshLayout();
+        if (ViewingSources) return;
         if (trial) TryLayout();
         else RenderTrial(Environment.TickCount64);
     }
@@ -231,8 +253,10 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private async Task LayoutFileAsync(string action)
     {
-        if (!EditingLayout) return;
-        var selection = Editor;
+        bool fromSources = ViewingSources && action == "Bind";
+        var fileSlot = fromSources ? SelectedFileSlot : null;
+        if (!EditingLayout && fileSlot == null) return;
+        var selection = fileSlot?.Slot ?? Editor;
         try
         {
             var picker = Ioc.Default.GetRequiredService<IFilePickerProvider>();
@@ -248,12 +272,15 @@ public partial class HaloPixelBarSettingsControlViewModel
             }
             bool bind = action == "Bind";
             var (_, file) = await picker.PickSingleFileAsync([bind ? ".json" : ".halolayout"], WindowType.SettingsWindow);
-            if (string.IsNullOrEmpty(file) || !EditingLayout || !ReferenceEquals(selection, Editor)) return;
+            if (string.IsNullOrEmpty(file)) return;
+            if (fromSources ? !ViewingSources || !ReferenceEquals(fileSlot, SelectedFileSlot)
+                : !EditingLayout || !ReferenceEquals(selection, Editor)) return;
             if (bind)
             {
                 if (selection.Item.Part != HaloPart.External || !HaloLayout.LocalJson(file))
                 { ShowNotice("请选择本机磁盘上的 JSON 文件", layoutError: true); return; }
-                EditLayout(selection.Replace(selection.Item with { Path = file }));
+                if (fileSlot != null) BindFile(fileSlot, file);
+                else EditLayout(selection.Replace(selection.Item with { Path = file }));
                 return;
             }
             var buffer = new byte[65537];

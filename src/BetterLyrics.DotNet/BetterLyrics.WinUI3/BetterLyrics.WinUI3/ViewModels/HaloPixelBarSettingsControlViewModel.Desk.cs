@@ -176,7 +176,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         else if (TimerStatus != "请设置至少 1 秒") TimerStatus = "未计时";
         if (ShowAddInfo || ViewingSources)
         {
-            WeatherInfo = SelectedPlace == null ? "天气 · 请选择城市" : "天气 · " + SelectedPlace.Label;
+            WeatherInfo = SelectedPlace == null ? "请选择城市" : SelectedPlace != Desk.Options.Place
+                ? $"{SelectedPlace.Label} · 应用后更新" : Desk.WeatherStatus(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            if (ViewingSources) UpdateReadingStatus(now);
             MeterStatus = Slot15 || Slot16 || Slot17
                 ? "帧率或温度需由 LibreHardwareMonitor 或 Open Hardware Monitor 提供，未检测到时跳过。" : "";
         }

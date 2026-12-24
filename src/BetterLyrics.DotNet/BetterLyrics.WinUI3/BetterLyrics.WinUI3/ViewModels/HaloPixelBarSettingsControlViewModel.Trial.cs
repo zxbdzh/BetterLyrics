@@ -60,7 +60,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         0 or 1 => (TrialScene == 0 ? HaloRehearsal.Example : HaloRehearsal.Breaks).Starts.Select(ms => HaloClockHome.Stamp(ms)).ToArray(), _ => ["", "", "", ""]
     };
     public string TrialHeading => _auto ? "示例演示" : Following && _song != null ? "跟随播放" : "独立试调";
-    public string PaneHeading => TrialPane == 1 ? "灯光 · 全局" : TrialScenes[TrialScene] + "设置";
+    public string PaneHeading => TrialPane == 1 ? "灯光 · 全局" :
+        IsTrialBreak && TargetScene == HaloScene.Instrumental ? "纯音乐设置" : TrialScenes[TrialScene] + "设置";
     public string FreezeLabel => Frozen ? "继续" : "定格";
     public string AutoLabel => _auto ? "跳到下一段" : "自动演示";
     public bool IsTrialClock => TrialScene >= 3 && !_testingLight;
@@ -78,6 +79,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     public string HoldLabel => Comparing ? (_pending == null ? "正在看原方案" : "正在看待应用") : CompareLabel;
     public bool HasChanges => ChangesLabel.Length != 0 || DraftHint.Length > 0;
     public bool ShowChanges => ChangesOpen && HasChanges;
+    public string ChangeSummary => ChangesOpen ? "收起明细" : ChangesLabel.Length > 0 ? $"{ChangesLabel} · 明细" : "查看草稿";
     public bool ShowMain => NormalView && MainActionText.Length > 0 && ConfirmText.Length == 0;
     public bool ShowStop => CanStopTakeover && ConfirmText.Length == 0;
     public string ActionConfirmLabel => _profileConfirmation switch
@@ -86,8 +88,15 @@ public partial class HaloPixelBarSettingsControlViewModel
         ConfirmKind.Original => "是原音响", _ => "确认切换"
     };
 
-    partial void OnChangesLabelChanged(string value) => OnPropertyChanged(nameof(ShowChanges));
-    partial void OnChangesOpenChanged(bool value) => OnPropertyChanged(nameof(ShowChanges));
+    partial void OnChangesLabelChanged(string value) => NotifyChangeSummary();
+    partial void OnChangesOpenChanged(bool value) => NotifyChangeSummary();
+    partial void OnDraftHintChanged(string value) => NotifyChangeSummary();
+    private void NotifyChangeSummary()
+    {
+        OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(ShowChanges));
+        OnPropertyChanged(nameof(ChangeSummary));
+    }
     partial void OnMainActionTextChanged(string value) => OnPropertyChanged(nameof(ShowMain));
     partial void OnCanStopTakeoverChanged(bool value) => OnPropertyChanged(nameof(ShowStop));
     partial void OnConfirmTextChanged(string value)
@@ -156,7 +165,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             OnPropertyChanged(nameof(TrialClip));
         }
         RefreshPages();
-        foreach (var property in new[] { nameof(TrialHeading), nameof(PaneHeading), nameof(ShowAddInfo), nameof(IsTrialClock), nameof(IsTrialLyrics), nameof(IsTrialPause), nameof(IsTrialBreak),
+        foreach (var property in new[] { nameof(TrialHeading), nameof(PaneHeading), nameof(EditLayoutLabel), nameof(ShowAddInfo), nameof(IsTrialClock), nameof(IsTrialLyrics), nameof(IsTrialPause), nameof(IsTrialBreak),
             nameof(IsTrialDay), nameof(IsTrialNight), nameof(ClockListKey), nameof(OldClock), nameof(CustomClock), nameof(ShowClips), nameof(HasClips), nameof(AutoLabel), nameof(ShowScreenFollow) }) OnPropertyChanged(property);
     }
 

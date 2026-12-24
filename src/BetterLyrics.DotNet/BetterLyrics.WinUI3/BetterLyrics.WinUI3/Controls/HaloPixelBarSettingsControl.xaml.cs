@@ -40,8 +40,15 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         ArrangeWorkspace(args.NewSize.Width);
     }
 
+    private bool _compactEditor, _editorZoom, _consoleZoom;
+
     private void ArrangeWorkspace(double width)
     {
+        if (ViewModel.ViewingSources || width <= 0) return;
+        // 窄窗编辑优先给点阵留空间；临时查看数据来源不重置手动缩放。
+        if (ViewModel.EditingLayout && _compactEditor != (width < 610))
+            _editorZoom = _compactEditor = width < 610;
+        SetZoom(ViewModel.EditingLayout ? _editorZoom : _consoleZoom);
         bool wide = width >= 790 && ViewModel.NormalView;
         SideWidth.Width = new(wide ? Math.Max(324, width / 3) : 0);
         Workspace.ColumnSpacing = wide ? 20 : 0;
@@ -64,15 +71,78 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
     {
         if (args.PropertyName != nameof(ViewModel.WorkspaceIndex)) return;
         ArrangeWorkspace(Workspace.ActualWidth);
+        SourceDetail.Visibility = Visibility.Collapsed;
         if (ViewModel.NormalView) _tool = Tool.None;
         MiniPreview.Visibility = Visibility.Collapsed;
         ContentScroll.ChangeView(null, 0, null, true);
         _drag = null;
     }
 
+    private void ResizeSourceRow(object sender, SizeChangedEventArgs args)
+    {
+        // 设置窗可能有侧栏，按表格实际宽度把场景排到状态下方。
+        var row = (Grid)sender;
+        bool compact = args.NewSize.Width < 610;
+        var status = (FrameworkElement)row.Children[1];
+        Grid.SetColumnSpan(status, compact ? 2 : 1);
+        if (status == StatusHeader)
+        {
+            StatusHeader.Text = compact ? "状态 / 使用场景" : "当前状态";
+            UsageHeader.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            return;
+        }
+        // 只有窄窗需要跨两行。宽窗四个单元格共用一行，避免名称和操作单独撑高。
+        Grid.SetRowSpan((FrameworkElement)row.Children[0], compact ? 2 : 1);
+        Grid.SetRowSpan((FrameworkElement)row.Children[3], compact ? 2 : 1);
+        var usage = (TextBlock)row.Children[2];
+        Grid.SetRow(usage, compact ? 1 : 0);
+        Grid.SetColumn(usage, compact ? 1 : 2);
+        Grid.SetColumnSpan(usage, compact ? 2 : 1);
+    }
+
+    private void ShowSource(object sender, RoutedEventArgs args)
+    {
+        var vm = ViewModel;
+        var button = (Button)sender;
+        var source = button.DataContext is HaloSourceRow row ? row.Source : button == ItemSourceLink
+            ? HaloLayout.Source(vm.Editor.Item.Part) : HaloSource.Herdr;
+        vm.WorkspaceIndex = 2;
+        if (source == HaloSource.External && !vm.HasFileSlots)
+        {
+            vm.WorkspaceIndex = 1;
+            OpenTool(Tool.Insert, vm.Editor.Row.Columns.Length);
+            return;
+        }
+        var panel = source switch
+        {
+            HaloSource.Herdr => HerdrSource,
+            HaloSource.Hardware => HardwareSource,
+            HaloSource.Weather => WeatherSource,
+            HaloSource.External => FileSource,
+            HaloSource.Personal => PersonalSource,
+            HaloSource.Agenda => AgendaSource,
+            _ => null
+        };
+        if (panel == null) return;
+        foreach (var child in SourceDetail.Children)
+            if (child is StackPanel) child.Visibility = child == panel ? Visibility.Visible : Visibility.Collapsed;
+        SourceHeading.Text = Array.Find(vm.SourceRows, r => r.Source == source)!.Name;
+        SourceDetail.Visibility = Visibility.Visible;
+        SourceDetail.StartBringIntoView();
+    }
+
+    private void CloseSource(object sender, RoutedEventArgs args) => SourceDetail.Visibility = Visibility.Collapsed;
+
     private void ZoomScreen(object sender, RoutedEventArgs e)
     {
-        bool zoom = Grilles.Visibility == Visibility.Visible;
+        if (ViewModel.EditingLayout) _editorZoom = !_editorZoom;
+        else _consoleZoom = !_consoleZoom;
+        SetZoom(ViewModel.EditingLayout ? _editorZoom : _consoleZoom);
+    }
+
+    private void SetZoom(bool zoom)
+    {
+        if (zoom == (Grilles.Visibility == Visibility.Collapsed)) return;
         Grilles.Visibility = zoom ? Visibility.Collapsed : Visibility.Visible;
         Matrix.Width = zoom ? 1006 : 626;
         Matrix.Height = zoom ? 134 : 86;

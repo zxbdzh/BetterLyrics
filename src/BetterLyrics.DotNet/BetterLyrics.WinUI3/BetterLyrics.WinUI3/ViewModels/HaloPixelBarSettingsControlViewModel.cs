@@ -130,7 +130,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     private async Task RefreshHerdrAsync(long now)
     {
-        if ((!ClockExpanded && !IsHerdrPreview && !(IsLyricDemo && SignalMode == 1)) || _checkingHerdr || now < _nextHerdrCheck || InstallHerdrCommand.IsRunning) return;
+        if ((!ViewingSources && !ClockExpanded && !IsHerdrPreview && !(IsLyricDemo && SignalMode == 1)) || _checkingHerdr || now < _nextHerdrCheck || InstallHerdrCommand.IsRunning) return;
         _nextHerdrCheck = now + (IsHerdrPreview ? 1000 : 2000);
         _checkingHerdr = true;
         var timer = _statusTimer;
@@ -225,7 +225,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
             HaloPreviewScene.Progress => "示例进度每秒更新一次",
             HaloPreviewScene.Reminder => "模拟新等待 · " + _simulator.Home.NoticeReason,
             HaloPreviewScene.Herdr when _simulator.LiveCount == null => CanInstallHerdr
-                ? "请先在「自定义时钟页」添加 Herdr 提醒栏" : HerdrStatus,
+                ? "请先在「数据来源」中添加 Herdr 提醒栏" : HerdrStatus,
             HaloPreviewScene.Herdr when _simulator.LiveCount == 0 => "已连接 · 暂无待处理事项",
             HaloPreviewScene.Herdr => "本机实时数量 · " + ReminderInfo,
             HaloPreviewScene.Lyrics when _rehearsal != null && !_simulator.IsPaused => "本地副本 · 进度与真实播放相互独立",
