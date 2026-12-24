@@ -8,6 +8,64 @@ namespace BetterLyrics.Core.Tests;
 public sealed class HaloProfileTests
 {
     [Fact]
+    public void ReviewSeparatesPermissionsAndRestoredMetersWithoutExposingPersonalFields()
+    {
+        var original = HaloProfile.Default;
+        Assert.Empty((original with { Desk = new(MeterPlan: new()) }).ChangesFrom(original));
+        var queued = original with { Desk = new(Hardware: true, MeterPlan: new(Hidden: 1 << (int)HaloMeter.Gpu)) };
+        var draft = original with { Desk = new(Battery: true, Place: new("PrivateCity", 30, 120),
+            Label: "私密", Anniversary: new(2027, 3, 4)), Phrases = "私密短句" };
+        var state = new HaloProfiles(original, draft) { Pending = queued, Enabled = true };
+        var lines = draft.ChangesFrom(state.Comparison);
+        Assert.Equal(7, lines.Length);
+        Assert.Contains("电脑电量：关闭 → 开启", lines);
+        Assert.Contains("硬件与性能：开启 → 关闭", lines);
+        Assert.Contains("单项指标 · GPU 占用：关闭 → 开启", lines);
+        Assert.DoesNotContain(lines, line => line.Contains("Private") || line.Contains("私密") || line.Contains("2027"));
+        Assert.Empty(state.Discard().Draft.ChangesFrom(state.Comparison));
+    }
+
+    [Fact]
+    public void ReviewUsesEachLegacyLayoutAsItsOwnBaselineAndIgnoresShiftedColumns()
+    {
+        var original = HaloProfile.Default;
+        var row = HaloLayout.Default(HaloScene.Gap, original.ClockHome);
+        var edited = original with { Layouts = new(Gap: new([row.Columns[0], new(4, [new(HaloPart.Gpu)]),
+            row.Columns[1] with { Width = 20 }])) };
+        Assert.Equal(new[] { "间奏与尾奏：第 2 列新增 GPU 占用（4 格）", "间奏与尾奏：第 3 列宽度：24 格 → 20 格" },
+            edited.ChangesFrom(original));
+        var restore = original.ChangesFrom(edited);
+        Assert.Contains("间奏与尾奏：恢复原布局", restore);
+        Assert.Contains("间奏与尾奏：移除第 2 列 GPU 占用（4 格）", restore);
+        Assert.Contains("间奏与尾奏：第 2 列宽度：20 格 → 24 格", restore);
+        var custom = original with { Layouts = new(Night: HaloLayout.Default(HaloScene.Night, original.ClockHome)) };
+        Assert.Equal("夜间：启用自定义布局", Assert.Single(custom.ChangesFrom(original)));
+    }
+
+    [Fact]
+    public void ReviewTracksRotationOrderDuplicatesAndRedactsExternalBindings()
+    {
+        var row = HaloLayout.Preset(3);
+        var original = HaloProfile.Default with { Layouts = new(Gap: row) };
+        var group = row.Columns[2];
+        var edit = new HaloLayoutEdit(row, 2);
+        var added = edit.Place(2, false, 4, HaloPart.Gpu);
+        var draft = original with { Layouts = new(Gap: added.Row) };
+        Assert.StartsWith("间奏与尾奏：第 3 列新增 GPU 占用", Assert.Single(draft.ChangesFrom(original)));
+        var reordered = edit.Update(group with { Items = [group.Items[1], group.Items[0], group.Items[0]], Seconds = 6 });
+        var next = original with { Layouts = new(Gap: reordered.Row) };
+        var lines = next.ChangesFrom(original);
+        Assert.Equal(3, lines.Length);
+        Assert.Contains(lines, line => line.Contains("轮播顺序") && line.Contains("待处理数"));
+        Assert.Contains(lines, line => line.Contains("新增 内存"));
+        Assert.Contains(lines, line => line.Contains("4 秒") && line.Contains("6 秒"));
+        var bound = HaloProfile.Default with { Layouts = new(Instrumental: new([new(16, [new(HaloPart.External, Path: @"C:\private.json")])])) };
+        var replaced = bound with { Layouts = new(Instrumental: new([new(16, [new(HaloPart.External, Path: @"C:\other.json")])])) };
+        Assert.Equal("纯音乐与暂无歌词：第 1 列 外部数据更换绑定文件", Assert.Single(replaced.ChangesFrom(bound)));
+        Assert.DoesNotContain(".json", string.Join("\n", bound.ChangesFrom(HaloProfile.Default)));
+    }
+
+    [Fact]
     public void ReconnectAppliesOnlyTheQueuedVersionAndKeepsLaterDraftAndManualOverride()
     {
         var original = HaloProfile.Default;

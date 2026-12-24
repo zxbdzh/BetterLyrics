@@ -3,6 +3,7 @@ using BetterLyrics.Core.Models.Settings;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -117,6 +118,134 @@ internal sealed record HaloProfile
             scene => Layouts.Get(scene) is not { } row || HaloLayout.Error(row, scene) == null) &&
         Rhythm != null && Brightness is 0 or 20 or 40 or 60;
 
+    private static void DescribeDesk(List<string> changes, HaloDeskOptions before, HaloDeskOptions after)
+    {
+        if (before == after) return;
+        void Switch(string name, bool old, bool current)
+        {
+            if (old != current) changes.Add(name + (current ? "：关闭 → 开启" : "：开启 → 关闭"));
+        }
+        // 只核对私人字段的操作，不把地点、日期或自定义文字带进确认区。
+        void PrivateField(string name, object? old, object? current)
+        {
+            if (!Equals(old, current)) changes.Add(name + (current == null ? "：已清除" : old == null ? "：已设置" : "：已更换"));
+        }
+        Switch("开机时长", before.Uptime, after.Uptime);
+        Switch("电脑电量", before.Battery, after.Battery);
+        Switch("硬件与性能", before.Hardware, after.Hardware);
+        Switch("外设电量", before.Peripherals, after.Peripherals);
+        Switch("游戏帧率", before.Game, after.Game);
+        PrivateField("天气地点", before.Place, after.Place);
+        Switch("今日高低温", before.TemperatureRange, after.TemperatureRange);
+        Switch("降水概率", before.Rain, after.Rain);
+        PrivateField("纪念日日期", before.Anniversary, after.Anniversary);
+        PrivateField("纪念日名称", before.Label.Length == 0 ? null : before.Label, after.Label.Length == 0 ? null : after.Label);
+        Switch("纪念日每年重复", before.Annual, after.Annual);
+
+        var oldPlan = before.MeterPlan ?? new();
+        var plan = after.MeterPlan ?? new();
+        foreach (var meter in Enum.GetValues<HaloMeter>())
+            Switch("单项指标 · " + HaloMeterPlan.Labels[(int)meter], oldPlan.Includes(meter), plan.Includes(meter));
+        static string Order(HaloMeterPlan value) => string.Join("、", value.Order.Select(c => HaloMeterPlan.Labels[c - '0']));
+        if (oldPlan.Order != plan.Order) changes.Add($"指标顺序：{Order(oldPlan)} → {Order(plan)}");
+        static string Pair(HaloDeskPair? value) => value == null ? "无" :
+            $"{HaloDeskPair.Labels[(int)value.Left]}、{HaloDeskPair.Labels[(int)value.Right]}";
+        if (before.Pair != after.Pair) changes.Add($"自选合页：{Pair(before.Pair)} → {Pair(after.Pair)}");
+        if (before.Template != after.Template)
+        {
+            string[] templates = ["逐项显示", "电脑合页", "日程优先", "自选合页"];
+            changes.Add($"桌面信息模板：{templates[before.Template]} → {templates[after.Template]}");
+        }
+    }
+
+    private static void DescribeLayout(List<string> changes, string scene, HaloRow before, HaloRow after)
+    {
+        // 模板和旧方案没有稳定 ID。先配对完整相同的项，再按组件匹配，防止中间插入后整段都报替换。
+        static int[] Match<T>(T[] old, T[] current, params Func<T, T, bool>[] rules)
+        {
+            var indices = Enumerable.Repeat(-1, current.Length).ToArray();
+            var used = new bool[old.Length];
+            foreach (var matches in rules)
+                for (int i = 0; i < current.Length; i++)
+                {
+                    if (indices[i] >= 0) continue;
+                    for (int j = 0; j < old.Length; j++)
+                    {
+                        if (used[j] || !matches(old[j], current[i])) continue;
+                        indices[i] = j;
+                        used[j] = true;
+                        break;
+                    }
+                }
+            return indices;
+        }
+        static string Interval(int seconds) => seconds == 0 ? "固定" : $"每 {seconds} 秒轮播";
+        static string Format(HaloItem item) => item.Part switch
+        {
+            HaloPart.Time => item.Format == 0 ? "24 小时" : "12 小时",
+            HaloPart.Date => item.Format == 0 ? "06/18" : "06月18日",
+            HaloPart.Waiting => item.Format == 0 ? "零时跳过" : "显示零",
+            _ => item.Format == 0 ? "常规" : "紧凑"
+        };
+        static string Align(int align) => align switch { 1 => "居中", 2 => "靠右", _ => "靠左" };
+        static string Item(HaloItem item) => HaloLayout.Label(item.Part) + (item.Format == 0 ? "" : " · " + Format(item)) +
+            (item.Align == 0 ? "" : " · " + Align(item.Align)) + (item.Path == null ? "" : " · 已绑定文件");
+        static string Column(HaloColumn column) => string.Join("、", column.Items.Select(Item)) + $"（{column.Width} 格" +
+            (column.Seconds == 0 ? "" : "，" + Interval(column.Seconds)) + (column.Primary ? "，托盘常用组" : "") +
+            (column.Alert ? "，提醒位置" : "") + "）";
+        void Order(string name, int[] indices, Func<int, string> label)
+        {
+            var kept = indices.Where(i => i >= 0).ToArray();
+            if (!kept.SequenceEqual(kept.Order()))
+                changes.Add(name + "：" + string.Join("、", kept.Select(i => $"原第 {i + 1} {label(i)}")));
+        }
+
+        var old = before.Columns;
+        var columns = after.Columns;
+        var sources = Match(old, columns,
+            (a, b) => a.Width == b.Width && a.Seconds == b.Seconds && a.Primary == b.Primary && a.Alert == b.Alert && a.Items.SequenceEqual(b.Items),
+            (a, b) => a.Items.Select(x => x.Part).SequenceEqual(b.Items.Select(x => x.Part)),
+            (a, b) => a.Items.Any(x => b.Items.Any(y => x.Part == y.Part)));
+        Order(scene + "：列顺序", sources, i => "列「" + string.Join("、", old[i].Items.Select(x => HaloLayout.Label(x.Part))) + "」");
+        for (int i = 0; i < old.Length; i++)
+            if (!sources.Contains(i)) changes.Add($"{scene}：移除第 {i + 1} 列 {Column(old[i])}");
+        for (int i = 0; i < columns.Length; i++)
+        {
+            string prefix = $"{scene}：第 {i + 1} 列";
+            var column = columns[i];
+            if (sources[i] < 0)
+            {
+                changes.Add(prefix + "新增 " + Column(column));
+                continue;
+            }
+            var previous = old[sources[i]];
+            if (previous.Width != column.Width) changes.Add($"{prefix}宽度：{previous.Width} 格 → {column.Width} 格");
+            if (previous.Seconds != column.Seconds) changes.Add($"{prefix}轮播：{Interval(previous.Seconds)} → {Interval(column.Seconds)}");
+            if (previous.Primary != column.Primary) changes.Add(prefix + (column.Primary ? "设为托盘常用组" : "取消托盘常用组"));
+            if (previous.Alert != column.Alert) changes.Add(prefix + (column.Alert ? "设为提醒位置" : "取消提醒位置"));
+            var items = column.Items;
+            var prior = previous.Items;
+            var members = Match(prior, items, (a, b) => a == b, (a, b) => a.Part == b.Part);
+            Order(prefix + "轮播顺序", members, j => "项「" + HaloLayout.Label(prior[j].Part) + "」");
+            for (int j = 0; j < prior.Length; j++)
+                if (!members.Contains(j)) changes.Add($"{prefix}移除 {Item(prior[j])}（原第 {j + 1} 项）");
+            for (int j = 0; j < items.Length; j++)
+            {
+                var item = items[j];
+                if (members[j] < 0)
+                {
+                    changes.Add($"{prefix}新增 {Item(item)}（第 {j + 1} 项）");
+                    continue;
+                }
+                var was = prior[members[j]];
+                string key = prefix + (items.Length > 1 ? $"第 {j + 1} 项" : "") + " " + HaloLayout.Label(item.Part);
+                if (was.Align != item.Align) changes.Add($"{key}对齐：{Align(was.Align)} → {Align(item.Align)}");
+                if (was.Format != item.Format) changes.Add($"{key}格式：{Format(was)} → {Format(item)}");
+                if (was.Path != item.Path) changes.Add(key + (item.Path == null ? "解除文件绑定" : was.Path == null ? "绑定文件" : "更换绑定文件"));
+            }
+        }
+    }
+
     public string[] ChangesFrom(HaloProfile baseline)
     {
         List<string> changes = [];
@@ -142,7 +271,8 @@ internal sealed record HaloProfile
         {
             Add(name + "轮播间隔", before.RotationSeconds + " 秒", after.RotationSeconds + " 秒");
             Add(name + "星期和日期", before.Date, after.Date);
-            Add(name + "日期格式", before.Face, after.Face);
+            string[] faces = ["星期在前", "日期在前", "12 小时制", "中文月日", "周次与星期"];
+            Add(name + "时钟排版", faces[before.Face], faces[after.Face]);
             Add(name + "居中", before.CenterTimeOnly, after.CenterTimeOnly);
             Add(name + "提醒", before.Reminders, after.Reminders);
             Add(name + "信息清单", PageList(before), PageList(after));
@@ -165,23 +295,29 @@ internal sealed record HaloProfile
         Add("开唱倒数", baseline.ShowCountdown, ShowCountdown);
         Add("同步校准", baseline.SyncOffsetMs + " 毫秒", SyncOffsetMs + " 毫秒");
         Add("暂停回钟", baseline.PauseReturnSeconds + " 秒", PauseReturnSeconds + " 秒");
-        Add("内置钟样式", baseline.ClockStyle, ClockStyle);
+        static string Clock(int style) => style == 0 ? "沿用音响设置" : $"样式 {style}";
+        Add("内置钟样式", Clock(baseline.ClockStyle), Clock(ClockStyle));
         Add("钟面来源", baseline.ClockHome.Enabled ? "信息钟" : "内置钟", ClockHome.Enabled ? "信息钟" : "内置钟");
         Add("白天开始", baseline.ClockHome.DayStart, ClockHome.DayStart);
         Add("夜间开始", baseline.ClockHome.NightStart, ClockHome.NightStart);
         Theme("白天", baseline.ClockHome.Day, ClockHome.Day);
         Theme("夜间", baseline.ClockHome.Night, ClockHome.Night);
-        Add("Herdr 任务阶段", baseline.SharePhase, SharePhase);
+        DescribeDesk(changes, baseline.Desk, Desk);
+        if (baseline.SharePhase != SharePhase) changes.Add("Herdr 任务阶段" + (SharePhase ? "：关闭 → 开启" : "：开启 → 关闭"));
         foreach (var scene in Enum.GetValues<HaloScene>())
         {
             var before = baseline.Layouts.Get(scene);
             var after = Layouts.Get(scene);
             if (HaloLayout.Same(before, after)) continue;
             var name = scene switch { HaloScene.Day => "白天", HaloScene.Night => "夜间", HaloScene.Gap => "间奏与尾奏", _ => "纯音乐与暂无歌词" };
-            changes.Add(name + "布局  " + (after == null ? "恢复原布局" : $"已调整 · {after.Columns.Length} 列"));
+            // 未自定义的场景按各自快照中的编辑初值核对，恢复时仍须指出已切回原有显示逻辑。
+            var original = before ?? HaloLayout.Default(scene, baseline.ClockHome);
+            var current = after ?? HaloLayout.Default(scene, ClockHome);
+            if (after == null) changes.Add(name + "：恢复原布局");
+            else if (before == null && HaloLayout.Same(original, current)) changes.Add(name + "：启用自定义布局");
+            DescribeLayout(changes, name, original, current);
         }
         if (baseline.Phrases != Phrases) changes.Add("短句内容已修改");
-        if (baseline.Desk != Desk) changes.Add("桌面信息来源或顺序已修改");
         if (!Agenda.AsSpan().SequenceEqual(baseline.Agenda))
             changes.Add(Agenda.Length == 0 ? "本次会话日程已清除" : $"本次会话日程已更新，共 {Agenda.Length} 项");
         Add("音乐律动", baseline.MusicLight, MusicLight);
@@ -190,9 +326,11 @@ internal sealed record HaloProfile
         Add(FollowCover ? "备用色" : "固定主色", baseline.Rhythm.Accent, Rhythm.Accent);
         Add("低频色", baseline.Rhythm.Bass, Rhythm.Bass);
         Add("高频色", baseline.Rhythm.Treble, Rhythm.Treble);
-        Add("律动风格", baseline.Rhythm.Style, Rhythm.Style);
-        Add("平滑响应", baseline.Rhythm.Response, Rhythm.Response);
-        Add("灵敏度", baseline.Rhythm.Sensitivity, Rhythm.Sensitivity);
+        string[] styles = ["三频混色", "单色起伏", "突出低频", "突出高频"];
+        string[] responses = ["标准响应", "低对比", "慢回落"];
+        Add("律动风格", styles[baseline.Rhythm.Style], styles[Rhythm.Style]);
+        Add("平滑响应", responses[baseline.Rhythm.Response], responses[Rhythm.Response]);
+        Add("灵敏度", baseline.Rhythm.Sensitivity + " dB", Rhythm.Sensitivity + " dB");
         static string Strength(int value) => value switch { 0 => "弱", 2 => "强", _ => "中" };
         static string Density(int value) => value switch { 0 => "稀疏", 2 => "紧跟", _ => "标准" };
         Add("试验重拍", baseline.Rhythm.BeatEnabled, Rhythm.BeatEnabled);
