@@ -235,12 +235,13 @@ jobs:
           $tag = "v$env:VERSION-halo.$env:GITHUB_RUN_NUMBER"
           $assets = @(Get-ChildItem -LiteralPath $env:RELEASE_DIR -File | ForEach-Object FullName)
           $notes = @"
-          同步上游 1.3.566.0 和后续播放修复，保留 Oh MyGo Music 与花再 Halo PixelBar 联动。
+          BetterLyrics $env:VERSION · 花再 Halo PixelBar（Windows x64 预发布）
 
-          - 切歌时隔离上一首的封面与歌词，减少重复播放通知造成的刷新，改善单曲循环识别。
-          - 支持翻译插件、歌词后处理、Windows 11 小组件，以及歌词窗口截图、录制和 NDI 输出。
-          - 花再设置新增时钟、氛围灯和手动单曲律动。单曲律动只跟随 Oh MyGo Music，切歌后结束。
-          - 本次为 Windows x64 试用版，花再设备联动仍待真机验收。
+          - 设置 → 花再音响 → 控制台 → 灯光 → 配色：可跟随 BetterLyrics 主题色、已唱歌词色或频谱色，也可继续跟随封面或使用固定主色。没有可用的歌词窗口颜色时使用备用色。切换配色不会自动开启律动，也不会改变亮度上限和节拍设置。
+          - 布局编辑：白天、夜间、间奏与尾奏、纯音乐与暂无歌词可分别排版。支持在预览中拖放、分列和轮播，也可以用模板把播放进度、CPU 和内存放在同一行。
+          - 草稿与核对：有效修改自动保存在本机，保存失败可重试。应用前可逐项核对布局和数据权限；离线时选「暂不安排」会保留草稿和原待应用方案。
+
+          试灯只在电脑上预览。音乐律动支持 Oh MyGo Music；真机灯光与快歌重拍仍待验证，试验重拍默认关闭。
           "@
           if ($env:WITHOUT_LASTFM -eq 'true') {
             $notes += "`n- 此包不内置 Last.fm 密钥。需要时可在设置中填写自己的密钥。"
