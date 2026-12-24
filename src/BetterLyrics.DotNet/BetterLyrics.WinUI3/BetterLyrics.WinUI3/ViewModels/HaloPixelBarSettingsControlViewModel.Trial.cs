@@ -12,7 +12,7 @@ public sealed record HaloTrialClip(int Index, string Time, string Label, string 
 
 public partial class HaloPixelBarSettingsControlViewModel
 {
-    private static readonly string[] TrialScenes = ["听歌", "间奏与尾奏", "暂停", "白天", "夜间"];
+    private static readonly string[] TrialScenes = ["听歌", "无歌词时段", "暂停", "白天", "夜间"];
     private static readonly string[][] Clips = [HaloRehearsal.Example.Labels, HaloRehearsal.Breaks.Labels,
         ["歌词", "间奏", "纯音乐", "直接看回钟"], ["上一页", "下一页"], ["上一页", "下一页"]];
     private static readonly string[] LightClips = ["轻声", "连续四拍", "短暂静音", "换歌"];
@@ -77,10 +77,15 @@ public partial class HaloPixelBarSettingsControlViewModel
     public bool HasClips => !IsTrialClock;
     public string AccentLabel => UseAccent ? "固定主色" : "备用色";
     public string HoldLabel => Comparing ? (_pending == null ? "正在看原方案" : "正在看待应用") : CompareLabel;
-    public bool HasChanges => ChangesLabel.Length != 0 || DraftHint.Length > 0;
+    // 确认期间只隐藏普通核对区，取消后保留之前的展开状态和两个快照。
+    public bool HasChanges => ConfirmText.Length == 0 && (ChangesLabel.Length != 0 || DraftHint.Length > 0);
     public bool ShowChanges => ChangesOpen && HasChanges;
+    public bool ShowPending => ConfirmText.Length == 0 && PendingText.Length != 0;
     public string ChangeSummary => ChangesOpen ? "收起明细" : ChangesLabel.Length > 0 ? $"{ChangesLabel} · 明细" : "查看草稿";
-    public bool ShowMain => NormalView && MainActionText.Length > 0 && ConfirmText.Length == 0;
+    public string ReviewTitle => ChangesLabel.Length == 0 ? "检查草稿" : ChangesLabel + (_pending == null ? " · 相对原方案" : " · 相对待应用方案");
+    public bool ShowMain => NormalView && !HasProfileError && MainActionText.Length > 0 && ConfirmText.Length == 0;
+    public bool ShowOriginal => CanConfirmOriginal && !HasProfileError && ConfirmText.Length == 0;
+    public string ActionCancelLabel => _profileConfirmation == ConfirmKind.Queue ? "暂不安排" : "取消";
     public bool ShowStop => CanStopTakeover && ConfirmText.Length == 0;
     public string ActionConfirmLabel => _profileConfirmation switch
     {
@@ -90,7 +95,11 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     partial void OnChangesLabelChanged(string value) => NotifyChangeSummary();
     partial void OnChangesOpenChanged(bool value) => NotifyChangeSummary();
-    partial void OnDraftHintChanged(string value) => NotifyChangeSummary();
+    partial void OnDraftHintChanged(string value)
+    {
+        OnPropertyChanged(nameof(ShowDraftHint));
+        NotifyChangeSummary();
+    }
     private void NotifyChangeSummary()
     {
         OnPropertyChanged(nameof(HasChanges));
@@ -104,6 +113,10 @@ public partial class HaloPixelBarSettingsControlViewModel
         OnPropertyChanged(nameof(ShowMain));
         OnPropertyChanged(nameof(ShowStop));
         OnPropertyChanged(nameof(ActionConfirmLabel));
+        OnPropertyChanged(nameof(ActionCancelLabel));
+        OnPropertyChanged(nameof(ShowOriginal));
+        OnPropertyChanged(nameof(ShowPending));
+        NotifyChangeSummary();
     }
     partial void OnTrialPaneChanged(int value)
     {

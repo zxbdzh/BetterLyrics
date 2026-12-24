@@ -101,6 +101,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         OnPropertyChanged(nameof(OldClock));
         OnPropertyChanged(nameof(CustomClock));
         OnPropertyChanged(nameof(LayoutValid));
+        OnPropertyChanged(nameof(ShowDraftHint));
+        OnPropertyChanged(nameof(DraftStatus));
         if (EditingLayout) LayoutChanged?.Invoke();
     }
 
@@ -117,7 +119,8 @@ public partial class HaloPixelBarSettingsControlViewModel
             _workspaceIndex = value;
             _rendered = null;
             foreach (var name in new[] { nameof(WorkspaceIndex), nameof(NormalView), nameof(ShowDraftTools), nameof(EditingLayout),
-                nameof(ViewingSources), nameof(WorkspaceBackLabel), nameof(ShowWorkspace), nameof(ShowClips), nameof(ShowAddInfo), nameof(ShowMain) })
+                nameof(ViewingSources), nameof(WorkspaceBackLabel), nameof(ShowWorkspace), nameof(ShowClips), nameof(ShowAddInfo), nameof(ShowMain),
+                nameof(ShowDraftHint), nameof(DraftStatus) })
                 OnPropertyChanged(name);
 
             if (ViewingSources)

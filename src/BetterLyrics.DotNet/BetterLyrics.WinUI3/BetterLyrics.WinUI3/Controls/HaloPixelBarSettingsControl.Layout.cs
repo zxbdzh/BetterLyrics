@@ -34,6 +34,14 @@ public sealed partial class HaloPixelBarSettingsControl
     private static string ColumnName(HaloColumn column) =>
         column.Seconds > 0 ? $"轮播 · {column.Items.Length} 项" : HaloLayout.Label(column.Items[0].Part);
 
+    // 轮播列的下限取全组最大值，切到别列时仍指向真正过窄的列。
+    private static HaloLayoutEdit WidthTarget(HaloLayoutEdit edit)
+    {
+        if (edit.Group.Width < edit.MinWidth) return edit;
+        int narrow = Array.FindIndex(edit.Row.Columns, c => c.Width < c.Items.Max(HaloLayout.Minimum));
+        return narrow < 0 ? edit : new(edit.Row, narrow);
+    }
+
     private void RefreshEditor()
     {
         var edit = ViewModel.Editor;
@@ -113,13 +121,20 @@ public sealed partial class HaloPixelBarSettingsControl
             if (PresetPicker.SelectedIndex < 0) PresetPicker.SelectedIndex = 0;
             var error = HaloLayout.Error(edit.Row, scene);
             ExportLayout.IsEnabled = error == null;
-            int fit = Math.Clamp(group.Width, edit.MinWidth, Math.Max(edit.MinWidth, edit.MaxWidth));
-            bool repair = fit != group.Width && fit <= edit.MaxWidth;
+            var target = WidthTarget(edit);
+            int min = target.MinWidth, max = target.MaxWidth, width = target.Group.Width;
+            int number = target.Column + 1;
+            bool repair = min <= max && (width < min || width > max);
             FitColumn.Visibility = repair ? Visibility.Visible : Visibility.Collapsed;
-            FitColumn.Content = $"改为 {fit} 格";
-            LayoutHelp.Text = repair ? $"第 {edit.Column + 1} 列「{ColumnName(group)}」需要 {edit.MinWidth} 到 {edit.MaxWidth} 格。预览保留上次有效布局。"
-                : error != null ? "预览保留上次有效布局。点列名修正后才能应用。"
-                : (inspect ? "拖到列间并排，拖到列中轮播。" : "点屏幕编辑，点加号选组件。") +
+            FitColumn.Content = repair ? $"改为 {(width < min ? min : max)} 格" : "";
+            LayoutProblem.Visibility = error != null ? Visibility.Visible : Visibility.Collapsed;
+            LayoutHelp.Visibility = error == null ? Visibility.Visible : Visibility.Collapsed;
+            string? problem = width < min ? $"第 {number} 列过窄，至少需要 {min} 格" + (max < min ? "，请先缩小其他列或移除组件" : "")
+                : width > max && repair ? $"第 {number} 列过宽，最多可用 {max} 格"
+                : width > max ? $"整行超出 {cells - Protocol.LineCells} 格，仅改第 {number} 列放不下，请缩小其他列或移除组件"
+                : error;
+            LayoutProblem.Text = error == null ? "" : $"{problem}。预览保留上次有效布局。";
+            LayoutHelp.Text = (inspect ? "拖到列间并排，拖到列中轮播。" : "点屏幕编辑，点加号选组件。") +
                 (scene is HaloScene.Day or HaloScene.Night ? ViewModel.ClockSource ? "" : " 需切到信息钟才会上屏。"
                     : ViewModel.ScreenFollowPlayback ? "" : " 需开启屏幕跟随播放才会上屏。");
             var missing = ViewModel.MissingSource(item);
@@ -465,8 +480,10 @@ public sealed partial class HaloPixelBarSettingsControl
             case "Replace": OpenTool(Tool.Replace); break;
             case "Templates": OpenTool(Tool.Templates); break;
             case "Close": OpenTool(Tool.None); break;
-            case "Fit" when edit.MaxWidth >= edit.MinWidth:
-                vm.EditLayout(edit.Update(edit.Group with { Width = Math.Clamp(edit.Group.Width, edit.MinWidth, edit.MaxWidth) }));
+            case "Fit":
+                var target = WidthTarget(edit);
+                if (target.MaxWidth >= target.MinWidth)
+                    vm.EditLayout(target.Update(target.Group with { Width = Math.Clamp(target.Group.Width, target.MinWidth, target.MaxWidth) }));
                 break;
             case "Undo": _tool = Tool.None; vm.UndoLayout(false); break;
             case "UndoPreset": _tool = Tool.None; vm.UndoLayout(true); break;

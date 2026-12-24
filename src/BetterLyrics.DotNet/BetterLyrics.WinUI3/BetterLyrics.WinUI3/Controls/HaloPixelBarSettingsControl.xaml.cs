@@ -67,14 +67,28 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         MiniPreview.Visibility = ContentScroll.VerticalOffset > bottom + 14 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private double _editorOffset;
     private void WorkspaceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(ViewModel.ChangeText)) ReviewScroll.ChangeView(null, 0, null, true);
+        if (args.PropertyName == nameof(ViewModel.PendingText)) PendingScroll.ChangeView(null, 0, null, true);
+        if (args.PropertyName == nameof(ViewModel.ConfirmText)) ConfirmScroll.ChangeView(null, 0, null, true);
         if (args.PropertyName != nameof(ViewModel.WorkspaceIndex)) return;
+        if (ViewModel.ViewingSources && ViewModel.Editor != null) _editorOffset = ContentScroll.VerticalOffset;
+        if (ViewModel.NormalView) _editorOffset = 0;
         ArrangeWorkspace(Workspace.ActualWidth);
         SourceDetail.Visibility = Visibility.Collapsed;
         if (ViewModel.NormalView) _tool = Tool.None;
         MiniPreview.Visibility = Visibility.Collapsed;
-        ContentScroll.ChangeView(null, 0, null, true);
+        // 返回时等组件属性面板恢复尺寸后再定位，不能按较短的数据来源页截断偏移。
+        if (ViewModel.EditingLayout && _editorOffset > 0)
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!ViewModel.EditingLayout) return;
+                ContentScroll.UpdateLayout();
+                ContentScroll.ChangeView(null, _editorOffset, null, true);
+            });
+        else ContentScroll.ChangeView(null, 0, null, true);
         _drag = null;
     }
 

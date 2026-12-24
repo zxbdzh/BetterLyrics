@@ -62,7 +62,7 @@
                         <controls:SegmentedItem Padding="8,4" MinWidth="0" Content="布局编辑" />
                         <controls:SegmentedItem Padding="8,4" MinWidth="0" Content="数据来源" />
                     </controls:Segmented>
-                    <Button Grid.Column="1" Content="{x:Bind ViewModel.WorkspaceBackLabel, Mode=OneWay}" Padding="6,4" FontSize="12" MinWidth="0"
+                    <Button Grid.Column="1" Content="{x:Bind ViewModel.WorkspaceBackLabel, Mode=OneWay}" Style="{StaticResource SubtleButtonStyle}" Padding="6,4" FontSize="12" MinWidth="0"
                             Command="{x:Bind ViewModel.ReturnWorkspaceCommand}" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}" />
                 </Grid>
                 <StackPanel Spacing="3" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
@@ -98,47 +98,48 @@
                     </controls:WrapPanel>
                     <controls:WrapPanel HorizontalSpacing="8" Visibility="{x:Bind ViewModel.ScreenDetail, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
                         <TextBlock Text="{x:Bind ViewModel.ScreenDetail, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                        <Button Content="确认原音响" Visibility="{x:Bind ViewModel.CanConfirmOriginal, Mode=OneWay}" Command="{x:Bind ViewModel.RequestOriginalCommand}" />
+                        <Button Content="确认原音响" Visibility="{x:Bind ViewModel.ShowOriginal, Mode=OneWay}" Command="{x:Bind ViewModel.RequestOriginalCommand}" />
                     </controls:WrapPanel>
                     <TextBlock Text="{x:Bind ViewModel.LightDetail, Mode=OneWay}" Visibility="{x:Bind ViewModel.LightDetail, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <ScrollViewer MaxHeight="148" VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.PendingText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind ViewModel.PendingText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
-                                <Button Grid.Column="1" Content="取消待应用" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.CancelPendingCommand}" />
-                            </Grid>
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ShowChanges, Mode=OneWay}">
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="整套方案将应用以下更改" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="{x:Bind ViewModel.ChangeText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
-                                <Button Grid.Column="1" Content="放弃修改" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.RequestDiscardCommand}" />
-                            </Grid>
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ConfirmText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind ViewModel.ConfirmText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                    <Button Content="{x:Bind ViewModel.ActionConfirmLabel, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmCommand}" />
-                                    <Button Content="取消" Command="{x:Bind ViewModel.CancelConfirmCommand}" />
-                                </StackPanel>
-                            </Grid>
+                    <!-- 只有核对文字滚动；长方案不能把确认、撤销或取消按钮挤出固定页头。 -->
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ShowPending, Mode=OneWay}">
+                        <ScrollViewer x:Name="PendingScroll" MaxHeight="72" VerticalScrollBarVisibility="Auto">
+                            <TextBlock Margin="0,0,10,0" Text="{x:Bind ViewModel.PendingText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </ScrollViewer>
+                        <Button Grid.Column="1" Content="取消待应用" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.CancelPendingCommand}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ShowChanges, Mode=OneWay}">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind ViewModel.ReviewTitle, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ScrollViewer x:Name="ReviewScroll" MaxHeight="108" VerticalScrollBarVisibility="Auto">
+                                <TextBlock Margin="0,0,10,0" Text="{x:Bind ViewModel.ChangeText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                            </ScrollViewer>
                         </StackPanel>
-                    </ScrollViewer>
+                        <Button Grid.Column="1" Content="放弃修改" Style="{StaticResource HaloLink}" VerticalAlignment="Top" Command="{x:Bind ViewModel.RequestDiscardCommand}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ConfirmText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                        <ScrollViewer x:Name="ConfirmScroll" MaxHeight="148" VerticalScrollBarVisibility="Auto" VerticalAlignment="Center">
+                            <TextBlock Margin="0,0,10,0" Text="{x:Bind ViewModel.ConfirmText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                        </ScrollViewer>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                            <Button Content="{x:Bind ViewModel.ActionConfirmLabel, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmCommand}" />
+                            <Button Content="{x:Bind ViewModel.ActionCancelLabel, Mode=OneWay}" HorizontalAlignment="Stretch" Command="{x:Bind ViewModel.CancelConfirmCommand}" />
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}">
                     <TextBlock Text="{x:Bind ViewModel.DraftStatus, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
-                    <Button Grid.Column="1" Content="前往核对更改" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.CanReviewChanges, Mode=OneWay}" Command="{x:Bind ViewModel.ReviewChangesCommand}" />
+                    <Button Grid.Column="1" Content="前往核对更改" Style="{StaticResource AccentButtonStyle}" Padding="10,5" Visibility="{x:Bind ViewModel.CanReviewChanges, Mode=OneWay}" Command="{x:Bind ViewModel.ReviewChangesCommand}" />
                 </Grid>
                 <TextBlock Text="{x:Bind ViewModel.Notice, Mode=OneWay}" Visibility="{x:Bind ViewModel.Notice, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" />
-                <TextBlock Text="{x:Bind ViewModel.DraftHint, Mode=OneWay}" Visibility="{x:Bind ViewModel.DraftHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ProfileError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind ViewModel.ProfileError, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Content="重试保存" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.RetrySaveCommand}" />
+                <TextBlock Text="{x:Bind ViewModel.DraftHint, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowDraftHint, Mode=OneWay}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="8,6" CornerRadius="4"
+                      Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}"
+                      Visibility="{x:Bind ViewModel.ProfileWarning, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                    <FontIcon Glyph="&#xE783;" FontSize="16" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.ProfileWarning, Mode=OneWay}" AutomationProperties.LiveSetting="Assertive"
+                               VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13" FontWeight="SemiBold" />
+                    <Button Grid.Column="2" Content="重试保存" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.RetrySaveCommand}" />
                 </Grid>
             </StackPanel>
         </Border>
@@ -171,7 +172,7 @@
                                     <Border Height="3" Width="26" CornerRadius="2" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="{x:Bind ActiveScene(ViewModel.TrialScene, '0'), Mode=OneWay}" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <Button Content="间奏与尾奏" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.PickSceneCommand}" CommandParameter="1" Padding="6,3" MinWidth="0" />
+                                    <Button Content="无歌词时段" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.PickSceneCommand}" CommandParameter="1" Padding="6,3" MinWidth="0" />
                                     <Border Height="3" Width="26" CornerRadius="2" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="{x:Bind ActiveScene(ViewModel.TrialScene, '1'), Mode=OneWay}" />
                                 </StackPanel>
                                 <StackPanel>
@@ -307,9 +308,13 @@
                                 </controls:WrapPanel>
                                 <TextBlock x:Name="RowBudget" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                             </Grid>
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                            <Grid>
                                 <TextBlock x:Name="LayoutHelp" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <Button x:Name="FitColumn" Grid.Column="1" Tag="Fit" Visibility="Collapsed" Click="LayoutAction" />
+                                <Grid HorizontalAlignment="Left" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <TextBlock x:Name="LayoutProblem" Visibility="Collapsed" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13"
+                                               AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                    <Button x:Name="FitColumn" Grid.Column="1" Tag="Fit" Visibility="Collapsed" Click="LayoutAction" />
+                                </Grid>
                             </Grid>
                             <StackPanel x:Name="EditorTools" Spacing="8" Margin="0,4,0,0" Visibility="Collapsed">
                                 <Grid ColumnDefinitions="*,Auto">
@@ -574,7 +579,7 @@
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" AutomationProperties.Name="开唱倒数" IsOn="{x:Bind ViewModel.ShowCountdown, Mode=TwoWay}" OnContent="开" OffContent="关" />
                                     </Grid>
-                                        <TextBlock Margin="10,4,10,12" Text="「间奏与尾奏」和「纯音乐与暂无歌词」分别设置布局。开唱前最后 3 秒留给倒数。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Margin="10,4,10,12" Text="「无歌词时段」可预览前奏、间奏、尾奏和纯音乐。「间奏与尾奏」和「纯音乐与暂无歌词」各用一套布局。开唱前最后 3 秒留给倒数。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Visibility="{x:Bind ViewModel.IsTrialPause, Mode=OneWay}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">

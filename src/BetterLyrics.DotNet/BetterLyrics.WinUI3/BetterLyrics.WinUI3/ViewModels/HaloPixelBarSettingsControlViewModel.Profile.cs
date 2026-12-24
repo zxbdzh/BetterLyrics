@@ -56,16 +56,16 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial string LampStatus { get; set; } = "未接管";
     [ObservableProperty] public partial string? ScreenDetail { get; set; }
     [ObservableProperty] public partial string? LightDetail { get; set; }
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(DraftStatus))] public partial string? ProfileError { get; set; }
+    [ObservableProperty] public partial string? ProfileError { get; set; }
     [ObservableProperty] public partial string? ScreenActionText { get; set; }
     [ObservableProperty] public partial string? LightActionText { get; set; }
     [ObservableProperty] public partial string MainActionText { get; set; } = "";
     [ObservableProperty] public partial bool CanStopTakeover { get; set; }
     [ObservableProperty] public partial bool DiscoverHint { get; set; }
-    [ObservableProperty] public partial bool CanConfirmOriginal { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowOriginal))] public partial bool CanConfirmOriginal { get; set; }
     [ObservableProperty] public partial string ChangesLabel { get; set; } = "";
     [ObservableProperty] public partial string ChangeText { get; set; } = "";
-    [ObservableProperty] public partial string PendingText { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowPending))] public partial string PendingText { get; set; } = "";
     [ObservableProperty] public partial string Notice { get; set; } = "";
     [ObservableProperty] public partial string ConfirmText { get; set; } = "";
     [ObservableProperty] public partial string DraftHint { get; set; } = "";
@@ -74,7 +74,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial bool LabOpen { get; set; }
     [ObservableProperty] public partial bool MoreOpen { get; set; }
     private object? _connection, _askedConnection;
-    private HaloProfile? _askedDraft, _askedBaseline;
+    private HaloProfile? _askedDraft, _askedBaseline, _askedPending;
     private bool _loading;
     private bool _draftDirty;
     private bool _saveDraft;
@@ -82,14 +82,18 @@ public partial class HaloPixelBarSettingsControlViewModel
     private long _saveAt;
     private string[] _changes = [];
 
-    public bool CanReviewChanges => !_draftDirty && DraftHint.Length == 0 && _changes.Length > 0;
+    private bool HasProfileError => _draftSaveFailed || !string.IsNullOrEmpty(ProfileError);
+    public string ProfileWarning => _draftSaveFailed ? "草稿未保存。" + ProfileError : ProfileError ?? "";
+    public bool CanReviewChanges => !_draftDirty && !HasProfileError && DraftHint.Length == 0 && _changes.Length > 0;
+    public bool ShowDraftHint => DraftHint.Length != 0 && !(EditingLayout && Editor != null &&
+        HaloLayout.Error(Editor.Row, _scene) is { } error && DraftHint == LayoutScenes[LayoutIndex] + " · " + error);
     public string DraftStatus
     {
         get
         {
+            if (HasProfileError) return "";
             if (_draftDirty) return "正在修改草稿…";
-            if (DraftHint.Length != 0) return "草稿未保存 · 请检查设置";
-            if ((_saveDraft && _draftSaveFailed) || !string.IsNullOrEmpty(ProfileError)) return "草稿未保存";
+            if (DraftHint.Length != 0) return ShowDraftHint ? "草稿未保存 · 请检查设置" : "草稿未保存";
             if (_saveDraft) return "草稿待保存…";
             if (_changes.Length == 0) return "音响设置需在控制台手动应用";
             // 日程不写入配置文件，不能把本次会话的变更说成持久保存。
@@ -102,12 +106,33 @@ public partial class HaloPixelBarSettingsControlViewModel
     {
         OnPropertyChanged(nameof(DraftStatus));
         OnPropertyChanged(nameof(CanReviewChanges));
+        OnPropertyChanged(nameof(ProfileWarning));
+        OnPropertyChanged(nameof(ShowMain));
+        OnPropertyChanged(nameof(ShowOriginal));
+    }
+
+    partial void OnProfileErrorChanged(string? value)
+    {
+        if (HasProfileError)
+        {
+            ClearProfileSuccessNotice();
+            if (_profileConfirmation is ConfirmKind.Queue or ConfirmKind.Original) CancelConfirm();
+        }
+        NotifyDraftStatus();
+    }
+
+    // 按钮可能早于 400 毫秒的自动保存；核对和应用都不能越过尚未落盘的失败版本。
+    private bool PrepareDraft()
+    {
+        if (HasProfileError || !CaptureDraft()) return false;
+        FlushDraft();
+        return !HasProfileError;
     }
 
     [RelayCommand]
     private void ReviewChanges()
     {
-        if (!ShowDraftTools || !CaptureDraft() || !CanReviewChanges) return;
+        if (!ShowDraftTools || !PrepareDraft() || !CanReviewChanges) return;
         WorkspaceIndex = 0;
         ChangesOpen = true;
     }
@@ -221,7 +246,6 @@ public partial class HaloPixelBarSettingsControlViewModel
         {
             _draft = next;
             _saveDraft = true;
-            _draftSaveFailed = false;
             var smooth = Settings.SmoothMusicLight;
             next.Configure(Settings);
             Settings.SmoothMusicLight = smooth;
@@ -248,6 +272,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         _changes = _draft.ChangesFrom(_baseline);
         ChangeText = string.Join("\n", _changes);
         ChangesLabel = _changes.Length == 0 ? "" : $"{_changes.Length} 项未应用";
+        OnPropertyChanged(nameof(ReviewTitle));
         NotifyDraftStatus();
         if (_changes.Length == 0) ChangesOpen = false;
         UpdateMainAction(_connection != null, CanStopTakeover);
@@ -277,7 +302,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         {
             _baseline = baseline;
             _pending = pending;
-            PendingText = pending == null ? "" : "原音响连接后应用  " + string.Join("、", pending.ChangesFrom(service.ConfirmedProfile));
+            var queued = pending?.ChangesFrom(service.ConfirmedProfile);
+            PendingText = queued == null ? "" : queued.Length == 0 ? "原音响连接后应用 · 与已确认方案相同"
+                : $"原音响连接后应用 · {queued.Length} 项\n" + string.Join("\n", queued);
             CompareLabel = pending == null ? "按住看原方案" : "按住看待应用";
             UpdateChanges();
         }
@@ -335,13 +362,14 @@ public partial class HaloPixelBarSettingsControlViewModel
         _askedConnection = _connection;
         _askedDraft = _draft;
         _askedBaseline = _baseline;
+        _askedPending = _pending;
         ConfirmText = text;
     }
 
     [RelayCommand]
     private void RequestMain()
     {
-        if (!NormalView || !CaptureDraft()) return;
+        if (!ShowMain || !PrepareDraft()) return;
         var kind = _mainKind;
         switch (kind)
         {
@@ -349,12 +377,13 @@ public partial class HaloPixelBarSettingsControlViewModel
             case MainKind.Apply:
                 var error = _haloPixelBarService.ApplyProfile(_connection, _draft);
                 if (error == null) _saveDraft = false;
-                ShowNotice(error ?? "已应用到音响", profileSuccess: error == null);
+                if (error == null || error != _haloPixelBarService.ProfileError)
+                    ShowNotice(error ?? "已应用到音响", profileSuccess: error == null);
                 break;
             case MainKind.Queue:
             case MainKind.ReplacePending:
                 if (_changes.Length > 0) Ask(ConfirmKind.Queue, (kind == MainKind.Queue
-                    ? "原音响连接后应用以下设置" : "替换待应用方案，只保留新版") + "\n" + ChangeText);
+                    ? "原音响连接后应用" : "替换待应用方案，只保留新版") + $" · {_changes.Length} 项更改\n" + ChangeText);
                 break;
         }
         RefreshStatus();
@@ -366,6 +395,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void RequestDiscard()
     {
+        if (!ShowChanges) return;
         CaptureDraft();
         Ask(ConfirmKind.Discard, _pending == null ? "放弃修改，恢复已确认方案？" : "放弃新修改，保留待应用方案？");
     }
@@ -381,8 +411,13 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void RetrySave()
     {
-        FlushDraft();
-        _haloPixelBarService.RetryProfileSave();
+        // 重试可能早于首次轮询，先采集最新输入，再决定是否有草稿要写。
+        if (_draftDirty) CaptureDraft();
+        if (_saveDraft) FlushDraft();
+        // 输入无效时仍可单独保存停止接管、取消待应用的控制状态。
+        else if (DraftHint.Length != 0) _haloPixelBarService.RetryProfileSave();
+        // 服务会连同控制状态一起保存，不重复写盘或重放接管、应用和安排。
+        else if (_haloPixelBarService.ProfileError != null) _haloPixelBarService.SaveDraft(_haloPixelBarService.DraftProfile);
         RefreshStatus();
     }
 
@@ -406,8 +441,10 @@ public partial class HaloPixelBarSettingsControlViewModel
     }
 
     [RelayCommand]
-    private void RequestOriginal() =>
-        Ask(ConfirmKind.Original, "确认连接的是原音响，恢复之前的接管？\n" + PendingText);
+    private void RequestOriginal()
+    {
+        if (ShowOriginal) Ask(ConfirmKind.Original, "确认连接的是原音响，恢复之前的接管？\n" + PendingText);
+    }
 
     [RelayCommand]
     private void Confirm()
@@ -416,7 +453,8 @@ public partial class HaloPixelBarSettingsControlViewModel
         var kind = _profileConfirmation;
         CancelConfirm();
         if (kind is ConfirmKind.Discard or ConfirmKind.Queue or ConfirmKind.Original &&
-            (_askedBaseline != service.ComparisonProfile || kind != ConfirmKind.Discard && !CaptureDraft() || _askedDraft != _draft))
+            (_askedBaseline != service.ComparisonProfile || _askedPending != service.PendingProfile ||
+             (kind == ConfirmKind.Discard ? _draftDirty : !PrepareDraft()) || _askedDraft != _draft))
         {
             ShowNotice("方案已变化，请重新核对。");
             return;
@@ -435,7 +473,8 @@ public partial class HaloPixelBarSettingsControlViewModel
             case ConfirmKind.Queue:
                 var error = service.QueueProfile(_askedDraft, _askedBaseline);
                 if (error == null) _saveDraft = false;
-                ShowNotice(error ?? "已安排原音响连接后应用", profileSuccess: error == null);
+                if (error == null || error != service.ProfileError)
+                    ShowNotice(error ?? "已安排原音响连接后应用", profileSuccess: error == null);
                 break;
             case ConfirmKind.Light:
                 service.RunLightAction(_askedConnection, "切换到呼吸并跟随");
