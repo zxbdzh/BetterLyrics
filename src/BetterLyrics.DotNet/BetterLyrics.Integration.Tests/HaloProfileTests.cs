@@ -65,6 +65,26 @@ public sealed class HaloProfileTests
         Assert.DoesNotContain(".json", string.Join("\n", bound.ChangesFrom(HaloProfile.Default)));
     }
 
+    [Theory]
+    [InlineData(HaloWindowColor.Theme, "BetterLyrics 主题色")]
+    [InlineData(HaloWindowColor.PlayedLyrics, "已唱歌词色")]
+    [InlineData(HaloWindowColor.Spectrum, "频谱色")]
+    public void WindowSourceSurvivesDraftAndReviewWithoutEnablingLights(HaloWindowColor source, string label)
+    {
+        var original = HaloProfile.Default;
+        var draft = original with { Rhythm = new() { WindowColor = source } };
+        var state = new HaloProfiles(original, draft);
+        var json = JsonSerializer.Serialize(state, HaloProfileJson.Default.HaloProfiles);
+        var loaded = JsonSerializer.Deserialize(json, HaloProfileJson.Default.HaloProfiles)!;
+        Assert.True(loaded.Valid());
+        Assert.False(loaded.Draft.MusicLight);
+        Assert.Equal(source, loaded.Draft.ToSettings().Rhythm.WindowColor);
+        Assert.Equal(HaloWindowColor.None, loaded.Confirmed.Rhythm.WindowColor);
+        Assert.Contains(label, Assert.Single(loaded.Draft.ChangesFrom(loaded.Confirmed)));
+        Assert.False((draft with { FollowCover = false }).Valid());
+        Assert.False((draft with { Rhythm = new() { WindowColor = (HaloWindowColor)99 } }).Valid());
+    }
+
     [Fact]
     public void ReconnectAppliesOnlyTheQueuedVersionAndKeepsLaterDraftAndManualOverride()
     {

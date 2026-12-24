@@ -5,6 +5,9 @@ namespace BetterLyrics.Core.Models;
 
 public struct NowPlayingPalette
 {
+    // 只用于识别跨曲迟到的调色板，不能把歌曲信息带入窗口配置。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SongInfo? SourceSong { get; init; }
     public AppColor SpectrumColor { get; set; }
 
     public AppColor NonCurrentLineFillColor { get; set; }

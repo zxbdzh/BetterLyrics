@@ -40,6 +40,9 @@ public partial class HaloPixelBarSettings : ObservableObject
     [ObservableProperty] public partial int AlternateInterval { get; set; } = 3000;
 }
 
+// None 保留旧方案的封面 / 固定主色选择，窗口算出的颜色不写入方案。
+public enum HaloWindowColor { None, Theme, PlayedLyrics, Spectrum }
+
 // 同一首歌使用开始时的快照。0 三频混色，1 单色，2 低频，3 高频。
 public sealed record HaloRhythmSettings
 {
@@ -52,6 +55,7 @@ public sealed record HaloRhythmSettings
     public int BeatStrength { get; init => field = Math.Clamp(value, 0, 2); } = 1;
     public int BeatDensity { get; init => field = Math.Clamp(value, 0, 2); } = 1;
     public bool UseAccent { get; init; }
+    public HaloWindowColor WindowColor { get; init; }
     public AppColor Accent { get; init; } = new(255, 102, 204, 255);
     public AppColor Bass { get; init; } = new(255, 255, 130, 50);
     public AppColor Treble { get; init; } = new(255, 182, 238, 255);

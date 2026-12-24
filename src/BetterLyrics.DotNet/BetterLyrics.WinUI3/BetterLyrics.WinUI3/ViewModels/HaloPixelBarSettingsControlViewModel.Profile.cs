@@ -158,10 +158,19 @@ public partial class HaloPixelBarSettingsControlViewModel
         set { if (value >= 0) Brightness = value * 20; }
     }
 
-    public int FollowCoverIndex
+    public string[] ColorSources => HaloProfile.ColorSources;
+    public int ColorSourceIndex
     {
-        get => UseAccent ? 1 : 0;
-        set { if (value >= 0) UseAccent = value == 1; }
+        get => Rhythm.UseAccent ? 1 : Rhythm.WindowColor == HaloWindowColor.None ? 0 : (int)Rhythm.WindowColor + 1;
+        set
+        {
+            if (value < 0 || value >= ColorSources.Length) return;
+            ApplyRhythm(Rhythm with
+            {
+                UseAccent = value == 1,
+                WindowColor = value < 2 ? HaloWindowColor.None : (HaloWindowColor)(value - 1)
+            });
+        }
     }
 
     private void LoadDraft(HaloProfile profile)
@@ -231,7 +240,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             SyncOffsetMs = SyncOffsetMs, PauseReturnSeconds = PauseReturnSeconds, ClockStyle = ClockStyle,
             Layouts = _layouts, SharePhase = SharePhase,
             ClockHome = Draft, Phrases = ClockPhrases, Desk = DeskDraft, Agenda = _agenda,
-            MusicLight = MusicLight, FollowCover = !UseAccent, Brightness = Brightness, Rhythm = Rhythm
+            MusicLight = MusicLight, FollowCover = !Rhythm.UseAccent, Brightness = Brightness, Rhythm = Rhythm
         };
         DraftHint = !next.ClockHome.IsValid ? "白天和夜间的开始时间不能相同。"
             : !next.Desk.Valid() ? "请检查城市和纪念日，名称最多 3 个汉字或 6 个半角字符。"

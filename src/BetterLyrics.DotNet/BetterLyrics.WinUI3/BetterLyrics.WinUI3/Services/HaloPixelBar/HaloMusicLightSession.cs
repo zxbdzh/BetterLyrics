@@ -68,15 +68,51 @@ internal sealed class HaloMusicLightCaptureException(HaloMusicLightStopReason re
     internal HaloMusicLightStopReason Reason { get; } = reason;
 }
 
+internal sealed record HaloWindowPalette(BetterLyrics.Core.Models.NowPlayingPalette Palette)
+{
+    internal static HaloWindowPalette? Select(IEnumerable<LyricsWindowStatus>? windows)
+    {
+        if (windows == null) return null;
+        LyricsWindowStatus? selected = null;
+        var best = -1;
+        foreach (var window in windows)
+        {
+            if (window.WindowState == BetterLyrics.Core.Enums.LyricsWindowState.Closed) continue;
+            // 先可见、再默认，同优先级按设置列表顺序，避免多窗口轮流抢色。
+            var visible = window.WindowState == BetterLyrics.Core.Enums.LyricsWindowState.Opened && !window.IsMinimized;
+            var priority = (visible ? 2 : 0) + (window.IsDefault ? 1 : 0);
+            if (priority <= best) continue;
+            selected = window;
+            best = priority;
+        }
+        return selected == null ? null : new(selected.WindowPalette);
+    }
+
+    internal AppColor? Read(HaloWindowColor source, object? song)
+    {
+        if (song == null || !ReferenceEquals(song, Palette.SourceSong)) return null;
+        var color = source switch
+        {
+            HaloWindowColor.Theme => Palette.AccentColor1,
+            HaloWindowColor.PlayedLyrics => Palette.PlayedCurrentLineFillColor,
+            HaloWindowColor.Spectrum => Palette.SpectrumColor,
+            _ => default
+        };
+        // 白色和灰色是合法字色；透明和纯黑无法作为律动底色。
+        return color.A == 0 || (color.R | color.G | color.B) == 0 ? null : color;
+    }
+}
+
 // 由分析线程按取音时间选色，封面任务不能阻塞起音，也不能把上一首迟到的结果交给新会话。
-internal sealed class HaloCoverTransition(AppColor fallback, AppColor? previous, bool follow)
+internal sealed class HaloCoverTransition(AppColor fallback, AppColor? previous, bool follow,
+    Func<AppColor?>? windowColor = null)
 {
     private long? _started;
     private long _fadeAt;
     private AppColor _from = follow ? previous ?? fallback : fallback;
     private AppColor _to = follow ? previous ?? fallback : fallback;
     private AppColor? _cover;
-    public bool Waiting => follow && _cover == null;
+    public bool Waiting => follow && windowColor == null && _cover == null;
 
     public void Supply(IReadOnlyList<AppColor>? palette)
     {
@@ -93,7 +129,7 @@ internal sealed class HaloCoverTransition(AppColor fallback, AppColor? previous,
     public AppColor At(long now)
     {
         _started ??= now;
-        var target = _cover ?? (now - _started >= 2000 ? fallback : _to);
+        var target = windowColor?.Invoke() ?? _cover ?? (now - _started >= 2000 ? fallback : _to);
         var current = HaloScore.Blend(_from, _to, (now - _fadeAt) / 2000d);
         if (target != _to)
         {

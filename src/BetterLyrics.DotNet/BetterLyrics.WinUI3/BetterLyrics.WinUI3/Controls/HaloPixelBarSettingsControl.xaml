@@ -661,10 +661,8 @@
                                             <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentFillColorDefaultBrush}"
                                                      Visibility="{x:Bind ViewModel.Changed(ViewModel.ChangeText, '配色'), Mode=OneWay}" />
                                         </StackPanel>
-                                        <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="92" FontSize="13" AutomationProperties.Name="配色" SelectedIndex="{x:Bind ViewModel.FollowCoverIndex, Mode=TwoWay}">
-                                            <ComboBoxItem Content="跟随封面" />
-                                            <ComboBoxItem Content="固定主色" />
-                                        </ComboBox>
+                                        <ComboBox Grid.Column="1" VerticalAlignment="Center" MinWidth="92" FontSize="13" AutomationProperties.Name="配色"
+                                                  ItemsSource="{x:Bind ViewModel.ColorSources}" SelectedIndex="{x:Bind ViewModel.ColorSourceIndex, Mode=TwoWay}" />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto" Padding="10,3">
                                         <TextBlock Text="{x:Bind ViewModel.AccentLabel, Mode=OneWay}" VerticalAlignment="Center" FontSize="13" />
@@ -726,7 +724,7 @@
                                                    Visibility="{x:Bind ViewModel.BeatCeilingHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
                                     </StackPanel>
                                     <Button Content="试灯" Command="{x:Bind ViewModel.TryLightCommand}" Margin="10,6" />
-                                    <TextBlock Margin="10,2,10,10" Text="试灯只在电脑预览。应用后跟随 Oh MyGo Music。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Margin="10,2,10,10" Text="试灯只在电脑预览。主题、歌词和频谱色取自 BetterLyrics 歌词窗口。应用后跟随 Oh MyGo Music。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -1014,11 +1012,11 @@
                                                     <local:SafeNumberBox Width="110" Minimum="-12" Maximum="12" IsIntegerOnly="True" Value="0"
                                                         AutomationProperties.Name="律动灵敏度" IntValue="{x:Bind ViewModel.Sensitivity, Mode=TwoWay}" SpinButtonPlacementMode="Inline" />
                                                 </StackPanel>
-                                                <CheckBox Content="替换封面主色" MinWidth="0" IsChecked="{x:Bind ViewModel.UseAccent, Mode=TwoWay}" />
+                                                <ComboBox Header="主色来源" ItemsSource="{x:Bind ViewModel.ColorSources}" SelectedIndex="{x:Bind ViewModel.ColorSourceIndex, Mode=TwoWay}" />
                                             </controls:WrapPanel>
                                             <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="14" VerticalSpacing="6">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <TextBlock Text="主色" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{x:Bind ViewModel.AccentLabel, Mode=OneWay}" VerticalAlignment="Center" />
                                                     <controls:ColorPickerButton AutomationProperties.Name="主色" SelectedColor="{x:Bind ViewModel.AccentColor, Converter={StaticResource AppColorToColorConverter}, Mode=TwoWay}">
                                                         <controls:ColorPickerButton.ColorPickerStyle>
                                                             <Style TargetType="controls:ColorPicker"><Setter Property="IsAlphaEnabled" Value="False" /></Style>
@@ -1044,7 +1042,7 @@
                                                 <Button Content="重置配色和灵敏度" Command="{x:Bind ViewModel.ResetRhythmCommand}" />
                                             </controls:WrapPanel>
                                             <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}"
-                                                Text="灵敏度只改变随音量起伏的明暗，不增加闪烁次数。纯黑主色会沿用封面。应用后随音乐生效。" />
+                                                Text="灵敏度只改变随音量起伏的明暗，不增加闪烁次数。窗口颜色不可用时使用备用色。应用后随音乐生效。" />
                                         </StackPanel>
                                     </controls:SettingsCard>
                                 </controls:SettingsExpander.Items>

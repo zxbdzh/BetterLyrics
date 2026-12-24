@@ -195,7 +195,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         _lightPreparation = request;
         var accent = DemoAccent;
         var smooth = Settings.SmoothMusicLight;
-        var rhythm = Settings.Rhythm;
+        var rhythm = PreviewRhythm(Rhythm);
         DemoLightStatus = "准备中…";
         try
         {

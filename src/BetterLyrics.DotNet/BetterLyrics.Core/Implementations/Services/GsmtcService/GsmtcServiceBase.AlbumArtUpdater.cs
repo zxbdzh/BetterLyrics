@@ -36,8 +36,9 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
     public async Task<NowPlayingPalette> CalculateAlbumArtThemeColorsAsync(LyricsWindowStatus lyricsWindowStatus,
         AppColor backdropAccentColor, CancellationToken token = default)
     {
+        var cover = _currentCover;
         var (accents, lights, darks) = await PaletteHelper.GetThemeColorsBatchAsync(
-            AlbumArtBytes, 4, lyricsWindowStatus.PaletteGeneratorType,
+            cover?.Bytes ?? AlbumArtBytes, 4, lyricsWindowStatus.PaletteGeneratorType,
             lyricsWindowStatus.PaletteChromaWeight, lyricsWindowStatus.PaletteToneWeight, lyricsWindowStatus.PalettePopulationWeight,
             lyricsWindowStatus.PaletteDarkToneThreshold, lyricsWindowStatus.PaletteLightToneThreshold);
         token.ThrowIfCancellationRequested();
@@ -48,6 +49,7 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
 
         var result = new NowPlayingPalette
         {
+            SourceSong = cover?.Song,
             UnderlayColor = backdropAccentColor
         };
 
@@ -204,7 +206,10 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
         // 切歌后旧封面的结果不能写回，否则会盖掉新歌的封面与取色
         if (token.IsCancellationRequested || !ReferenceEquals(song, CurrentSongInfo)) return;
         OriginalAlbumArtBytes = result?.OriginalBytes;
+        // 连续两首无封面或共用同一图片时，属性不会通知，但调色板归属仍需更新。
+        var sameArtNewSong = ReferenceEquals(AlbumArtBytes, bytes) && !ReferenceEquals(_currentCover?.Song, song);
         _currentCover = new(song, bytes);
         AlbumArtBytes = bytes;
+        if (sameArtNewSong) NotifyAlbumArtChanged();
     }
 }

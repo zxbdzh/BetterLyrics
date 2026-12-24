@@ -3,6 +3,7 @@ using BetterLyrics.Core.Extensions;
 using BetterLyrics.Core.Helpers;
 using BetterLyrics.Core.Implementations.Services.GsmtcService;
 using BetterLyrics.Core.Interfaces.Services;
+using BetterLyrics.Core.Messages.LyricsWindow;
 using BetterLyrics.Core.Messages.Playback;
 using BetterLyrics.Core.Models;
 using BetterLyrics.Core.Models.Domain;
@@ -19,6 +20,9 @@ using System.Threading.Tasks;
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
 public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposable,
+    IRecipient<LyricsWindowPaletteChangedMessage>,
+    IRecipient<LyricsWindowStateChangedMessage>,
+    IRecipient<LyricsWindowDisplayStateChangedMessage>,
     IRecipient<AlbumArtBytesChangedMessage>,
     IRecipient<CurrentPositionChangedMessage>,
     IRecipient<CurrentLyricsDataChangedMessage>,
@@ -28,6 +32,8 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
 {
     private readonly object _sync = new();
     private readonly IGsmtcService _gsmtcService;
+    private readonly ISettingsService _settingsService;
+    private volatile HaloWindowPalette? _windowPalette;
     private readonly ILogger<HaloPixelBarService> _logger;
     private HaloPixelBarDevice? _device;
     private long _deviceGeneration;
@@ -70,6 +76,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         ILogger<HaloPixelBarService> logger)
     {
         _gsmtcService = gsmtcService;
+        _settingsService = settingsService;
         _logger = logger;
         _profiles = LoadProfiles(settingsService.AppSettings.HaloPixelBarSettings);
     }
@@ -151,7 +158,9 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
             }
             var preview = _lightPreview;
             _currentTrack = IsCurrentTrack;
-            var colors = new HaloCoverTransition(Settings.Rhythm.Accent, preview.CurrentColor, _profiles.Confirmed.FollowCover);
+            var source = Settings.Rhythm.WindowColor;
+            var colors = new HaloCoverTransition(Settings.Rhythm.Accent, preview.CurrentColor, _profiles.Confirmed.FollowCover,
+                source == HaloWindowColor.None ? null : () => _windowPalette?.Read(source, song));
             session = new HaloMusicLightSession(
                 process.Id,
                 () => preview,
@@ -228,6 +237,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
     internal object? SongIdentity => _gsmtcService.IsCurrentSongPending || _gsmtcService.CurrentSongInfo == SongInfoExtensions.Placeholder
         ? null : _gsmtcService.CurrentSongInfo;
     internal object? Cover => _gsmtcService.AlbumArtBytes;
+    internal AppColor? ReadWindowColor(HaloWindowColor source) => _windowPalette?.Read(source, SongIdentity);
     internal async Task<AppColor?> ReadCoverAsync(CancellationToken token)
     {
         var colors = await _gsmtcService.GetAlbumArtAccentColorsAsync(PaletteGeneratorType.CelebiQuantizer, true, token);
@@ -462,6 +472,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
             _started = true;
             // 默认通道跟随当前播放源，不能同时接收内置播放器的独立通道。
             IsActive = true;
+            RefreshWindowPalette();
             _device = new HaloPixelBarDevice();
             _checkLockAt = 0;
             SyncPosition();
@@ -484,6 +495,13 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         _isPlaying = _gsmtcService.CurrentIsPlaying;
     }
 
+    // 在窗口通知线程选定来源，取音线程只读完整快照，不枚举 UI 集合或重新取色。
+    private void RefreshWindowPalette() =>
+        _windowPalette = HaloWindowPalette.Select(_settingsService.AppSettings.WindowBoundsRecords);
+
+    public void Receive(LyricsWindowPaletteChangedMessage message) => RefreshWindowPalette();
+    public void Receive(LyricsWindowStateChangedMessage message) => RefreshWindowPalette();
+    public void Receive(LyricsWindowDisplayStateChangedMessage message) => RefreshWindowPalette();
     public void Receive(AlbumArtBytesChangedMessage message) => Execute(() => _musicLightSession?.CoverChanged());
     public void Receive(CurrentLyricsDataChangedMessage message) => Execute(() =>
     {

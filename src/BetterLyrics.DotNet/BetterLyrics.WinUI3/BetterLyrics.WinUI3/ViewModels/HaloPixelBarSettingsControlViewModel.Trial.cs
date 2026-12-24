@@ -75,7 +75,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     public bool ShowLightOptions => TrialPane == 1;
     public bool ShowScreenFollow => !IsTrialClock;
     public bool HasClips => !IsTrialClock;
-    public string AccentLabel => UseAccent ? "固定主色" : "备用色";
+    public string AccentLabel => Rhythm.UseAccent ? "固定主色" : "备用色";
     public string HoldLabel => Comparing ? (_pending == null ? "正在看原方案" : "正在看待应用") : CompareLabel;
     // 确认期间只隐藏普通核对区，取消后保留之前的展开状态和两个快照。
     public bool HasChanges => ConfirmText.Length == 0 && (ChangesLabel.Length != 0 || DraftHint.Length > 0);
@@ -276,7 +276,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (_testingLight)
         {
             UseMaterial(HaloRehearsal.Example, clip * 2000, 8000);
-            _source = "试灯 · 示例封面";
+            _source = "试灯";
         }
         else
         {
@@ -491,7 +491,9 @@ public partial class HaloPixelBarSettingsControlViewModel
             TrialFrame = new("音响内置钟", Protocol.Layout.Center);
         else TrialFrame = IsTrialClock ? _trial.Render(time, _position) : _trial.RenderAt(time, _position, pos, paused);
         EditingFrame = EditingLayout && !Comparing && _trial.Board.Active == _scene && HaloLayout.Same(Editor.Row, _trial.Board.Row);
-        TrialSource = _source;
+        TrialSource = _testingLight ? "试灯 · " + (profile.Rhythm.WindowColor != HaloWindowColor.None &&
+            _haloPixelBarService.ReadWindowColor(profile.Rhythm.WindowColor) == null ? "备用色" :
+            profile.Rhythm.WindowColor == HaloWindowColor.None && profile.FollowCover ? "示例封面" : profile.ColorLabel) : _source;
         DrawTrialLamp(profile, paused);
         if (IsTrialClock) return;
         _movingSlider = true;
@@ -528,6 +530,6 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
         if (_testingLight) TrialClip = _position / 2000;
         TrialLight = !profile.MusicLight ? "仅预览 · 未开启" : "示例节奏";
-        TrialColor = HaloLightDemo.Trial(profile.Rhythm, profile.Brightness, _position, paused != null);
+        TrialColor = HaloLightDemo.Trial(PreviewRhythm(profile.Rhythm), profile.Brightness, _position, paused != null);
     }
 }

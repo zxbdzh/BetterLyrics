@@ -117,7 +117,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         int latency = LabDelay switch { 1 => 60, 2 => 61, _ => 0 };
         bool jitter = LabDelay == 3;
         var fault = (HaloLightFault)LabFault;
-        var style = SelectedStyle;
+        var style = PreviewRhythm(SelectedStyle);
         var accent = DemoAccent;
         using var request = new CancellationTokenSource();
         var token = request.Token;

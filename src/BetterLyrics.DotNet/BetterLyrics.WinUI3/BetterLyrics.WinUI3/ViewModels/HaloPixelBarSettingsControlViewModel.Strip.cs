@@ -58,11 +58,12 @@ public partial class HaloPixelBarSettingsControlViewModel
         get => Rhythm.Sensitivity;
         set => ApplyRhythm(Rhythm with { Sensitivity = value });
     }
-    public bool UseAccent
-    {
-        get => Rhythm.UseAccent;
-        set => ApplyRhythm(Rhythm with { UseAccent = value });
-    }
+    // 试灯和实验室只替换本次预览的主色，不把实时读数存成固定色。
+    private HaloRhythmSettings PreviewRhythm(HaloRhythmSettings rhythm) =>
+        rhythm.WindowColor == HaloWindowColor.None ? rhythm : rhythm with
+        {
+            WindowColor = HaloWindowColor.None, UseAccent = true, Accent = _haloPixelBarService.ReadWindowColor(rhythm.WindowColor) ?? rhythm.Accent
+        };
     public AppColor AccentColor
     {
         get => Rhythm.Accent;
@@ -120,12 +121,11 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void NotifyRhythm()
     {
-        OnPropertyChanged(nameof(FollowCoverIndex));
+        OnPropertyChanged(nameof(ColorSourceIndex));
         OnPropertyChanged(nameof(AccentLabel));
         OnPropertyChanged(nameof(ColorStyle));
         OnPropertyChanged(nameof(SmoothResponse));
         OnPropertyChanged(nameof(Sensitivity));
-        OnPropertyChanged(nameof(UseAccent));
         OnPropertyChanged(nameof(AccentColor));
         OnPropertyChanged(nameof(BassColor));
         OnPropertyChanged(nameof(TrebleColor));

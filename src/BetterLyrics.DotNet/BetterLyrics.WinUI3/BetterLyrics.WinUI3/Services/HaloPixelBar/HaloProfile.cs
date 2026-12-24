@@ -111,12 +111,16 @@ internal sealed record HaloProfile
     private static bool ValidPhrases(string? phrases) => phrases is { Length: <= HaloClockHome.MaxPhraseLength } &&
         Array.TrueForAll(HaloClockHome.Lines(phrases), HaloClockHome.Fits);
 
+    internal static readonly string[] ColorSources = ["跟随封面", "固定主色", "BetterLyrics 主题色", "已唱歌词色", "频谱色"];
+    internal string ColorLabel => ColorSources[!FollowCover ? 1 : Rhythm.WindowColor == HaloWindowColor.None ? 0 : (int)Rhythm.WindowColor + 1];
+
     internal bool Valid() => Lyrics?.Valid() == true && LyricMode is >= 0 and <= 2 && SyncOffsetMs is >= -3000 and <= 3000 &&
         PauseReturnSeconds is >= 0 and <= 60 && ClockStyle is >= 0 and <= 11 &&
         ClockHome is { IsValid: true } && ValidPhrases(Phrases) && Desk?.Valid() == true &&
         Layouts != null && Array.TrueForAll(Enum.GetValues<HaloScene>(),
             scene => Layouts.Get(scene) is not { } row || HaloLayout.Error(row, scene) == null) &&
-        Rhythm != null && Brightness is 0 or 20 or 40 or 60;
+        Rhythm != null && Enum.IsDefined(Rhythm.WindowColor) &&
+        (Rhythm.WindowColor == HaloWindowColor.None || FollowCover && !Rhythm.UseAccent) && Brightness is 0 or 20 or 40 or 60;
 
     private static void DescribeDesk(List<string> changes, HaloDeskOptions before, HaloDeskOptions after)
     {
@@ -321,7 +325,7 @@ internal sealed record HaloProfile
         if (!Agenda.AsSpan().SequenceEqual(baseline.Agenda))
             changes.Add(Agenda.Length == 0 ? "本次会话日程已清除" : $"本次会话日程已更新，共 {Agenda.Length} 项");
         Add("音乐律动", baseline.MusicLight, MusicLight);
-        Add("配色", baseline.FollowCover ? "跟随封面" : "固定主色", FollowCover ? "跟随封面" : "固定主色");
+        Add("配色", baseline.ColorLabel, ColorLabel);
         Add("亮度上限", Level(baseline.Brightness), Level(Brightness));
         Add(FollowCover ? "备用色" : "固定主色", baseline.Rhythm.Accent, Rhythm.Accent);
         Add("低频色", baseline.Rhythm.Bass, Rhythm.Bass);

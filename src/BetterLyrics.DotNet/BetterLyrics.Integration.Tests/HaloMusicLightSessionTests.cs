@@ -13,6 +13,47 @@ public sealed class HaloMusicLightSessionTests
         "13010166CCFF3C08020100003C0803C3B9FF3CFF040000003CFF050200003CFF060000003CFF07000001FFFF");
 
     [Fact]
+    public void WindowColorsUseTheSameSongAndAcceptWhiteButNotBlackOrTransparent()
+    {
+        var song = new BetterLyrics.Core.Models.SongInfo();
+        var palette = new BetterLyrics.Core.Models.NowPlayingPalette
+        {
+            SourceSong = song, AccentColor1 = new(255, 250, 120, 60),
+            PlayedCurrentLineFillColor = new(255, 255, 255, 255), SpectrumColor = new(255, 50, 100, 255)
+        };
+        var colors = new HaloWindowPalette(palette);
+        Assert.Equal(palette.AccentColor1, colors.Read(HaloWindowColor.Theme, song));
+        Assert.Equal(palette.PlayedCurrentLineFillColor, colors.Read(HaloWindowColor.PlayedLyrics, song));
+        Assert.Equal(palette.SpectrumColor, colors.Read(HaloWindowColor.Spectrum, song));
+        Assert.Null(colors.Read(HaloWindowColor.Theme, new BetterLyrics.Core.Models.SongInfo()));
+        Assert.Null(colors.Read(HaloWindowColor.Theme, null));
+        Assert.DoesNotContain("SourceSong", System.Text.Json.JsonSerializer.Serialize(palette));
+        palette.SpectrumColor = new(0, 255, 255, 255);
+        palette.PlayedCurrentLineFillColor = new(255, 0, 0, 0);
+        Assert.Null(new HaloWindowPalette(palette).Read(HaloWindowColor.Spectrum, song));
+        Assert.Null(new HaloWindowPalette(palette).Read(HaloWindowColor.PlayedLyrics, song));
+    }
+
+    [Fact]
+    public void LiveWindowChangesRetargetTheFadeWithoutWaitingForCoverArt()
+    {
+        AppColor blue = new(255, 0, 0, 240), white = new(255, 255, 255, 255), red = new(255, 255, 0, 0);
+        AppColor? selected = white;
+        var colors = new HaloCoverTransition(blue, null, true, () => selected);
+        Assert.False(colors.Waiting);
+        colors.Supply([red]);
+        Assert.Equal(blue, colors.At(10000));
+        Assert.Equal(white, colors.At(12000));
+        selected = red;
+        Assert.Equal(white, colors.At(12000));
+        var midway = colors.At(13000);
+        Assert.Equal(HaloScore.Blend(white, red, 0.5), midway);
+        selected = null;
+        Assert.Equal(midway, colors.At(13000));
+        Assert.Equal(blue, colors.At(15000));
+    }
+
+    [Fact]
     public void LateCoverFadesFromTheVisibleColorAndFixedColorNeverWaits()
     {
         AppColor blue = new(255, 0, 0, 240), orange = new(255, 240, 80, 0), fallback = new(255, 102, 204, 255);
