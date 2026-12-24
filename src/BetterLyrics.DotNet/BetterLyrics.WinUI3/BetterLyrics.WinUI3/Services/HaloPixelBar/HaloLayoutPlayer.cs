@@ -203,6 +203,12 @@ internal sealed class HaloLayoutPlayer
     {
         // 按列宽分摊额外 UTF-8 字节，避免前列变化截掉后列。含单位的读数绝不截成另一数值。
         int bytes = width * Protocol.TextByteBudget / Protocol.LineCells;
+        // 时长带小时位时，整组进度可能放不下。保留完整的已播时间，不挤占下一列。
+        if (part == HaloPart.Progress && value.Length > width)
+        {
+            int slash = value.IndexOf('/');
+            if (slash > 0) value = value[..slash].TrimEnd();
+        }
         if (Protocol.DisplayWidth(value) <= width && Encoding.UTF8.GetByteCount(value) <= bytes)
         {
             pages.Add(new(index, 0, value));

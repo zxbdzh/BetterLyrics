@@ -21,6 +21,45 @@ public sealed class HaloBoardTests
     }
 
     [Fact]
+    public void MusicPresetKeepsProgressAndCpuWhileOnlyTheRightColumnRotates()
+    {
+        var home = new HaloClockHome { Computer = (18, 62) };
+        var board = new HaloBoard(home);
+        board.Configure(HaloProfile.Default with { Layouts = new(Instrumental: HaloLayout.Preset(3)) });
+        string At(int ms) => board.Render(HaloScene.Instrumental, Afternoon, ms,
+            song: new() { DurationMs = 180000 }, position: 4000 + ms, offset: ms);
+
+        home.UpdateWaiting(new(10000, 3, 9100), 10000, 0, false);
+        Assert.Equal("00:04/03:00  CPU 18%    内存 62%", At(0));
+        Assert.Equal(2, board.Target);
+        Assert.EndsWith("内存 62%", At(3999));
+        Assert.Equal("00:08/03:00  CPU 18%    待处理 3", At(4000));
+        home.UpdateWaiting(new(15000, 0, 0), 15000, 5000, false);
+        Assert.Equal("00:09/03:00  CPU 18%    内存 62%", At(5000));
+        Assert.EndsWith("内存 62%", At(9000));
+    }
+
+    [Fact]
+    public void MusicPresetFitsPeakReadingsAndKeepsElapsedTimeForLongTracks()
+    {
+        var home = new HaloClockHome { Computer = (100, 100) };
+        var board = new HaloBoard(home);
+        board.Configure(HaloProfile.Default with { Layouts = new(Gap: HaloLayout.Preset(3)) });
+        home.UpdateWaiting(new(10000, 9999, 9100), 10000, 0, false);
+        string At(int ms) => board.Render(HaloScene.Gap, Afternoon, ms,
+            song: new() { DurationMs = 7200000 }, position: 3661000 + ms, offset: ms);
+
+        var memory = At(0);
+        Assert.StartsWith("1:01:01 ", memory);
+        Assert.EndsWith(" CPU 100%   内存 100%", memory);
+        var waiting = At(4000);
+        Assert.StartsWith("1:01:05 ", waiting);
+        Assert.EndsWith(" CPU 100% 待处理 9999", waiting);
+        Assert.Equal(Protocol.LineCells, Protocol.DisplayWidth(waiting));
+        Assert.True(Protocol.FitsSinglePacket(waiting));
+    }
+
+    [Fact]
     public void DeveloperPresetLeavesPhaseEmptyUntilShared()
     {
         var board = new HaloBoard(new() { Computer = (18, 62) });

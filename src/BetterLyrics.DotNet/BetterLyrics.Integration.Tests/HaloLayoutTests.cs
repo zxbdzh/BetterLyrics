@@ -105,7 +105,7 @@ public sealed class HaloLayoutTests
     [Fact]
     public void RemovingAMemberAndRemovingItsColumnHaveDifferentScopes()
     {
-        var music = new HaloLayoutEdit(HaloLayout.Preset(3), 1, 1);
+        var music = new HaloLayoutEdit(new([new(16, [new(HaloPart.Progress)]), Group.Columns[0]]), 1, 1);
         var remaining = music.Remove();
         Assert.Equal(2, remaining.Row.Columns.Length);
         Assert.Equal([HaloPart.Cpu, HaloPart.Waiting], remaining.Group.Items.Select(i => i.Part));
