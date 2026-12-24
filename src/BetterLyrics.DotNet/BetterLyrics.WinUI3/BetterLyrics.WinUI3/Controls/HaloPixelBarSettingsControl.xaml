@@ -58,12 +58,12 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,4">
                     <controls:Segmented x:Name="WorkspacePicker" AutomationProperties.Name="花再设置" HorizontalAlignment="Left"
                                         SelectedIndex="{x:Bind ViewModel.WorkspaceIndex, Mode=TwoWay}">
-                        <controls:SegmentedItem Content="控制台" />
-                        <controls:SegmentedItem Content="布局编辑" />
-                        <controls:SegmentedItem Content="数据来源" />
+                        <controls:SegmentedItem Padding="8,4" MinWidth="0" Content="控制台" />
+                        <controls:SegmentedItem Padding="8,4" MinWidth="0" Content="布局编辑" />
+                        <controls:SegmentedItem Padding="8,4" MinWidth="0" Content="数据来源" />
                     </controls:Segmented>
-                    <Button Grid.Column="1" Content="返回控制台" Padding="8,4" MinWidth="0" Command="{x:Bind ViewModel.SwitchWorkspaceCommand}" CommandParameter="0"
-                            ToolTipService.ToolTip="保留有效草稿，回控制台核对更改" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}" />
+                    <Button Grid.Column="1" Content="{x:Bind ViewModel.WorkspaceBackLabel, Mode=OneWay}" Padding="6,4" FontSize="12" MinWidth="0"
+                            Command="{x:Bind ViewModel.ReturnWorkspaceCommand}" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}" />
                 </Grid>
                 <StackPanel Spacing="3" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -128,10 +128,10 @@
                         </StackPanel>
                     </ScrollViewer>
                 </StackPanel>
-                <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="4" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}">
-                    <TextBlock Text="音响设置需在控制台手动应用" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.ChangesLabel, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
-                </controls:WrapPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}">
+                    <TextBlock Text="{x:Bind ViewModel.DraftStatus, Mode=OneWay}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <Button Grid.Column="1" Content="前往核对更改" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.CanReviewChanges, Mode=OneWay}" Command="{x:Bind ViewModel.ReviewChangesCommand}" />
+                </Grid>
                 <TextBlock Text="{x:Bind ViewModel.Notice, Mode=OneWay}" Visibility="{x:Bind ViewModel.Notice, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Bind ViewModel.DraftHint, Mode=OneWay}" Visibility="{x:Bind ViewModel.DraftHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ProfileError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
@@ -171,7 +171,7 @@
                                     <Border Height="3" Width="26" CornerRadius="2" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="{x:Bind ActiveScene(ViewModel.TrialScene, '0'), Mode=OneWay}" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <Button Content="间奏" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.PickSceneCommand}" CommandParameter="1" Padding="6,3" MinWidth="0" />
+                                    <Button Content="间奏与尾奏" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.PickSceneCommand}" CommandParameter="1" Padding="6,3" MinWidth="0" />
                                     <Border Height="3" Width="26" CornerRadius="2" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="{x:Bind ActiveScene(ViewModel.TrialScene, '1'), Mode=OneWay}" />
                                 </StackPanel>
                                 <StackPanel>
@@ -311,11 +311,6 @@
                                 <TextBlock x:Name="LayoutHelp" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <Button x:Name="FitColumn" Grid.Column="1" Tag="Fit" Visibility="Collapsed" Click="LayoutAction" />
                             </Grid>
-                            <StackPanel x:Name="QuickParts" Margin="0,8,0,0" Spacing="8">
-                                <TextBlock Text="常用组件" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <controls:WrapPanel x:Name="QuickStrip" HorizontalSpacing="6" VerticalSpacing="6" />
-                                <TextBlock x:Name="QuickHint" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
                             <StackPanel x:Name="EditorTools" Spacing="8" Margin="0,4,0,0" Visibility="Collapsed">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock x:Name="GroupTitle" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -342,12 +337,29 @@
                                     <Button x:Name="UndoPreset" Tag="UndoPreset" Click="LayoutAction" Style="{StaticResource HaloLink}" />
                                     <TextBlock Text="复制与导出仅保留排版。外部文件需要重新绑定，权限沿用本机设置。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
                                 </StackPanel>
-                                <StackPanel x:Name="Inspector" Spacing="8" Visibility="Collapsed">
+                            </StackPanel>
+                            <Expander x:Name="Inspector" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                                      Expanding="ExpandInspector" Collapsed="CollapseInspector">
+                                <StackPanel Spacing="6">
+                                    <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="4">
+                                        <StackPanel x:Name="GroupSettings" Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Text="间隔/秒" FontSize="13" VerticalAlignment="Center" />
+                                            <NumberBox x:Name="ColumnInterval" Width="108" Minimum="2" Maximum="60" SpinButtonPlacementMode="Inline" AutomationProperties.Name="轮播间隔（秒）" ValueChanged="LayoutValueChanged" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                            <TextBlock Text="列宽/格" FontSize="13" VerticalAlignment="Center" />
+                                            <NumberBox x:Name="ColumnCells" Width="108" Minimum="1" Maximum="32" SpinButtonPlacementMode="Inline" AutomationProperties.Name="列宽（格）" ValueChanged="LayoutValueChanged" />
+                                        </StackPanel>
+                                    </controls:WrapPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button x:Name="ColumnLeft" Content="整列左移" Tag="Left" Click="LayoutAction" />
+                                        <Button x:Name="ColumnRight" Content="整列右移" Tag="Right" Click="LayoutAction" />
+                                    </StackPanel>
                                     <controls:WrapPanel x:Name="MembersStrip" HorizontalSpacing="6" VerticalSpacing="6" AutomationProperties.Name="轮播成员" />
                                     <controls:WrapPanel VerticalSpacing="6" HorizontalSpacing="8">
                                         <Button Content="加入轮播" x:Name="AddToGroup" Tag="Join" Click="LayoutAction" />
                                         <Button Content="替换" x:Name="ReplacePart" Tag="Replace" Click="LayoutAction" Style="{StaticResource HaloLink}" />
-                                        <Button x:Name="RemovePart" Content="移除" Tag="Remove" Click="LayoutAction" Style="{StaticResource HaloLink}" />
+                                        <Button x:Name="RemovePart" Content="移除此项" Tag="Remove" Click="LayoutAction" Style="{StaticResource HaloLink}" />
                                     </controls:WrapPanel>
                                     <controls:WrapPanel x:Name="ItemSettings" HorizontalSpacing="12" VerticalSpacing="6">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -363,16 +375,6 @@
                                             <ComboBox x:Name="ItemFormat" MinWidth="114" AutomationProperties.Name="组件格式" SelectionChanged="LayoutSelectionChanged" />
                                         </StackPanel>
                                     </controls:WrapPanel>
-                                    <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="6">
-                                        <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" x:Name="GroupSettings">
-                                            <TextBlock Text="间隔（秒）" VerticalAlignment="Center" />
-                                            <NumberBox x:Name="ColumnInterval" Grid.Column="1" Width="108" Minimum="2" Maximum="60" SpinButtonPlacementMode="Inline" AutomationProperties.Name="轮播间隔（秒）" ValueChanged="LayoutValueChanged" />
-                                        </Grid>
-                                        <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8">
-                                            <TextBlock Text="列宽（格）" VerticalAlignment="Center" />
-                                            <NumberBox x:Name="ColumnCells" Grid.Column="1" Width="108" Minimum="1" Maximum="32" SpinButtonPlacementMode="Inline" AutomationProperties.Name="列宽（格）" ValueChanged="LayoutValueChanged" />
-                                        </Grid>
-                                    </controls:WrapPanel>
                                     <StackPanel x:Name="ExternalSettings" Spacing="5">
                                         <TextBlock TextWrapping="Wrap" x:Name="BindingHint" Style="{StaticResource CaptionTextBlockStyle}" />
                                         <controls:WrapPanel HorizontalSpacing="6" VerticalSpacing="4">
@@ -384,16 +386,12 @@
                                         <TextBlock x:Name="ItemHint" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <Button Grid.Column="1" x:Name="ItemSourceLink" Content="数据来源" Style="{StaticResource HaloLink}" Click="ShowSource" />
                                     </Grid>
-                                    <Expander x:Name="MoreLayout" Header="移动与更多设置" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                    <Expander x:Name="MoreLayout" Header="更多设置" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                         <StackPanel Spacing="8">
-                                            <controls:WrapPanel HorizontalSpacing="6" VerticalSpacing="5">
-                                                <Button x:Name="ColumnLeft" Content="整列左移" Tag="Left" Click="LayoutAction" />
-                                                <Button x:Name="ColumnRight" Content="整列右移" Tag="Right" Click="LayoutAction" />
-                                                <StackPanel x:Name="MemberMoves" Orientation="Horizontal" Spacing="6">
-                                                    <Button Content="前移" Tag="Earlier" x:Name="EarlierItem" Click="LayoutAction" />
-                                                    <Button Content="后移" Tag="Later" x:Name="LaterItem" Click="LayoutAction" />
-                                                    <Button Content="移出组" Tag="Split" Click="LayoutAction" />
-                                                </StackPanel>
+                                            <controls:WrapPanel x:Name="MemberMoves" HorizontalSpacing="6" VerticalSpacing="5">
+                                                <Button Content="前移" Tag="Earlier" x:Name="EarlierItem" Click="LayoutAction" />
+                                                <Button Content="后移" Tag="Later" x:Name="LaterItem" Click="LayoutAction" />
+                                                <Button Content="移出组" Tag="Split" Click="LayoutAction" />
                                             </controls:WrapPanel>
                                             <Grid ColumnDefinitions="*,Auto" x:Name="GroupTransfer" ColumnSpacing="6">
                                                 <ComboBox x:Name="Destination" AutomationProperties.Name="移入轮播的目标列" HorizontalAlignment="Stretch" />
@@ -405,6 +403,11 @@
                                         </StackPanel>
                                     </Expander>
                                 </StackPanel>
+                            </Expander>
+                            <StackPanel x:Name="QuickParts" Margin="0,8,0,0" Spacing="8">
+                                <TextBlock Text="常用组件" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <controls:WrapPanel x:Name="QuickStrip" HorizontalSpacing="6" VerticalSpacing="6" />
+                                <TextBlock x:Name="QuickHint" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
@@ -571,7 +574,7 @@
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" AutomationProperties.Name="开唱倒数" IsOn="{x:Bind ViewModel.ShowCountdown, Mode=TwoWay}" OnContent="开" OffContent="关" />
                                     </Grid>
-                                        <TextBlock Margin="10,4,10,12" Text="间奏与尾奏共用布局，纯音乐单独设置。开唱前最后 3 秒留给倒数。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Margin="10,4,10,12" Text="「间奏与尾奏」和「纯音乐与暂无歌词」分别设置布局。开唱前最后 3 秒留给倒数。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Visibility="{x:Bind ViewModel.IsTrialPause, Mode=OneWay}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">

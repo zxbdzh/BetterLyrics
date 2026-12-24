@@ -56,9 +56,10 @@ public sealed partial class HaloPixelBarSettingsControl
             }
             bool inspect = _tool == Tool.Inspect;
             bool library = _tool is Tool.Insert or Tool.Join or Tool.Replace;
-            QuickParts.Visibility = _tool == Tool.None ? Visibility.Visible : Visibility.Collapsed;
-            if (_tool == Tool.None) RefreshQuickParts(scene);
-            EditorTools.Visibility = _tool == Tool.None ? Visibility.Collapsed : Visibility.Visible;
+            bool quick = _tool == Tool.None || inspect && !Inspector.IsExpanded;
+            QuickParts.Visibility = quick ? Visibility.Visible : Visibility.Collapsed;
+            if (quick) RefreshQuickParts(scene);
+            EditorTools.Visibility = library || _tool == Tool.Templates ? Visibility.Visible : Visibility.Collapsed;
             Inspector.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
             ComponentLibrary.Visibility = library ? Visibility.Visible : Visibility.Collapsed;
             LayoutTemplates.Visibility = _tool == Tool.Templates ? Visibility.Visible : Visibility.Collapsed;
@@ -69,13 +70,13 @@ public sealed partial class HaloPixelBarSettingsControl
                 Tool.Join => $"加入第 {edit.Column + 1} 列的轮播",
                 Tool.Replace => $"替换第 {edit.Column + 1} 列的{label}",
                 Tool.Templates => "模板与更多",
-                _ => $"第 {edit.Column + 1} 列  ·  {label}" + (rotate ? $"  ·  轮播 {edit.Index + 1}/{group.Items.Length}" : "")
+                _ => ""
             };
+            Inspector.Header = $"第 {edit.Column + 1} 列 · {label}" + (rotate ? $" · 轮播 {edit.Index + 1}/{group.Items.Length}" : "");
+            AutomationProperties.SetName(Inspector, $"{Inspector.Header} 属性");
             ColumnLeft.IsEnabled = edit.Column > 0;
             ColumnRight.IsEnabled = edit.Column < columns.Length - 1;
-            RemovePart.IsEnabled = columns.Length > 1 || group.Items.Length > 1;
-            RemovePart.Content = group.Items.Length > 1 ? "移除此项" : "移除整列";
-            RemoveColumn.Visibility = group.Items.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
+            RemovePart.Visibility = group.Items.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             RemoveColumn.IsEnabled = columns.Length > 1;
             ColumnCells.Value = group.Width;
             ColumnInterval.Value = rotate ? group.Seconds : ViewModel.DefaultSeconds;
@@ -239,6 +240,15 @@ public sealed partial class HaloPixelBarSettingsControl
         }
     }
 
+    private void ExpandInspector(Expander sender, ExpanderExpandingEventArgs args) => QuickParts.Visibility = Visibility.Collapsed;
+
+    private void CollapseInspector(Expander sender, ExpanderCollapsedEventArgs args)
+    {
+        if (!ViewModel.EditingLayout || _tool != Tool.Inspect) return;
+        RefreshQuickParts((HaloScene)ViewModel.LayoutIndex);
+        QuickParts.Visibility = Visibility.Visible;
+    }
+
     private void RefreshQuickParts(HaloScene scene)
     {
         QuickStrip.Children.Clear();
@@ -312,6 +322,7 @@ public sealed partial class HaloPixelBarSettingsControl
                 break;
             case Kind.Column:
                 _tool = Tool.Inspect;
+                Inspector.IsExpanded = true;
                 vm.SelectLayoutItem(spot.At, vm.VisibleLayoutItem(spot.At));
                 break;
             case Kind.Member:
@@ -410,6 +421,7 @@ public sealed partial class HaloPixelBarSettingsControl
             return;
         }
         _tool = Tool.Inspect;
+        Inspector.IsExpanded = true;
         ViewModel.EditLayout(next);
     }
 

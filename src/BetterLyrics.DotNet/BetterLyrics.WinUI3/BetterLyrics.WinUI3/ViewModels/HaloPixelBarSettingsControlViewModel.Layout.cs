@@ -29,6 +29,10 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial bool EditingFrame { get; private set; }
     internal int VisibleLayoutItem(int column) => EditingFrame ? _trial?.Board.VisibleItem(column) ?? 0 : 0;
     public bool ViewingSources => WorkspaceIndex == 2;
+    private bool ResumeEditor => ViewingSources && Editor != null;
+    public string WorkspaceBackLabel => ResumeEditor ? "返回布局编辑" : "返回控制台";
+    [RelayCommand]
+    private void ReturnWorkspace() => WorkspaceIndex = ResumeEditor ? 1 : 0;
     public bool ShowWorkspace => !ViewingSources;
     public bool ShowClips => HasClips && NormalView;
     public bool OldClock => ClockSource && _layouts.Get(IsTrialNight ? HaloScene.Night : HaloScene.Day) == null;
@@ -106,14 +110,14 @@ public partial class HaloPixelBarSettingsControlViewModel
         set
         {
             if (value is < 0 or > 2 || value == _workspaceIndex) return;
-            bool resume = ViewingSources && Editor != null;
+            bool resume = ResumeEditor;
             CancelConfirm();
             MoreOpen = LabOpen = AddInfo = Comparing = false;
             EditingFrame = false;
             _workspaceIndex = value;
             _rendered = null;
             foreach (var name in new[] { nameof(WorkspaceIndex), nameof(NormalView), nameof(ShowDraftTools), nameof(EditingLayout),
-                nameof(ViewingSources), nameof(ShowWorkspace), nameof(ShowClips), nameof(ShowAddInfo), nameof(ShowMain) })
+                nameof(ViewingSources), nameof(WorkspaceBackLabel), nameof(ShowWorkspace), nameof(ShowClips), nameof(ShowAddInfo), nameof(ShowMain) })
                 OnPropertyChanged(name);
 
             if (ViewingSources)
@@ -135,10 +139,10 @@ public partial class HaloPixelBarSettingsControlViewModel
             {
                 Editor = null!;
                 _previewMember = null;
+                ChangesOpen = false;
                 if (_statusTimer == null) return;
                 UpdateTrialControls();
                 RenderTrial(Environment.TickCount64);
-                ChangesOpen = false;
             }
         }
     }

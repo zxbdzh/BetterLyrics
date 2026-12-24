@@ -22,6 +22,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private long _nextDiscoverAt;
     private long _noticeUntil;
     private bool _layoutErrorNotice;
+    private bool _profileSuccessNotice;
 
     [ObservableProperty] public partial int LyricMode { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowThreshold), nameof(ShowTypewriter), nameof(ShowAlternation), nameof(ShowCompensation))]
@@ -55,7 +56,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial string LampStatus { get; set; } = "未接管";
     [ObservableProperty] public partial string? ScreenDetail { get; set; }
     [ObservableProperty] public partial string? LightDetail { get; set; }
-    [ObservableProperty] public partial string? ProfileError { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(DraftStatus))] public partial string? ProfileError { get; set; }
     [ObservableProperty] public partial string? ScreenActionText { get; set; }
     [ObservableProperty] public partial string? LightActionText { get; set; }
     [ObservableProperty] public partial string MainActionText { get; set; } = "";
@@ -77,8 +78,39 @@ public partial class HaloPixelBarSettingsControlViewModel
     private bool _loading;
     private bool _draftDirty;
     private bool _saveDraft;
+    private bool _draftSaveFailed;
     private long _saveAt;
     private string[] _changes = [];
+
+    public bool CanReviewChanges => !_draftDirty && DraftHint.Length == 0 && _changes.Length > 0;
+    public string DraftStatus
+    {
+        get
+        {
+            if (_draftDirty) return "正在修改草稿…";
+            if (DraftHint.Length != 0) return "草稿未保存 · 请检查设置";
+            if ((_saveDraft && _draftSaveFailed) || !string.IsNullOrEmpty(ProfileError)) return "草稿未保存";
+            if (_saveDraft) return "草稿待保存…";
+            if (_changes.Length == 0) return "音响设置需在控制台手动应用";
+            // 日程不写入配置文件，不能把本次会话的变更说成持久保存。
+            return !_draft.Agenda.AsSpan().SequenceEqual(_baseline.Agenda)
+                ? $"日程仅本次会话 · {ChangesLabel}" : $"草稿已保存 · {ChangesLabel}";
+        }
+    }
+
+    private void NotifyDraftStatus()
+    {
+        OnPropertyChanged(nameof(DraftStatus));
+        OnPropertyChanged(nameof(CanReviewChanges));
+    }
+
+    [RelayCommand]
+    private void ReviewChanges()
+    {
+        if (!ShowDraftTools || !CaptureDraft() || !CanReviewChanges) return;
+        WorkspaceIndex = 0;
+        ChangesOpen = true;
+    }
 
     public Visibility Changed(string changeText, string key) => Array.Exists(_changes, line => line.StartsWith(key, StringComparison.Ordinal))
         ? Visibility.Visible : Visibility.Collapsed;
@@ -127,7 +159,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         NotifyRhythm();
         RefreshPages();
         DraftHint = "";
-        _saveDraft = _draftDirty = _loading = false;
+        _draftSaveFailed = _saveDraft = _draftDirty = _loading = false;
     }
 
     // 仅对界面输入作出响应，预览帧、进度和状态轮询都不触发磁盘写入。
@@ -151,7 +183,9 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void MarkDraft()
     {
         if (_loading) return;
+        ClearProfileSuccessNotice();
         _draftDirty = true;
+        NotifyDraftStatus();
         if (ViewingSources) RefreshSources();
         _saveAt = Environment.TickCount64 + 400;
     }
@@ -178,17 +212,23 @@ public partial class HaloPixelBarSettingsControlViewModel
             : !next.Desk.Valid() ? "请检查城市和纪念日，名称最多 3 个汉字或 6 个半角字符。"
             : LayoutError is { } issue ? issue
             : !next.Valid() ? "请检查短句长度、时钟和歌词设置。" : "";
-        if (DraftHint.Length != 0) return false;
+        if (DraftHint.Length != 0)
+        {
+            NotifyDraftStatus();
+            return false;
+        }
         if (next != _draft)
         {
             _draft = next;
             _saveDraft = true;
+            _draftSaveFailed = false;
             var smooth = Settings.SmoothMusicLight;
             next.Configure(Settings);
             Settings.SmoothMusicLight = smooth;
             RefreshPages();
             UpdateChanges();
         }
+        else NotifyDraftStatus();
         return true;
     }
 
@@ -197,8 +237,10 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (_draftDirty) CaptureDraft();
         if (!_saveDraft) return;
         _saveDraft = !_haloPixelBarService.SaveDraft(_draft);
+        _draftSaveFailed = _saveDraft;
         _saveAt = Environment.TickCount64 + 5000;
         ProfileError = _haloPixelBarService.ProfileError;
+        NotifyDraftStatus();
     }
 
     private void UpdateChanges()
@@ -206,6 +248,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         _changes = _draft.ChangesFrom(_baseline);
         ChangeText = string.Join("\n", _changes);
         ChangesLabel = _changes.Length == 0 ? "" : $"{_changes.Length} 项未应用";
+        NotifyDraftStatus();
         if (_changes.Length == 0) ChangesOpen = false;
         UpdateMainAction(_connection != null, CanStopTakeover);
     }
@@ -220,13 +263,16 @@ public partial class HaloPixelBarSettingsControlViewModel
             service.Discover();
         }
         var connected = service.IsDeviceConnected;
-        _connection = service.ConnectionId;
+        var connection = service.ConnectionId;
+        // 先清旧连接的成功提示，再显示本次重连自动应用的结果。
+        if (!ReferenceEquals(_connection, connection)) ClearProfileSuccessNotice();
+        _connection = connection;
         CanStopTakeover = service.TakeoverEnabled;
         CanConfirmOriginal = service.CanConfirmOriginal;
         var baseline = service.ComparisonProfile;
         var pending = service.PendingProfile;
         if (_pending != null && pending == null && service.ConfirmedProfile == _pending)
-            ShowNotice("原音响已应用待连接方案");
+            ShowNotice("原音响已应用待连接方案", profileSuccess: true);
         if (baseline != _baseline || _pending != pending)
         {
             _baseline = baseline;
@@ -267,15 +313,24 @@ public partial class HaloPixelBarSettingsControlViewModel
         };
     }
 
-    private void ShowNotice(string text, bool layoutError = false)
+    private void ClearProfileSuccessNotice()
+    {
+        if (!_profileSuccessNotice) return;
+        _profileSuccessNotice = false;
+        Notice = "";
+    }
+
+    private void ShowNotice(string text, bool layoutError = false, bool profileSuccess = false)
     {
         _layoutErrorNotice = layoutError;
+        _profileSuccessNotice = profileSuccess;
         Notice = text;
         _noticeUntil = Environment.TickCount64 + 3600;
     }
 
     private void Ask(ConfirmKind kind, string text)
     {
+        ClearProfileSuccessNotice();
         _profileConfirmation = kind;
         _askedConnection = _connection;
         _askedDraft = _draft;
@@ -294,7 +349,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             case MainKind.Apply:
                 var error = _haloPixelBarService.ApplyProfile(_connection, _draft);
                 if (error == null) _saveDraft = false;
-                ShowNotice(error ?? "已应用到音响");
+                ShowNotice(error ?? "已应用到音响", profileSuccess: error == null);
                 break;
             case MainKind.Queue:
             case MainKind.ReplacePending:
@@ -380,7 +435,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             case ConfirmKind.Queue:
                 var error = service.QueueProfile(_askedDraft, _askedBaseline);
                 if (error == null) _saveDraft = false;
-                ShowNotice(error ?? "已安排原音响连接后应用");
+                ShowNotice(error ?? "已安排原音响连接后应用", profileSuccess: error == null);
                 break;
             case ConfirmKind.Light:
                 service.RunLightAction(_askedConnection, "切换到呼吸并跟随");
@@ -395,6 +450,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void CancelConfirm()
     {
+        ClearProfileSuccessNotice();
         _profileConfirmation = ConfirmKind.None;
         ConfirmText = "";
     }

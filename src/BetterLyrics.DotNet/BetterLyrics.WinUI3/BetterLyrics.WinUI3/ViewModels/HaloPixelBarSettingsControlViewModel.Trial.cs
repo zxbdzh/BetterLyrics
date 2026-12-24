@@ -12,7 +12,7 @@ public sealed record HaloTrialClip(int Index, string Time, string Label, string 
 
 public partial class HaloPixelBarSettingsControlViewModel
 {
-    private static readonly string[] TrialScenes = ["听歌", "间奏", "暂停", "白天", "夜间"];
+    private static readonly string[] TrialScenes = ["听歌", "间奏与尾奏", "暂停", "白天", "夜间"];
     private static readonly string[][] Clips = [HaloRehearsal.Example.Labels, HaloRehearsal.Breaks.Labels,
         ["歌词", "间奏", "纯音乐", "直接看回钟"], ["上一页", "下一页"], ["上一页", "下一页"]];
     private static readonly string[] LightClips = ["轻声", "连续四拍", "短暂静音", "换歌"];
@@ -61,7 +61,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     };
     public string TrialHeading => _auto ? "示例演示" : Following && _song != null ? "跟随播放" : "独立试调";
     public string PaneHeading => TrialPane == 1 ? "灯光 · 全局" :
-        IsTrialBreak && TargetScene == HaloScene.Instrumental ? "纯音乐设置" : TrialScenes[TrialScene] + "设置";
+        (IsTrialBreak ? LayoutScenes[(int)TargetScene] : TrialScenes[TrialScene]) + "设置";
     public string FreezeLabel => Frozen ? "继续" : "定格";
     public string AutoLabel => _auto ? "跳到下一段" : "自动演示";
     public bool IsTrialClock => TrialScene >= 3 && !_testingLight;

@@ -56,7 +56,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     {
         _rehearsal = snapshot;
         RehearsalIndex = -1;
-        RehearsalStatus = snapshot == null ? "" : !HasRehearsal ? "纯音乐试排 · 60 秒无声循环，两秒片名后按间奏设置显示。" : $"{snapshot.Labels.Length} 行 · 仅当前窗口使用";
+        RehearsalStatus = snapshot == null ? "" : !HasRehearsal ? "纯音乐试排 · 60 秒无声循环，两秒片名后按「纯音乐与暂无歌词」布局显示。" : $"{snapshot.Labels.Length} 行 · 仅当前窗口使用";
         _previewDraft = null;
         _updatingSlider = true;
         OnPropertyChanged(nameof(DemoLength));
