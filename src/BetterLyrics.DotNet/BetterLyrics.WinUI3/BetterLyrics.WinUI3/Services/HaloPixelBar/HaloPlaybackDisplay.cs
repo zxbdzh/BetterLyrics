@@ -462,16 +462,16 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     {
         var theme = settings.ClockHome.At(local.TimeOfDay);
         var scene = instrumental ? HaloScene.Instrumental : HaloScene.Gap;
-        bool customRow = Board.Get(scene) != null;
         var notice = Home.Notice(local, now, theme.Reminders, available);
-        if (customRow)
+        if (Board.Get(scene) is { } row)
         {
             var line = Board.Render(scene, local, now, notice == null ? null : Home.WaitingText, _song, positionMs, offset,
                 instrumental && DurationMs <= 0 ? double.PositiveInfinity : available, _index);
             if (line.Length > 0)
             {
                 _progressAt = positionMs;
-                ShowCaption(line, Protocol.Layout.Left, progress: true, holdPlayback: notice == null);
+                var layout = HaloLayout.IsCenteredMusic(row) ? Protocol.Layout.Center : Protocol.Layout.Left;
+                ShowCaption(line, layout, progress: true, holdPlayback: notice == null);
                 return;
             }
         }
@@ -514,8 +514,12 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     internal void ShowCaption(string text, Protocol.Layout? fixedLayout = null, bool progress = false,
         bool holdPlayback = false)
     {
-        if (!progress) _progressAt = double.NaN;
-        if (fixedLayout == Protocol.Layout.Center || holdPlayback && !progress) Home.InterruptNotice();
+        // 居中的进度行也能借列显示提醒，不能因对齐方式中断它。
+        if (!progress)
+        {
+            _progressAt = double.NaN;
+            if (fixedLayout == Protocol.Layout.Center || holdPlayback) Home.InterruptNotice();
+        }
         if (text == _caption && fixedLayout == _fixedLayout && holdPlayback == _showingPlayback) return;
         _fixedLayout = fixedLayout;
         _caption = text;

@@ -40,6 +40,54 @@ public sealed class HaloBoardTests
     }
 
     [Fact]
+    public void MusicPresetCentersTheVisibleLineWithoutMovingCustomColumns()
+    {
+        var row = HaloLayout.Preset(3);
+        var profile = HaloProfile.Default with { Layouts = new(Instrumental: row) };
+        using var screen = new HaloScreenSimulator(profile.ToSettings(), profile.ClockHome, [],
+            HaloPreviewScene.Lyrics, 0, HaloRehearsal.LongTitle);
+        screen.Board.Configure(profile, sample: true);
+        HaloScreenFrame At(int ms) => screen.RenderAt(Afternoon, ms, ms);
+
+        var memory = At(4000);
+        var waiting = At(8000);
+        Assert.Equal("00:04/03:00  CPU 18%  内存 62%", memory.Text);
+        Assert.Equal("00:08/03:00  CPU 18%  待处理 3", waiting.Text);
+        Assert.Equal((8, 8), (memory.Left, waiting.Left));
+        screen.Home.Computer = (100, 100);
+        Assert.Equal(4, At(12000).Left);
+
+        // 旧模板的进度靠左，文字相同时也必须切回原来的对齐方式。
+        var original = new HaloLayoutEdit(row).Replace(new(HaloPart.Progress, Format: 1)).Row;
+        screen.Board.Configure(profile with { Layouts = new(Instrumental: original) }, sample: true);
+        Assert.Equal(0, At(12000).Left);
+    }
+
+    [Fact]
+    public void CenteredProgressKeepsTheBorrowedReminderForFiveSeconds()
+    {
+        var profile = HaloProfile.Default with
+        {
+            ClockHome = new() { Day = new(Reminders: true) },
+            Layouts = new(Gap: HaloLayout.Preset(3))
+        };
+        using var screen = new HaloScreenSimulator(profile.ToSettings(), profile.ClockHome, [],
+            HaloPreviewScene.Lyrics, 0, HaloRehearsal.Breaks);
+        screen.Board.Configure(profile);
+        HaloScreenFrame At(int ms) => screen.RenderAt(Afternoon, ms, ms);
+
+        var memory = At(13000);
+        Assert.EndsWith("内存 62%", memory.Text);
+        screen.Home.SetPending(3, 30000);
+        var first = At(14000);
+        Assert.Equal(Protocol.Layout.Center, first.Layout);
+        Assert.Equal(memory.Left, first.Left);
+        Assert.EndsWith("CPU 18%  待处理 3", first.Text);
+        Assert.EndsWith("待处理 3", At(18999).Text);
+        Assert.EndsWith("内存 62%", At(19000).Text);
+    }
+
+    [Fact]
     public void MusicPresetFitsPeakReadingsAndKeepsElapsedTimeForLongTracks()
     {
         var home = new HaloClockHome { Computer = (100, 100) };
@@ -50,10 +98,10 @@ public sealed class HaloBoardTests
             song: new() { DurationMs = 7200000 }, position: 3661000 + ms, offset: ms);
 
         var memory = At(0);
-        Assert.StartsWith("1:01:01 ", memory);
+        Assert.StartsWith("  1:01:01 ", memory);
         Assert.EndsWith(" CPU 100%  内存 100%", memory);
         var waiting = At(4000);
-        Assert.StartsWith("1:01:05 ", waiting);
+        Assert.StartsWith("  1:01:05 ", waiting);
         Assert.EndsWith(" CPU 100% 待处理 9999", waiting);
         Assert.Equal(Protocol.LineCells, Protocol.DisplayWidth(waiting));
         Assert.True(Protocol.FitsSinglePacket(waiting));

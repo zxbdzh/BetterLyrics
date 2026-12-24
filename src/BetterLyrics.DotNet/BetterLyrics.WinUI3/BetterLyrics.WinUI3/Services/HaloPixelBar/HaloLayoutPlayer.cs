@@ -193,6 +193,8 @@ internal sealed class HaloLayoutPlayer
             if (!borrowed && text.Length > 0) state.Shown = true;
             int space = column.Width - Protocol.DisplayWidth(text);
             int align = borrowed || state.Current == null ? 0 : column.Items[state.Current.Value.Item].Align;
+            // 借用右列的提醒要和正常轮播的待处理数对齐，否则整行会跳半格。
+            if (borrowed && HaloLayout.IsCenteredMusic(row)) align = 1;
             int before = align == 2 ? space : align == 1 ? space / 2 : 0;
             line.Append(' ', before).Append(text).Append(' ', space - before);
         }

@@ -129,12 +129,16 @@ internal static partial class HaloLayout
         1 => new([new(8, [new(HaloPart.Time)]), new(12, [new(HaloPart.Cpu)]), new(12, [new(HaloPart.Memory)])]),
         2 => new([new(8, [new(HaloPart.Time)]), new(12, [new(HaloPart.Waiting, 1)]),
             new(12, [new(HaloPart.Phase)])]),
-        // 中、右列都居中，常见读数两侧各隔两格，CPU 100% 和四位待处理数仍隔一格。
-        3 => new([new(12, [new(HaloPart.Progress, Format: 1)]), new(9, [new(HaloPart.Cpu, Align: 1)]),
+        // 三列都居中，常见读数间隔两格，CPU 100% 和四位待处理数仍隔一格。
+        3 => new([new(12, [new(HaloPart.Progress, Format: 1, Align: 1)]), new(9, [new(HaloPart.Cpu, Align: 1)]),
             new(11, [new(HaloPart.Memory, Align: 1), new(HaloPart.Waiting, Align: 1)], 4, Primary: true, Alert: true)]),
         4 => new([new(16, [new(HaloPart.Time, Align: 2)]), new(1, [new(HaloPart.Space)]), new(15, [new(HaloPart.Weekday)])]),
         _ => new([new(8, [new(HaloPart.Time)]), new(6, [new(HaloPart.Weekday)]), new(8, [new(HaloPart.Date)])])
     };
+
+    // 模板没有独立 ID。只让完整的新版排版均分两端余量，旧布局和手动留白仍从左起算。
+    private static readonly HaloRow CenteredMusic = Preset(3);
+    internal static bool IsCenteredMusic(HaloRow row) => Same(row, CenteredMusic);
 
     public static string Example(HaloRow row, HaloScene scene, long elapsedMs)
     {
