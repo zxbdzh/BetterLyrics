@@ -197,6 +197,7 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         // 使用按钮自身的按压状态，键盘、触摸、移出和取消都能正确结束对比。
         _press = Compare.RegisterPropertyChangedCallback(Button.IsPressedProperty, ComparePressed);
         _miniPress = MiniCompare.RegisterPropertyChangedCallback(Button.IsPressedProperty, ComparePressed);
+        ViewModel.LayoutChanged += RefreshEditor;
         ViewModel.StartStatusPolling();
     }
     protected override void OnUnloaded()
@@ -207,6 +208,8 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         _path.Clear();
         InkTrace.Points.Clear();
         _board = null;
+        ViewModel.LayoutChanged -= RefreshEditor;
+        _drag = null;
         ViewModel.StopStatusPolling();
     }
 }

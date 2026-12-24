@@ -89,6 +89,8 @@ public partial class HaloPixelBarSettingsControlViewModel
     partial void OnClockSourceChanged(bool value)
     {
         OnPropertyChanged(nameof(ClockIndex));
+        OnPropertyChanged(nameof(OldClock));
+        OnPropertyChanged(nameof(CustomClock));
         OnPropertyChanged(nameof(ShowAddInfo));
     }
     public string SyncOffsetText => (SyncOffsetMs > 0 ? "+" : "") + SyncOffsetMs + " 毫秒";
@@ -120,6 +122,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         (MusicLight, Brightness) = (profile.MusicLight, profile.Brightness);
         LoadClockDraft(profile.ClockHome, profile.Phrases);
         LoadDesk(profile.Desk);
+        LoadLayouts(profile);
         NotifyRhythm();
         RefreshPages();
         DraftHint = "";
@@ -137,11 +140,11 @@ public partial class HaloPixelBarSettingsControlViewModel
             nameof(DayComputer) or nameof(NightComputer) or nameof(DayPhrases) or nameof(NightPhrases) or
             nameof(DayReminders) or nameof(NightReminders) or nameof(DayCenterTime) or nameof(NightCenterTime) or
             nameof(DayDesk) or nameof(NightDesk) or nameof(DayRotationSeconds) or nameof(NightRotationSeconds) or
-            nameof(ClockPhrases) or nameof(MusicLight) or nameof(Brightness) or
+            nameof(ClockPhrases) or nameof(SharePhase) or nameof(MusicLight) or nameof(Brightness) or
             nameof(CityIndex) or nameof(EventDate) or nameof(EventName) or nameof(AnnualEvent) or nameof(ShowUptime) or
             nameof(ShowBattery) or nameof(ShowHardware) or nameof(ShowPeripherals) or nameof(ShowGame) or nameof(ShowRain) or
             nameof(ShowTemperatureRange))) return;
-        if (ShowAddInfo)
+        if (ShowAddInfo && !EditingLayout)
         {
             if (e.PropertyName == nameof(CityIndex) && SelectedPlace != null) Slot3 = true;
             if (e.PropertyName == nameof(EventDate) && EventDate != null) Slot4 = true;
@@ -171,11 +174,13 @@ public partial class HaloPixelBarSettingsControlViewModel
             ScreenFollowPlayback = ScreenFollowPlayback,
             LyricMode = LyricMode, DuetAlignment = DuetAlignment, ShowCountdown = ShowCountdown,
             SyncOffsetMs = SyncOffsetMs, PauseReturnSeconds = PauseReturnSeconds, ClockStyle = ClockStyle,
+            Layouts = _layouts, SharePhase = SharePhase,
             ClockHome = Draft, Phrases = ClockPhrases, Desk = DeskDraft, Agenda = _agenda,
             MusicLight = MusicLight, FollowCover = !UseAccent, Brightness = Brightness, Rhythm = Rhythm
         };
         DraftHint = !next.ClockHome.IsValid ? "白天和夜间的开始时间不能相同。"
             : !next.Desk.Valid() ? "请检查城市和纪念日，名称最多 3 个汉字或 6 个半角字符。"
+            : LayoutError is { } issue ? issue
             : !next.Valid() ? "请检查短句长度、时钟和歌词设置。" : "";
         if (DraftHint.Length != 0) return false;
         if (next != _draft)

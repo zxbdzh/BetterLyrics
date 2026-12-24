@@ -44,7 +44,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial int TrialPane { get; set; }
     [ObservableProperty] public partial bool AddInfo { get; set; }
     [ObservableProperty] public partial bool SyncOpen { get; set; }
-    public bool ShowAddInfo => AddInfo && IsTrialClock && ShowScreenOptions && ClockSource;
+    public bool ShowAddInfo => AddInfo && (EditingLayout || IsTrialClock && ShowScreenOptions && ClockSource);
     partial void OnAddInfoChanged(bool value) => OnPropertyChanged(nameof(ShowAddInfo));
     [ObservableProperty] public partial HaloTrialClip[] TrialClips { get; set; } = [];
     private string[] ClipNames => _testingLight ? LightClips : Clips[TrialScene];
@@ -126,6 +126,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void StopTrial()
     {
         // 先停掉触发绘制的属性回调，再释放歌词快照和模拟屏。
+        EditingLayout = false;
         LabOpen = false;
         Comparing = false;
         _trial?.Dispose();
@@ -152,12 +153,13 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
         RefreshPages();
         foreach (var property in new[] { nameof(TrialHeading), nameof(PaneHeading), nameof(ShowAddInfo), nameof(IsTrialClock), nameof(IsTrialLyrics), nameof(IsTrialPause), nameof(IsTrialBreak),
-            nameof(IsTrialDay), nameof(IsTrialNight), nameof(ClockListKey), nameof(HasClips), nameof(AutoLabel), nameof(ShowScreenFollow) }) OnPropertyChanged(property);
+            nameof(IsTrialDay), nameof(IsTrialNight), nameof(ClockListKey), nameof(OldClock), nameof(CustomClock), nameof(ShowClips), nameof(HasClips), nameof(AutoLabel), nameof(ShowScreenFollow) }) OnPropertyChanged(property);
     }
 
     [RelayCommand]
     private void Follow()
     {
+        EditingLayout = false;
         _auto = _testingLight = Frozen = AddInfo = false;
         TrialScene = 0;
         TrialClip = -1;
@@ -224,6 +226,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void PickScene(string index)
     {
         if (!int.TryParse(index, out int scene) || (uint)scene >= TrialScenes.Length) return;
+        EditingLayout = false;
         TrialScene = scene;
         TrialPane = 0;
         _testingLight = false;
@@ -381,7 +384,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     {
         // 连续勾选后立刻翻页时，先用最新草稿建立轮播。
         if (_draftDirty) RenderTrial(Environment.TickCount64);
-        _trial?.Home.Next(_position, direction == "Previous");
+        _trial?.NextPage(_position, direction == "Previous");
         RenderTrial(Environment.TickCount64);
     }
 
@@ -414,7 +417,16 @@ public partial class HaloPixelBarSettingsControlViewModel
         {
             _trial?.Dispose();
             _rendered = profile;
-            _trial = new HaloScreenSimulator(profile.ToSettings(), profile.ClockHome, HaloClockHome.Lines(profile.Phrases), scene, 0, _material);
+            var settings = profile.ToSettings();
+            var clock = profile.ClockHome;
+            // 试排可以在内置钟或关闭屏幕跟随时使用，不改变真实接管开关。
+            if (EditingLayout)
+            {
+                settings.ScreenFollowPlayback = true;
+                clock = clock with { Enabled = true };
+            }
+            _trial = new HaloScreenSimulator(settings, clock, HaloClockHome.Lines(profile.Phrases), scene, 0, _material);
+            _trial.Board.Configure(profile, sample: true);
             _trial.Home.Desk = HaloScreenSimulator.ExampleDesk;
         }
         int pos = _position;
@@ -433,7 +445,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         else if (!Frozen || _trialTime == default) _trialTime = new DateTime(2025, 6, 18, IsTrialNight ? 23 : 14, IsTrialNight ? 8 : 36, 0);
         var time = _trialTime;
         // 关闭屏幕跟随时只换画面：内置钟占位照旧，灯光仍按真实播放处理。
-        if (!profile.ClockHome.Enabled && (IsTrialClock || !profile.ScreenFollowPlayback || paused >= profile.PauseReturnSeconds * 1000))
+        if (!EditingLayout && !profile.ClockHome.Enabled && (IsTrialClock || !profile.ScreenFollowPlayback || paused >= profile.PauseReturnSeconds * 1000))
             TrialFrame = new("音响内置钟", Protocol.Layout.Center);
         else TrialFrame = IsTrialClock ? _trial.Render(time, _position) : _trial.RenderAt(time, _position, pos, paused);
         TrialSource = _source;

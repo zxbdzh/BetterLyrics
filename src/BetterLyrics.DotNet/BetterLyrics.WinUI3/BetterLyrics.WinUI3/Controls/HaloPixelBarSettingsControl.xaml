@@ -7,6 +7,9 @@
     xmlns:vm="using:BetterLyrics.WinUI3.ViewModels"
     xmlns:local="using:BetterLyrics.WinUI3.Controls">
     <local:BaseUserControl.Resources>
+        <Style x:Key="HaloSelectedChip" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}" />
+        <Style x:Key="HaloInsertChip" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}" />
+        <Style x:Key="HaloPartChip" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}" />
         <Style x:Key="HaloLink" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
             <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
             <Setter Property="Padding" Value="6,3" />
@@ -24,7 +27,7 @@
                         <Button Content="停止接管" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.ShowStop, Mode=OneWay}" Command="{x:Bind ViewModel.RequestStopCommand}" />
                     </controls:WrapPanel>
                     <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" MinWidth="106" Padding="10,5"
-                            Content="{x:Bind ViewModel.MainActionText, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowMain, Mode=OneWay}" Command="{x:Bind ViewModel.RequestMainCommand}" />
+                            IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" Content="{x:Bind ViewModel.MainActionText, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowMain, Mode=OneWay}" Command="{x:Bind ViewModel.RequestMainCommand}" />
                 </Grid>
                 <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="2">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -109,7 +112,7 @@
                             </controls:WrapPanel>
                             <Button Grid.Column="1" Style="{StaticResource HaloLink}" Content="回到正在播放" Command="{x:Bind ViewModel.FollowCommand}" />
                         </Grid>
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*,Auto" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="2">
                                 <StackPanel>
                                     <Button Content="听歌" Style="{StaticResource SubtleButtonStyle}" Command="{x:Bind ViewModel.PickSceneCommand}" CommandParameter="0" Padding="6,3" MinWidth="0" />
@@ -133,6 +136,11 @@
                                 </StackPanel>
                             </StackPanel>
                             <Button Grid.Column="1" Content="{x:Bind ViewModel.AutoLabel, Mode=OneWay}" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.ShowcaseCommand}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}">
+                            <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="布局场景" x:Name="LayoutScenePicker"
+                                      ItemsSource="{x:Bind ViewModel.LayoutScenes}" SelectedIndex="{x:Bind ViewModel.LayoutIndex, Mode=TwoWay}" />
+                            <Button Grid.Column="1" Content="退出编辑" Command="{x:Bind ViewModel.ToggleLayoutCommand}" />
                         </Grid>
                         <Button x:Name="Speaker" Click="ZoomScreen" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,9" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="放大或还原点阵屏">
                             <Viewbox Stretch="Uniform" FlowDirection="LeftToRight">
@@ -186,7 +194,7 @@
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="Compare" Content="{x:Bind ViewModel.HoldLabel, Mode=OneWay}" FontSize="12" Padding="8,4" MinWidth="0" ToolTipService.ToolTip="按住对比，松开返回草稿" />
                         </Grid>
-                        <StackPanel Visibility="{x:Bind ViewModel.HasClips, Mode=OneWay}">
+                        <StackPanel Visibility="{x:Bind ViewModel.ShowClips, Mode=OneWay}">
                             <TextBlock x:Name="ClipHeader" Text="片段" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,4" />
                             <ListView x:Name="ClipRows" AutomationProperties.Name="片段" IsItemClickEnabled="True" ItemClick="SelectClip"
                                       SelectedIndex="{x:Bind ViewModel.TrialClip, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.TrialClips, Mode=OneWay}" >
@@ -226,8 +234,100 @@
                                 </ListView.ItemTemplate>
                             </ListView>
                         </StackPanel>
+                        <StackPanel Spacing="9" Margin="0,6,0,0" Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock x:Name="RowBudget" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="撤销" x:Name="UndoEdit" Tag="Undo" Click="LayoutAction" Style="{StaticResource HaloLink}" />
+                            </Grid>
+                            <controls:WrapPanel x:Name="ColumnsStrip" HorizontalSpacing="3" VerticalSpacing="5" />
+                            <TextBlock x:Name="LayoutHelp" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,5,0,0">
+                                <TextBlock Text="组件库" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="Category" Grid.Column="1" AutomationProperties.Name="组件类别" SelectionChanged="CategoryChanged" />
+                            </Grid>
+                            <controls:WrapPanel x:Name="PartsStrip" HorizontalSpacing="6" VerticalSpacing="6" />
+                            <controls:WrapPanel HorizontalSpacing="6" VerticalSpacing="5">
+                                <Button x:Name="AddPart" Content="添加到右侧" Tag="Add" Click="LayoutAction" />
+                                <Button Content="加入本列轮播" x:Name="AddToGroup" Tag="Join" Click="LayoutAction" />
+                                <Button Content="替换选中项" x:Name="ReplacePart" Tag="Replace" Click="LayoutAction" />
+                            </controls:WrapPanel>
+                            <TextBlock x:Name="LibraryHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Expander Header="模板与跨场景复制" x:Name="LayoutTemplates" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <ComboBox x:Name="PresetPicker" AutomationProperties.Name="内置模板" ItemsSource="{x:Bind ViewModel.LayoutPresets}" SelectedIndex="0" HorizontalAlignment="Stretch" />
+                                        <Button Grid.Column="1" Content="试用模板" Tag="Preset" Click="LayoutAction" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <ComboBox x:Name="CopyPicker" AutomationProperties.Name="来源场景" ItemsSource="{x:Bind ViewModel.LayoutScenes}" HorizontalAlignment="Stretch" />
+                                        <Button Grid.Column="1" Content="复制到这里" Tag="Copy" Click="LayoutAction" />
+                                    </Grid>
+                                    <controls:WrapPanel HorizontalSpacing="6" VerticalSpacing="5">
+                                        <Button Content="导入" Command="{x:Bind ViewModel.LayoutFileCommand}" CommandParameter="Import" />
+                                        <Button Content="导出" x:Name="ExportLayout" Command="{x:Bind ViewModel.LayoutFileCommand}" CommandParameter="Export" />
+                                        <Button Content="恢复原布局" x:Name="ResetLayout" Tag="Original" Click="LayoutAction" />
+                                    </controls:WrapPanel>
+                                    <TextBlock Text="复制与导出仅保留排版。外部文件需要重新绑定，权限沿用本机设置。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
                     </StackPanel>
                     <StackPanel x:Name="Options" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Grid.Row="1" Spacing="10">
+                        <StackPanel Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}" Spacing="9">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock x:Name="GroupTitle" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                <Button Grid.Column="1" x:Name="UndoPreset" Content="撤销试用" Style="{StaticResource HaloLink}" Tag="UndoPreset" Click="LayoutAction" />
+                            </Grid>
+                            <controls:WrapPanel HorizontalSpacing="5" VerticalSpacing="5">
+                                <Button x:Name="ColumnLeft" Content="左移" Tag="Left" Click="LayoutAction" />
+                                <Button x:Name="ColumnRight" Content="右移" Tag="Right" Click="LayoutAction" />
+                                <Button x:Name="RemovePart" Content="移除组件" Tag="Remove" Click="LayoutAction" />
+                            </controls:WrapPanel>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                <TextBlock Text="列宽（格）" VerticalAlignment="Center" />
+                                <NumberBox x:Name="ColumnCells" Grid.Column="1" Width="126" Minimum="1" Maximum="32" SpinButtonPlacementMode="Inline" AutomationProperties.Name="列宽（格）" ValueChanged="LayoutValueChanged" />
+                            </Grid>
+                            <StackPanel x:Name="GroupSettings" Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="轮播间隔（秒）" VerticalAlignment="Center" />
+                                    <NumberBox x:Name="ColumnInterval" Grid.Column="1" Width="126" Minimum="2" Maximum="60" SpinButtonPlacementMode="Inline" AutomationProperties.Name="轮播间隔（秒）" ValueChanged="LayoutValueChanged" />
+                                </Grid>
+                                <CheckBox Content="托盘常用组" x:Name="MainColumn" Click="LayoutAction" Tag="Primary" />
+                                <controls:WrapPanel x:Name="MembersStrip" HorizontalSpacing="4" VerticalSpacing="5" />
+                                <controls:WrapPanel HorizontalSpacing="5" VerticalSpacing="5">
+                                    <Button Content="前移" Tag="Earlier" x:Name="EarlierItem" Click="LayoutAction" />
+                                    <Button Content="后移" Tag="Later" x:Name="LaterItem" Click="LayoutAction" />
+                                    <Button Content="移出组" Tag="Split" Click="LayoutAction" />
+                                </controls:WrapPanel>
+                            </StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" x:Name="GroupTransfer" ColumnSpacing="6">
+                                <ComboBox x:Name="Destination" AutomationProperties.Name="移入轮播的目标列" HorizontalAlignment="Stretch" />
+                                <Button Grid.Column="1" Content="移入轮播" Tag="Transfer" Click="LayoutAction" />
+                            </Grid>
+                            <CheckBox Content="新增待办时借用此列" MinWidth="0" x:Name="AlertColumn" Tag="Alert" Click="LayoutAction" />
+                            <TextBlock TextWrapping="Wrap" x:Name="ItemTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Grid x:Name="ItemSettings" ColumnDefinitions="*,*" ColumnSpacing="8">
+                                <ComboBox x:Name="ItemAlign" Header="对齐" HorizontalAlignment="Stretch" SelectionChanged="LayoutSelectionChanged">
+                                    <ComboBoxItem Content="靠左" />
+                                    <ComboBoxItem Content="居中" />
+                                    <ComboBoxItem Content="靠右" />
+                                </ComboBox>
+                                <ComboBox Grid.Column="1" Header="格式" x:Name="ItemFormat" HorizontalAlignment="Stretch" SelectionChanged="LayoutSelectionChanged" />
+                            </Grid>
+                            <StackPanel x:Name="ExternalSettings" Spacing="5">
+                                <TextBlock TextWrapping="Wrap" x:Name="BindingHint" Style="{StaticResource CaptionTextBlockStyle}" />
+                                <controls:WrapPanel HorizontalSpacing="6" VerticalSpacing="4">
+                                    <Button Content="绑定 JSON" Command="{x:Bind ViewModel.LayoutFileCommand}" CommandParameter="Bind" />
+                                    <Button Content="解除绑定" x:Name="ClearBinding" Tag="Unbind" Click="LayoutAction" />
+                                </controls:WrapPanel>
+                            </StackPanel>
+                            <TextBlock x:Name="ItemHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Button Content="试用布局" Command="{x:Bind ViewModel.TryLayoutCommand}" IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" />
+                                <ToggleButton Grid.Column="1" Content="数据来源" IsChecked="{x:Bind ViewModel.AddInfo, Mode=TwoWay}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="{x:Bind ViewModel.PaneHeading, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                             <controls:Segmented Grid.Column="1" AutomationProperties.Name="调整项目" SelectedIndex="{x:Bind ViewModel.TrialPane, Mode=TwoWay}">
@@ -389,7 +489,7 @@
                                         </StackPanel>
                                         <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" AutomationProperties.Name="开唱倒数" IsOn="{x:Bind ViewModel.ShowCountdown, Mode=TwoWay}" OnContent="开" OffContent="关" />
                                     </Grid>
-                                        <TextBlock Margin="10,4,10,12" Text="前奏显示曲名，间奏和尾奏显示进度。纯音乐用曲名和进度，不显示倒数。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Margin="10,4,10,12" Text="间奏、尾奏和纯音乐可以自定义布局。开唱前最后 3 秒留给倒数。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Visibility="{x:Bind ViewModel.IsTrialPause, Mode=OneWay}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
@@ -414,7 +514,7 @@
                                             <ComboBoxItem Content="内置钟" />
                                         </ComboBox>
                                     </Grid>
-                                        <StackPanel Visibility="{x:Bind ViewModel.ClockSource, Mode=OneWay}">
+                                        <StackPanel Visibility="{x:Bind ViewModel.OldClock, Mode=OneWay}">
                                     <StackPanel Visibility="{x:Bind ViewModel.IsTrialDay, Mode=OneWay}">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5" MinHeight="42" Padding="10,3">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
@@ -451,7 +551,8 @@
                                                 <Button Content="移除" Command="{x:Bind ViewModel.MovePageCommand}" CommandParameter="Hide" />
                                             </controls:WrapPanel>
                                         </StackPanel>
-                                        <Button Margin="6,2" Content="试用新版默认" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.TryDefaultsCommand}" />
+                                        <TextBlock Margin="10,4,10,10" Visibility="{x:Bind ViewModel.CustomClock, Mode=OneWay}" Text="正在使用自定义布局，各列间隔可在「编辑布局」中调整。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    <Button Margin="6,2" Visibility="{x:Bind ViewModel.OldClock, Mode=OneWay}" Content="试用新版默认" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.TryDefaultsCommand}" />
                                     </StackPanel>
                                 </StackPanel>
                                 <StackPanel Visibility="{x:Bind ViewModel.ShowLightOptions, Mode=OneWay}">
@@ -539,10 +640,15 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                        <ToggleButton Content="更多" IsChecked="{x:Bind ViewModel.MoreOpen, Mode=TwoWay}" Padding="8,4" />
+                            <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="4">
+                                <Button Content="编辑布局" Command="{x:Bind ViewModel.ToggleLayoutCommand}" />
+                                <ToggleButton Content="更多" IsChecked="{x:Bind ViewModel.MoreOpen, Mode=TwoWay}" Padding="8,4" />
+                            </controls:WrapPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
                 <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.ShowAddInfo, Mode=OneWay}">
+                    <StackPanel Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}" Spacing="6">
                     <TextBlock Text="添加信息" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <TextBlock Text="只调整当前时段。试调使用示例读数，应用后会跳过没有数据的项目。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                     <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="4">
@@ -568,6 +674,25 @@
                     </controls:WrapPanel>
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="应用后，每 15 秒按需读取所选指标。温度和帧率需要已有的监测源。" />
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.MeterStatus, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}" Spacing="5">
+                        <TextBlock Text="数据来源 · 应用后按需读取" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <controls:WrapPanel HorizontalSpacing="16" VerticalSpacing="4">
+                            <CheckBox Content="开机时长" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowUptime, Mode=TwoWay}" />
+                            <CheckBox Content="电脑电量" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowBattery, Mode=TwoWay}" />
+                            <CheckBox Content="硬件与性能" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowHardware, Mode=TwoWay}" />
+                            <CheckBox Content="外设电量" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowPeripherals, Mode=TwoWay}" />
+                            <CheckBox Content="游戏帧率" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowGame, Mode=TwoWay}" />
+                            <CheckBox Content="今日高低温" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowTemperatureRange, Mode=TwoWay}" />
+                            <CheckBox Content="降水概率" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowRain, Mode=TwoWay}" />
+                        </controls:WrapPanel>
+                        <CheckBox Content="显示 Herdr 共享的任务阶段" IsChecked="{x:Bind ViewModel.SharePhase, Mode=TwoWay}" />
+                        <TextBlock Text="仅使用本机共享的数量和阶段，不显示会话标题或正文。新增提醒分时段设置。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                        <controls:WrapPanel HorizontalSpacing="12">
+                            <CheckBox Content="白天新增提醒" MinWidth="0" IsChecked="{x:Bind ViewModel.DayReminders, Mode=TwoWay}" />
+                            <CheckBox Content="夜间新增提醒" MinWidth="0" IsChecked="{x:Bind ViewModel.NightReminders, Mode=TwoWay}" />
+                        </controls:WrapPanel>
+                    </StackPanel>
                     <TextBox Header="本机短句" PlaceholderText="一行一条，最多约 12 个汉字。显示日期时长句分段轮换" AcceptsReturn="True"
                              TextWrapping="Wrap" MinHeight="76" MaxHeight="152" MaxLength="2048"
                              Text="{x:Bind ViewModel.ClockPhrases, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />

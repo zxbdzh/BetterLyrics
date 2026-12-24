@@ -51,7 +51,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         _agenda = items;
         AgendaStatus = $"本次会话 · {items.Length} 项";
         if (_loading) return;
-        if (items.Length > 0) Slot8 = true;
+        if (items.Length > 0 && !EditingLayout) Slot8 = true;
         MarkDraft();
     }
 
