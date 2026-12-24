@@ -17,6 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\BetterLyrics.Core\BetterLyrics.Core.csproj" />
+    <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloUpdates\*.cs" Link="HaloUpdates\%(Filename)%(Extension)" />
     <!-- 直接测试显示和灯光逻辑，只替换 HID 传输，不访问真实设备。 -->
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\Protocol.cs" Link="HaloPixelBar\Protocol.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\IHaloPixelBarDevice.cs" Link="HaloPixelBar\IHaloPixelBarDevice.cs" />
