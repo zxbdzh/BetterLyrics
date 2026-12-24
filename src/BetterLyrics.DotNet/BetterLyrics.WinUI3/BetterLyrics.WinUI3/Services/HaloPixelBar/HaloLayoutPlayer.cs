@@ -205,20 +205,40 @@ internal sealed class HaloLayoutPlayer
     {
         // 按列宽分摊额外 UTF-8 字节，避免前列变化截掉后列。含单位的读数绝不截成另一数值。
         int bytes = width * Protocol.TextByteBudget / Protocol.LineCells;
+        bool Fits(string text) => Protocol.DisplayWidth(text) <= width && Encoding.UTF8.GetByteCount(text) <= bytes;
         // 时长带小时位时，整组进度可能放不下。保留完整的已播时间，不挤占下一列。
         if (part == HaloPart.Progress && value.Length > width)
         {
             int slash = value.IndexOf('/');
             if (slash > 0) value = value[..slash].TrimEnd();
         }
-        if (Protocol.DisplayWidth(value) <= width && Encoding.UTF8.GetByteCount(value) <= bytes)
+        if (Fits(value))
         {
             pages.Add(new(index, 0, value));
             return;
         }
+        if (part == HaloPart.Weather)
+        {
+            int split = value.IndexOf(' ');
+            if (split <= 0 || split == value.Length - 1) return;
+            // 「晴 26°C」去掉间隔可放进 6 格。双字天气或负温仍超宽时按语义翻页，不拆负号或单位。
+            var compact = value.Remove(split, 1);
+            if (Fits(compact))
+                pages.Add(new(index, 0, compact));
+            else
+            {
+                var sky = value[..split];
+                var temperature = value[(split + 1)..];
+                if (Fits(sky))
+                    pages.Add(new(index, 0, sky));
+                if (Fits(temperature))
+                    pages.Add(new(index, 1, temperature));
+            }
+            return;
+        }
         if (part is HaloPart.Network or HaloPart.Disk && HaloClockHome.SplitRates(value) is { } rates)
         {
-            if (rates.All(rate => Protocol.DisplayWidth(rate) <= width && Encoding.UTF8.GetByteCount(rate) <= bytes))
+            if (rates.All(Fits))
             {
                 pages.Add(new(index, 0, rates[0]));
                 pages.Add(new(index, 1, rates[1]));

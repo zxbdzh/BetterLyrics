@@ -151,6 +151,8 @@ public sealed partial class HaloPixelBarSettingsControl
                     HaloPart.Phase => "已允许任务阶段，还需 Herdr 共享阶段。",
                     HaloPart.Space => "此列只占位置。",
                     HaloPart.External => "只读本机 JSON。过期或带数字的读数放不下时跳过。",
+                    HaloPart.Weather when group.Width < 6 => "建议至少 6 格。列宽不足时只显示能放下的天气状况或完整温度。",
+                    HaloPart.Weather => "预览为示例。天气和温度放不下时会分两页显示，未获取到天气时跳过。",
                     >= HaloPart.Weather and <= HaloPart.PeripheralBattery => "预览为示例。没有实际读数时跳过此项。",
                     _ => $"至少 {HaloLayout.Minimum(item)} 格。数值和单位整项显示。"
                 };

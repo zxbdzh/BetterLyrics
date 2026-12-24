@@ -159,6 +159,48 @@ public sealed class HaloLayoutTests
     }
 
     [Fact]
+    public void SixCellWeatherShowsInFrozenPreviewAndLiveWeekdayRotation()
+    {
+        var row = new HaloRow([
+            new(7, [new(HaloPart.Time)]), new(6, [new(HaloPart.Weekday), new(HaloPart.Weather)], 5),
+            new(7, [new(HaloPart.Date)]), new(12, [new(HaloPart.Cpu), new(HaloPart.Memory), new(HaloPart.Waiting)], 5)
+        ]);
+        var profile = HaloProfile.Default with { Layouts = new(Day: row) };
+        var home = new HaloClockHome { Desk = HaloScreenSimulator.ExampleDesk, Computer = (18, 62) };
+        var preview = new HaloBoard(home) { PreviewItem = (1, 1) };
+        preview.Configure(profile, sample: true);
+        var day = new System.DateTime(2026, 6, 18, 14, 36, 0);
+        Assert.Equal("14:36  晴26°C06/18  CPU 18%", preview.Render(HaloScene.Day, day, 0));
+
+        var live = new HaloBoard(home);
+        live.Configure(profile);
+        string At(long ms) => live.Render(HaloScene.Day, day, ms);
+        Assert.Contains("周四", At(0));
+        Assert.Contains("晴26°C06/18", At(5000));
+        Assert.Equal(1, live.VisibleItem(1));
+        Assert.Contains("周四", At(10000));
+        home.Desk = home.Desk with { Weather = null };
+        Assert.Contains("周四", At(15000));
+    }
+
+    [Theory]
+    [InlineData(10, "多云 -12°C", "多云 -12°C", "多云 -12°C")]
+    [InlineData(9, "多云 -12°C", "多云-12°C", "多云-12°C")]
+    [InlineData(6, "多云 -12°C", "多云", "-12°C")]
+    [InlineData(6, "雪 -100°C", "雪", "-100°C")]
+    [InlineData(4, "小雨 -12°C", "小雨", "小雨")]
+    [InlineData(4, "小雨 26°C", "小雨", "26°C")]
+    public void WeatherKeepsEachTemperatureIntact(int width, string value, string first, string second)
+    {
+        var row = new HaloRow([new(width, [new(HaloPart.Weather)])]);
+        var player = new HaloLayoutPlayer();
+        string At(long ms) => player.Render(row, ms, double.PositiveInfinity, _ => value);
+        Assert.Equal(first, At(0));
+        Assert.Equal(second, At(4000));
+        Assert.Equal(first, At(8000));
+    }
+
+    [Fact]
     public void SelectingAMemberOnlyOverridesTheSampleAndResumesAfterAFullPeriod()
     {
         var home = new HaloClockHome { Computer = (18, 62) };
