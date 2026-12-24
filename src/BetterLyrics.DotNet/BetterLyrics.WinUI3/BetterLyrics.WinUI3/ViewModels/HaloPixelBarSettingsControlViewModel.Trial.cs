@@ -44,7 +44,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial int TrialPane { get; set; }
     [ObservableProperty] public partial bool AddInfo { get; set; }
     [ObservableProperty] public partial bool SyncOpen { get; set; }
-    public bool ShowAddInfo => AddInfo && (EditingLayout || IsTrialClock && ShowScreenOptions && ClockSource);
+    public bool ShowAddInfo => NormalView && AddInfo && IsTrialClock && ShowScreenOptions && OldClock;
     partial void OnAddInfoChanged(bool value) => OnPropertyChanged(nameof(ShowAddInfo));
     [ObservableProperty] public partial HaloTrialClip[] TrialClips { get; set; } = [];
     private string[] ClipNames => _testingLight ? LightClips : Clips[TrialScene];
@@ -78,7 +78,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     public string HoldLabel => Comparing ? (_pending == null ? "正在看原方案" : "正在看待应用") : CompareLabel;
     public bool HasChanges => ChangesLabel.Length != 0 || DraftHint.Length > 0;
     public bool ShowChanges => ChangesOpen && HasChanges;
-    public bool ShowMain => MainActionText.Length > 0 && ConfirmText.Length == 0;
+    public bool ShowMain => NormalView && MainActionText.Length > 0 && ConfirmText.Length == 0;
     public bool ShowStop => CanStopTakeover && ConfirmText.Length == 0;
     public string ActionConfirmLabel => _profileConfirmation switch
     {
@@ -126,7 +126,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void StopTrial()
     {
         // 先停掉触发绘制的属性回调，再释放歌词快照和模拟屏。
-        EditingLayout = false;
+        WorkspaceIndex = 0;
         LabOpen = false;
         Comparing = false;
         _trial?.Dispose();
@@ -159,7 +159,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void Follow()
     {
-        EditingLayout = false;
+        WorkspaceIndex = 0;
         _auto = _testingLight = Frozen = AddInfo = false;
         TrialScene = 0;
         TrialClip = -1;
@@ -226,7 +226,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     private void PickScene(string index)
     {
         if (!int.TryParse(index, out int scene) || (uint)scene >= TrialScenes.Length) return;
-        EditingLayout = false;
+        WorkspaceIndex = 0;
         TrialScene = scene;
         TrialPane = 0;
         _testingLight = false;
@@ -398,6 +398,7 @@ public partial class HaloPixelBarSettingsControlViewModel
 
     private void RenderTrial(long now)
     {
+        if (ViewingSources) { _lastTick = now; return; }
         if (LabOpen || _to <= _from && !Following) return;
         if (Following) ReadPlayback(now);
         if (!Frozen && (!Following || _song == null))

@@ -51,7 +51,6 @@ public partial class HaloPixelBarSettingsControlViewModel
         _agenda = items;
         AgendaStatus = $"本次会话 · {items.Length} 项";
         if (_loading) return;
-        if (items.Length > 0 && !EditingLayout) Slot8 = true;
         MarkDraft();
     }
 
@@ -175,7 +174,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         TimerAction = timer?.Pause != null ? "继续" : "暂停";
         if (timer != null) TimerStatus = timer.Value.Read(now) ?? "计时结束";
         else if (TimerStatus != "请设置至少 1 秒") TimerStatus = "未计时";
-        if (ShowAddInfo)
+        if (ShowAddInfo || ViewingSources)
         {
             WeatherInfo = SelectedPlace == null ? "天气 · 请选择城市" : "天气 · " + SelectedPlace.Label;
             MeterStatus = Slot15 || Slot16 || Slot17

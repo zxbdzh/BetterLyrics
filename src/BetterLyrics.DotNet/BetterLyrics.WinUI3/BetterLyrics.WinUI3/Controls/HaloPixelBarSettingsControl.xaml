@@ -20,41 +20,83 @@
     <Grid RowDefinitions="Auto,Auto,*">
         <Border BorderThickness="0,0,0,1" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
             <StackPanel Margin="20,10" Spacing="3" MaxWidth="1280">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8">
-                        <TextBlock Text="花再 Halo PixelBar" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock Text="{x:Bind ViewModel.DeviceText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <Button Content="停止接管" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.ShowStop, Mode=OneWay}" Command="{x:Bind ViewModel.RequestStopCommand}" />
-                    </controls:WrapPanel>
-                    <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" MinWidth="106" Padding="10,5"
-                            IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" Content="{x:Bind ViewModel.MainActionText, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowMain, Mode=OneWay}" Command="{x:Bind ViewModel.RequestMainCommand}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+                    <controls:Segmented x:Name="WorkspacePicker" AutomationProperties.Name="花再设置" HorizontalAlignment="Left"
+                                        SelectedIndex="{x:Bind ViewModel.WorkspaceIndex, Mode=TwoWay}">
+                        <controls:SegmentedItem Content="控制台" />
+                        <controls:SegmentedItem Content="布局编辑" />
+                        <controls:SegmentedItem Content="数据来源" />
+                    </controls:Segmented>
+                    <Button Grid.Column="1" Content="完成" Padding="12,4" MinWidth="0" Command="{x:Bind ViewModel.SwitchWorkspaceCommand}" CommandParameter="0"
+                            ToolTipService.ToolTip="保留有效草稿，回控制台核对更改" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}" />
                 </Grid>
-                <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="2">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xE7F4;" FontSize="13" />
-                        <TextBlock Text="屏幕" FontSize="13" />
-                        <TextBlock Text="{x:Bind ViewModel.ScreenStatus, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Button Content="{x:Bind ViewModel.ScreenActionText, Mode=OneWay}" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.ScreenActionText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" Command="{x:Bind ViewModel.RunScreenCommand}" />
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xEA80;" FontSize="13" />
-                        <TextBlock Text="灯光" FontSize="13" />
-                        <TextBlock Text="{x:Bind ViewModel.LampStatus, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Button Content="{x:Bind ViewModel.LightActionText, Mode=OneWay}" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.LightActionText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" Command="{x:Bind ViewModel.RequestLightCommand}" />
-                    <ToggleButton Content="{x:Bind ViewModel.ChangesLabel, Mode=OneWay}" FontSize="12" Padding="6,2" Visibility="{x:Bind ViewModel.ChangesLabel, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" IsChecked="{x:Bind ViewModel.ChangesOpen, Mode=TwoWay}" />
-                    <TextBlock Text="{x:Bind ViewModel.Notice, Mode=OneWay}" Visibility="{x:Bind ViewModel.Notice, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" />
+                <StackPanel Spacing="3" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8">
+                            <TextBlock Text="花再 Halo PixelBar" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="{x:Bind ViewModel.DeviceText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Button Content="停止接管" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.ShowStop, Mode=OneWay}" Command="{x:Bind ViewModel.RequestStopCommand}" />
+                        </controls:WrapPanel>
+                        <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" MinWidth="106" Padding="10,5"
+                                IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" Content="{x:Bind ViewModel.MainActionText, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowMain, Mode=OneWay}" Command="{x:Bind ViewModel.RequestMainCommand}" />
+                    </Grid>
+                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="10" VerticalSpacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xE7F4;" FontSize="13" />
+                            <TextBlock Text="屏幕" FontSize="13" />
+                            <TextBlock Text="{x:Bind ViewModel.ScreenStatus, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Content="{x:Bind ViewModel.ScreenActionText, Mode=OneWay}" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.ScreenActionText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" Command="{x:Bind ViewModel.RunScreenCommand}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xEA80;" FontSize="13" />
+                            <TextBlock Text="灯光" FontSize="13" />
+                            <TextBlock Text="{x:Bind ViewModel.LampStatus, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Content="{x:Bind ViewModel.LightActionText, Mode=OneWay}" Style="{StaticResource HaloLink}" Visibility="{x:Bind ViewModel.LightActionText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" Command="{x:Bind ViewModel.RequestLightCommand}" />
+                        <ToggleButton Content="{x:Bind ViewModel.ChangesLabel, Mode=OneWay}" FontSize="12" Padding="6,2" Visibility="{x:Bind ViewModel.ChangesLabel, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" IsChecked="{x:Bind ViewModel.ChangesOpen, Mode=TwoWay}" />
+                    </controls:WrapPanel>
+                    <TextBlock Text="可以先试调。用 USB 连接音响后即可接管。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind ViewModel.DiscoverHint, Mode=OneWay}" />
+                    <controls:WrapPanel HorizontalSpacing="6" Visibility="{x:Bind ViewModel.NeedsTarget, Mode=OneWay}">
+                        <ComboBox AutomationProperties.Name="选择目标音响" ItemsSource="{x:Bind ViewModel.Targets, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.TargetIndex, Mode=TwoWay}" PlaceholderText="选择目标音响" />
+                        <Button Content="确认连接" Command="{x:Bind ViewModel.ChooseTargetCommand}" />
+                    </controls:WrapPanel>
+                    <controls:WrapPanel HorizontalSpacing="8" Visibility="{x:Bind ViewModel.ScreenDetail, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                        <TextBlock Text="{x:Bind ViewModel.ScreenDetail, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Content="确认原音响" Visibility="{x:Bind ViewModel.CanConfirmOriginal, Mode=OneWay}" Command="{x:Bind ViewModel.RequestOriginalCommand}" />
+                    </controls:WrapPanel>
+                    <TextBlock Text="{x:Bind ViewModel.LightDetail, Mode=OneWay}" Visibility="{x:Bind ViewModel.LightDetail, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ScrollViewer MaxHeight="148" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.PendingText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind ViewModel.PendingText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="取消待应用" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.CancelPendingCommand}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ShowChanges, Mode=OneWay}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="整套方案将应用以下更改" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind ViewModel.ChangeText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="放弃修改" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.RequestDiscardCommand}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ConfirmText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind ViewModel.ConfirmText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                                    <Button Content="{x:Bind ViewModel.ActionConfirmLabel, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmCommand}" />
+                                    <Button Content="取消" Command="{x:Bind ViewModel.CancelConfirmCommand}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </StackPanel>
+                <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="4" Visibility="{x:Bind ViewModel.ShowDraftTools, Mode=OneWay}">
+                    <TextBlock Text="仅在电脑预览，音响未变" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <TextBlock Text="{x:Bind ViewModel.ChangesLabel, Mode=OneWay}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Style="{StaticResource CaptionTextBlockStyle}" />
                 </controls:WrapPanel>
-                <TextBlock Text="可以先试调。用 USB 连接音响后即可接管。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind ViewModel.DiscoverHint, Mode=OneWay}" />
-                <controls:WrapPanel HorizontalSpacing="6" Visibility="{x:Bind ViewModel.NeedsTarget, Mode=OneWay}">
-                    <ComboBox AutomationProperties.Name="选择目标音响" ItemsSource="{x:Bind ViewModel.Targets, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.TargetIndex, Mode=TwoWay}" PlaceholderText="选择目标音响" />
-                    <Button Content="确认连接" Command="{x:Bind ViewModel.ChooseTargetCommand}" />
-                </controls:WrapPanel>
-                <controls:WrapPanel HorizontalSpacing="8" Visibility="{x:Bind ViewModel.ScreenDetail, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
-                    <TextBlock Text="{x:Bind ViewModel.ScreenDetail, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    <Button Content="确认原音响" Visibility="{x:Bind ViewModel.CanConfirmOriginal, Mode=OneWay}" Command="{x:Bind ViewModel.RequestOriginalCommand}" />
-                </controls:WrapPanel>
-                <TextBlock Text="{x:Bind ViewModel.LightDetail, Mode=OneWay}" Visibility="{x:Bind ViewModel.LightDetail, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="{x:Bind ViewModel.Notice, Mode=OneWay}" Visibility="{x:Bind ViewModel.Notice, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" />
                 <TextBlock Text="{x:Bind ViewModel.DraftHint, Mode=OneWay}" Visibility="{x:Bind ViewModel.DraftHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ProfileError, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
                     <StackPanel VerticalAlignment="Center">
@@ -62,32 +104,6 @@
                     </StackPanel>
                     <Button Grid.Column="1" Content="重试保存" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.RetrySaveCommand}" />
                 </Grid>
-                <ScrollViewer MaxHeight="148" VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.PendingText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind ViewModel.PendingText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="取消待应用" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.CancelPendingCommand}" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ShowChanges, Mode=OneWay}">
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="仅在草稿中" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="{x:Bind ViewModel.ChangeText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="放弃修改" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.RequestDiscardCommand}" />
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.ConfirmText, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind ViewModel.ConfirmText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                                <Button Content="{x:Bind ViewModel.ActionConfirmLabel, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.ConfirmCommand}" />
-                                <Button Content="取消" Command="{x:Bind ViewModel.CancelConfirmCommand}" />
-                            </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </ScrollViewer>
             </StackPanel>
         </Border>
         <Grid x:Name="MiniPreview" Grid.Row="1" Visibility="Collapsed" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="16,6" MaxWidth="570">
@@ -99,13 +115,13 @@
         </Grid>
         <ScrollViewer Grid.Row="2" x:Name="ContentScroll" ViewChanged="ScrollPreview" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="20,14,20,32" MaxWidth="1280" Spacing="12">
-                <Grid x:Name="Workspace" SizeChanged="ResizeWorkspace" RowDefinitions="Auto,Auto" ColumnSpacing="20">
+                <Grid x:Name="Workspace" Visibility="{x:Bind ViewModel.ShowWorkspace, Mode=OneWay}" SizeChanged="ResizeWorkspace" RowDefinitions="Auto,Auto" ColumnSpacing="20">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition x:Name="SideWidth" Width="0" />
                     </Grid.ColumnDefinitions>
                     <StackPanel x:Name="TrialPanel" Spacing="8">
-                        <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="*,Auto" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
                             <controls:WrapPanel HorizontalSpacing="8">
                                 <TextBlock Text="{x:Bind ViewModel.TrialHeading, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                                 <TextBlock Text="预览不影响音响" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
@@ -137,10 +153,9 @@
                             </StackPanel>
                             <Button Grid.Column="1" Content="{x:Bind ViewModel.AutoLabel, Mode=OneWay}" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.ShowcaseCommand}" />
                         </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}">
+                        <Grid Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}">
                             <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="布局场景" x:Name="LayoutScenePicker"
                                       ItemsSource="{x:Bind ViewModel.LayoutScenes}" SelectedIndex="{x:Bind ViewModel.LayoutIndex, Mode=TwoWay}" />
-                            <Button Grid.Column="1" Content="退出编辑" Command="{x:Bind ViewModel.ToggleLayoutCommand}" />
                         </Grid>
                         <Button x:Name="Speaker" Click="ZoomScreen" Background="Transparent" BorderThickness="0" Padding="0" Margin="0,9" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="放大或还原点阵屏">
                             <Viewbox Stretch="Uniform" FlowDirection="LeftToRight">
@@ -323,8 +338,8 @@
                             </StackPanel>
                             <TextBlock x:Name="ItemHint" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <Grid ColumnDefinitions="*,Auto">
-                                <Button Content="试用布局" Command="{x:Bind ViewModel.TryLayoutCommand}" IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" />
-                                <ToggleButton Grid.Column="1" Content="数据来源" IsChecked="{x:Bind ViewModel.AddInfo, Mode=TwoWay}" />
+                                <Button Content="重播示例" Command="{x:Bind ViewModel.TryLayoutCommand}" IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" />
+                                <Button Grid.Column="1" Content="数据来源" Command="{x:Bind ViewModel.SwitchWorkspaceCommand}" CommandParameter="2" />
                             </Grid>
                         </StackPanel>
                         <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
@@ -551,7 +566,7 @@
                                                 <Button Content="移除" Command="{x:Bind ViewModel.MovePageCommand}" CommandParameter="Hide" />
                                             </controls:WrapPanel>
                                         </StackPanel>
-                                        <TextBlock Margin="10,4,10,10" Visibility="{x:Bind ViewModel.CustomClock, Mode=OneWay}" Text="正在使用自定义布局，各列间隔可在「编辑布局」中调整。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        <TextBlock Margin="10,4,10,10" Visibility="{x:Bind ViewModel.CustomClock, Mode=OneWay}" Text="正在使用自定义布局，各列间隔可在「布局编辑」中调整。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
                                     <Button Margin="6,2" Visibility="{x:Bind ViewModel.OldClock, Mode=OneWay}" Content="试用新版默认" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.TryDefaultsCommand}" />
                                     </StackPanel>
                                 </StackPanel>
@@ -641,7 +656,7 @@
                             </StackPanel>
                         </Border>
                             <controls:WrapPanel HorizontalSpacing="8" VerticalSpacing="4">
-                                <Button Content="编辑布局" Command="{x:Bind ViewModel.ToggleLayoutCommand}" />
+                                <Button Content="编辑布局" Command="{x:Bind ViewModel.SwitchWorkspaceCommand}" CommandParameter="1" />
                                 <ToggleButton Content="更多" IsChecked="{x:Bind ViewModel.MoreOpen, Mode=TwoWay}" Padding="8,4" />
                             </controls:WrapPanel>
                         </StackPanel>
@@ -650,7 +665,7 @@
                 <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.ShowAddInfo, Mode=OneWay}">
                     <StackPanel Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}" Spacing="6">
                     <TextBlock Text="添加信息" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="只调整当前时段。试调使用示例读数，应用后会跳过没有数据的项目。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="先勾选当前时段要显示的信息，再到「数据来源」设置内容和授权。" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                     <controls:WrapPanel HorizontalSpacing="12" VerticalSpacing="4">
                         <CheckBox Content="CPU" MinWidth="0" IsChecked="{x:Bind ViewModel.Slot1, Mode=TwoWay}" />
                         <CheckBox Content="内存" MinWidth="0" IsChecked="{x:Bind ViewModel.Slot2, Mode=TwoWay}" />
@@ -674,49 +689,67 @@
                     </controls:WrapPanel>
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="应用后，每 15 秒按需读取所选指标。温度和帧率需要已有的监测源。" />
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="{x:Bind ViewModel.MeterStatus, Mode=OneWay}" />
+                        <Button Content="设置天气、短句与日程" Command="{x:Bind ViewModel.SwitchWorkspaceCommand}" CommandParameter="2" Style="{StaticResource HaloLink}" />
                     </StackPanel>
-                    <StackPanel Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}" Spacing="5">
-                        <TextBlock Text="数据来源 · 应用后按需读取" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <controls:WrapPanel HorizontalSpacing="16" VerticalSpacing="4">
-                            <CheckBox Content="开机时长" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowUptime, Mode=TwoWay}" />
-                            <CheckBox Content="电脑电量" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowBattery, Mode=TwoWay}" />
-                            <CheckBox Content="硬件与性能" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowHardware, Mode=TwoWay}" />
-                            <CheckBox Content="外设电量" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowPeripherals, Mode=TwoWay}" />
-                            <CheckBox Content="游戏帧率" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowGame, Mode=TwoWay}" />
-                            <CheckBox Content="今日高低温" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowTemperatureRange, Mode=TwoWay}" />
-                            <CheckBox Content="降水概率" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowRain, Mode=TwoWay}" />
-                        </controls:WrapPanel>
-                        <CheckBox Content="显示 Herdr 共享的任务阶段" IsChecked="{x:Bind ViewModel.SharePhase, Mode=TwoWay}" />
-                        <TextBlock Text="仅使用本机共享的数量和阶段，不显示会话标题或正文。新增提醒分时段设置。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
-                        <controls:WrapPanel HorizontalSpacing="12">
-                            <CheckBox Content="白天新增提醒" MinWidth="0" IsChecked="{x:Bind ViewModel.DayReminders, Mode=TwoWay}" />
-                            <CheckBox Content="夜间新增提醒" MinWidth="0" IsChecked="{x:Bind ViewModel.NightReminders, Mode=TwoWay}" />
-                        </controls:WrapPanel>
-                    </StackPanel>
-                    <TextBox Header="本机短句" PlaceholderText="一行一条，最多约 12 个汉字。显示日期时长句分段轮换" AcceptsReturn="True"
-                             TextWrapping="Wrap" MinHeight="76" MaxHeight="152" MaxLength="2048"
-                             Text="{x:Bind ViewModel.ClockPhrases, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               TextWrapping="Wrap" Text="只保存在本机。意外断线时，时间和短句可能停在屏上，请勿填写隐私信息。" />
-                    <TextBlock Text="{x:Bind ViewModel.WeatherInfo, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
-                        <TextBox Width="150" MaxLength="60" PlaceholderText="城市名或拼音" AutomationProperties.Name="城市名或拼音"
-                                 Text="{x:Bind ViewModel.CityQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        <Button Content="查询城市" Command="{x:Bind ViewModel.FindCityCommand}" />
-                        <ComboBox Width="245" AutomationProperties.Name="天气地点"
-                                  ItemsSource="{x:Bind ViewModel.CityNames, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.CityIndex, Mode=TwoWay}" />
+                </StackPanel>
+                <StackPanel x:Name="SourcePanel" MaxWidth="880" Spacing="10" Visibility="{x:Bind ViewModel.ViewingSources, Mode=OneWay}">
+                    <TextBlock Text="Herdr 提醒" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <CheckBox Content="显示 Herdr 共享的任务阶段" IsChecked="{x:Bind ViewModel.SharePhase, Mode=TwoWay}" />
+                    <TextBlock Text="仅使用本机共享的数量和阶段，不显示会话标题或正文。新增提醒分时段设置。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <controls:WrapPanel HorizontalSpacing="12">
+                        <CheckBox Content="白天新增提醒" MinWidth="0" IsChecked="{x:Bind ViewModel.DayReminders, Mode=TwoWay}" />
+                        <CheckBox Content="夜间新增提醒" MinWidth="0" IsChecked="{x:Bind ViewModel.NightReminders, Mode=TwoWay}" />
                     </controls:WrapPanel>
-                    <TextBlock Text="{x:Bind ViewModel.CityHint, Mode=OneWay}" TextWrapping="Wrap"
-                               Visibility="{x:Bind ViewModel.CityHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
-                               Style="{StaticResource CaptionTextBlockStyle}" />
-                    <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}">查询将发送城市名。应用地点后，显示期间约每 30 分钟按城市坐标更新。天气来自 <Hyperlink NavigateUri="https://open-meteo.com/">Open-Meteo</Hyperlink>，地名来自 <Hyperlink NavigateUri="https://www.geonames.org/">GeoNames</Hyperlink>（<Hyperlink NavigateUri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Hyperlink>）。</TextBlock>
-                    <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
-                        <CalendarDatePicker Date="{x:Bind ViewModel.EventDate, Mode=TwoWay}" PlaceholderText="选择纪念日" AutomationProperties.Name="纪念日" />
-                        <TextBox Width="150" MaxLength="6" PlaceholderText="名称，最多 3 汉字" AutomationProperties.Name="纪念日名称"
-                                 Text="{x:Bind ViewModel.EventName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        <CheckBox Content="每年重复" MinWidth="0" IsChecked="{x:Bind ViewModel.AnnualEvent, Mode=TwoWay}" />
-                        <Button Content="清除日期" Click="ClearAnniversary" />
+                    <TextBlock Text="系统与设备" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,6,0,0" />
+                    <controls:WrapPanel HorizontalSpacing="16" VerticalSpacing="4">
+                        <CheckBox Content="开机时长" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowUptime, Mode=TwoWay}" />
+                        <CheckBox Content="电脑电量" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowBattery, Mode=TwoWay}" />
+                        <CheckBox Content="硬件与性能" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowHardware, Mode=TwoWay}" />
+                        <CheckBox Content="外设电量" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowPeripherals, Mode=TwoWay}" />
+                        <CheckBox Content="游戏帧率" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowGame, Mode=TwoWay}" />
                     </controls:WrapPanel>
+                    <TextBlock Text="应用后只读取布局用到的指标。温度和帧率需已有监测源，外设电量来自系统报告。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                        <TextBlock Text="本机 JSON 文件" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="前往布局编辑" Command="{x:Bind ViewModel.SwitchWorkspaceCommand}" CommandParameter="1" Style="{StaticResource HaloLink}" />
+                    </Grid>
+                    <TextBlock Text="在布局里选中「外部数据」后绑定文件。预览使用示例，应用后才按需读取。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                    <Expander Header="天气与城市" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{x:Bind ViewModel.WeatherInfo, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                <TextBox Width="150" MaxLength="60" PlaceholderText="城市名或拼音" AutomationProperties.Name="城市名或拼音"
+                                         Text="{x:Bind ViewModel.CityQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button Content="查询城市" Command="{x:Bind ViewModel.FindCityCommand}" />
+                                <ComboBox Width="245" AutomationProperties.Name="天气地点"
+                                          ItemsSource="{x:Bind ViewModel.CityNames, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.CityIndex, Mode=TwoWay}" />
+                            </controls:WrapPanel>
+                            <TextBlock Text="{x:Bind ViewModel.CityHint, Mode=OneWay}" TextWrapping="Wrap"
+                                       Visibility="{x:Bind ViewModel.CityHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
+                                       Style="{StaticResource CaptionTextBlockStyle}" />
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}">查询将发送城市名。应用地点后，显示期间约每 30 分钟按城市坐标更新。天气来自 <Hyperlink NavigateUri="https://open-meteo.com/">Open-Meteo</Hyperlink>，地名来自 <Hyperlink NavigateUri="https://www.geonames.org/">GeoNames</Hyperlink>（<Hyperlink NavigateUri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Hyperlink>）。</TextBlock>
+                            <controls:WrapPanel HorizontalSpacing="16">
+                                <CheckBox Content="今日高低温" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowTemperatureRange, Mode=TwoWay}" />
+                                <CheckBox Content="降水概率" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowRain, Mode=TwoWay}" />
+                            </controls:WrapPanel>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="短句与纪念日" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <StackPanel Spacing="8">
+                            <TextBox Header="本机短句" PlaceholderText="一行一条，最多约 12 个汉字。显示日期时长句分段轮换" AcceptsReturn="True"
+                                     TextWrapping="Wrap" MinHeight="76" MaxHeight="152" MaxLength="2048"
+                                     Text="{x:Bind ViewModel.ClockPhrases, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       TextWrapping="Wrap" Text="只保存在本机。意外断线时，时间和短句可能停在屏上，请勿填写隐私信息。" />
+                            <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
+                                <CalendarDatePicker Date="{x:Bind ViewModel.EventDate, Mode=TwoWay}" PlaceholderText="选择纪念日" AutomationProperties.Name="纪念日" />
+                                <TextBox Width="150" MaxLength="6" PlaceholderText="名称，最多 3 汉字" AutomationProperties.Name="纪念日名称"
+                                         Text="{x:Bind ViewModel.EventName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <CheckBox Content="每年重复" MinWidth="0" IsChecked="{x:Bind ViewModel.AnnualEvent, Mode=TwoWay}" />
+                                <Button Content="清除日期" Click="ClearAnniversary" />
+                            </controls:WrapPanel>
+                        </StackPanel>
+                    </Expander>
                     <Expander Header="导入本地日程" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                         <StackPanel Spacing="8">
                             <TextBlock Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Text="导入或清除先改草稿，应用后才更新轮播。只在本次会话保留未来 31 天的日程，文件上限 512 KB。默认隐藏标题。" />

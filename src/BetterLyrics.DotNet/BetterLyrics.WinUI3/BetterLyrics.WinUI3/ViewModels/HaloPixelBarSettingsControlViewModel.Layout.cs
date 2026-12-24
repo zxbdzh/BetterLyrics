@@ -20,10 +20,14 @@ public partial class HaloPixelBarSettingsControlViewModel
     private readonly List<(HaloScene Scene, HaloRow? Row, bool Trial)> _history = [];
     internal HaloLayoutEdit Editor { get; private set; } = null!;
     internal event Action? LayoutChanged;
-    [ObservableProperty] public partial bool EditingLayout { get; set; }
     [ObservableProperty] public partial bool SharePhase { get; set; }
-    public bool NormalView => !EditingLayout;
-    public bool ShowClips => HasClips && !EditingLayout;
+    private int _workspaceIndex;
+    public bool NormalView => WorkspaceIndex == 0;
+    public bool ShowDraftTools => !NormalView;
+    public bool EditingLayout => WorkspaceIndex == 1;
+    public bool ViewingSources => WorkspaceIndex == 2;
+    public bool ShowWorkspace => !ViewingSources;
+    public bool ShowClips => HasClips && NormalView;
     public bool OldClock => ClockSource && _layouts.Get(IsTrialNight ? HaloScene.Night : HaloScene.Day) == null;
     public bool CustomClock => ClockSource && !OldClock;
     public string[] LayoutScenes { get; } = ["白天", "夜间", "间奏与尾奏", "纯音乐与暂无歌词"];
@@ -73,38 +77,56 @@ public partial class HaloPixelBarSettingsControlViewModel
         if (EditingLayout) LayoutChanged?.Invoke();
     }
 
-    partial void OnEditingLayoutChanged(bool value)
+    public int WorkspaceIndex
     {
-        OnPropertyChanged(nameof(NormalView));
-        OnPropertyChanged(nameof(ShowClips));
-        OnPropertyChanged(nameof(ShowAddInfo));
-        _rendered = null;
+        get => _workspaceIndex;
+        set
+        {
+            if (value is < 0 or > 2 || value == _workspaceIndex) return;
+            bool resume = ViewingSources && Editor != null;
+            CancelConfirm();
+            MoreOpen = LabOpen = AddInfo = Comparing = false;
+            _workspaceIndex = value;
+            _rendered = null;
+            foreach (var name in new[] { nameof(WorkspaceIndex), nameof(NormalView), nameof(ShowDraftTools), nameof(EditingLayout),
+                nameof(ViewingSources), nameof(ShowWorkspace), nameof(ShowClips), nameof(ShowAddInfo), nameof(ShowMain) })
+                OnPropertyChanged(name);
+
+            if (EditingLayout)
+            {
+                // 临时查看数据授权后回到同一项，保留定格位置。
+                if (resume)
+                {
+                    RefreshLayout();
+                    RenderTrial(Environment.TickCount64);
+                }
+                else OpenLayout(TrialScene switch
+                {
+                    4 => HaloScene.Night, 1 when TrialClip == 3 => HaloScene.Instrumental,
+                    1 or 0 => HaloScene.Gap, _ => HaloScene.Day
+                });
+            }
+            else if (NormalView)
+            {
+                Editor = null!;
+                if (_statusTimer == null) return;
+                UpdateTrialControls();
+                RenderTrial(Environment.TickCount64);
+                ChangesOpen = HasChanges;
+            }
+        }
     }
 
     [RelayCommand]
-    private void ToggleLayout()
+    private void SwitchWorkspace(string index)
     {
-        if (!EditingLayout)
-        {
-            MoreOpen = AddInfo = false;
-            OpenLayout(TrialScene switch
-            {
-                4 => HaloScene.Night, 1 when TrialClip == 3 => HaloScene.Instrumental,
-                1 or 0 => HaloScene.Gap, _ => HaloScene.Day
-            });
-            return;
-        }
-        EditingLayout = false;
-        AddInfo = false;
-        UpdateTrialControls();
-        RenderTrial(Environment.TickCount64);
+        if (int.TryParse(index, out var value)) WorkspaceIndex = value;
     }
 
     private void OpenLayout(HaloScene scene)
     {
         _scene = scene;
         Editor = new(Editable(scene));
-        EditingLayout = true;
         OnPropertyChanged(nameof(LayoutIndex));
         RefreshLayout();
         TryLayout();

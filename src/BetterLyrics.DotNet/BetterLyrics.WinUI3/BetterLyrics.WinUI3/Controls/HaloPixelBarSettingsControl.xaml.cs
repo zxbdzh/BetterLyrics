@@ -50,8 +50,17 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
 
     private void ScrollPreview(object sender, ScrollViewerViewChangedEventArgs e)
     {
+        if (ViewModel.ViewingSources) { MiniPreview.Visibility = Visibility.Collapsed; return; }
         var bottom = Speaker.TransformToVisual(TrialPanel).TransformPoint(new(0, Speaker.ActualHeight)).Y;
         MiniPreview.Visibility = ContentScroll.VerticalOffset > bottom + 14 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void WorkspaceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(ViewModel.WorkspaceIndex)) return;
+        MiniPreview.Visibility = Visibility.Collapsed;
+        ContentScroll.ChangeView(null, 0, null, true);
+        _drag = null;
     }
 
     private void ZoomScreen(object sender, RoutedEventArgs e)
@@ -197,6 +206,7 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         // 使用按钮自身的按压状态，键盘、触摸、移出和取消都能正确结束对比。
         _press = Compare.RegisterPropertyChangedCallback(Button.IsPressedProperty, ComparePressed);
         _miniPress = MiniCompare.RegisterPropertyChangedCallback(Button.IsPressedProperty, ComparePressed);
+        ViewModel.PropertyChanged += WorkspaceChanged;
         ViewModel.LayoutChanged += RefreshEditor;
         ViewModel.StartStatusPolling();
     }
@@ -208,6 +218,7 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
         _path.Clear();
         InkTrace.Points.Clear();
         _board = null;
+        ViewModel.PropertyChanged -= WorkspaceChanged;
         ViewModel.LayoutChanged -= RefreshEditor;
         _drag = null;
         ViewModel.StopStatusPolling();

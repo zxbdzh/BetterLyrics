@@ -144,12 +144,6 @@ public partial class HaloPixelBarSettingsControlViewModel
             nameof(CityIndex) or nameof(EventDate) or nameof(EventName) or nameof(AnnualEvent) or nameof(ShowUptime) or
             nameof(ShowBattery) or nameof(ShowHardware) or nameof(ShowPeripherals) or nameof(ShowGame) or nameof(ShowRain) or
             nameof(ShowTemperatureRange))) return;
-        if (ShowAddInfo && !EditingLayout)
-        {
-            if (e.PropertyName == nameof(CityIndex) && SelectedPlace != null) Slot3 = true;
-            if (e.PropertyName == nameof(EventDate) && EventDate != null) Slot4 = true;
-            if (e.PropertyName == nameof(ClockPhrases) && !string.IsNullOrWhiteSpace(ClockPhrases)) Slot7 = true;
-        }
         MarkDraft();
     }
 
@@ -288,7 +282,7 @@ public partial class HaloPixelBarSettingsControlViewModel
     [RelayCommand]
     private void RequestMain()
     {
-        if (!CaptureDraft()) return;
+        if (!NormalView || !CaptureDraft()) return;
         var kind = _mainKind;
         switch (kind)
         {
