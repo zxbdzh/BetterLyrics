@@ -76,7 +76,8 @@ public partial class HaloPixelBarSettingsControlViewModel
             var missing = slots.Select(u => HaloLayout.MissingSource(u.Slot.Item, desk, SharePhase, ClockPhrases, _agenda.Length))
                 .OfType<string>().Distinct().ToArray();
             var usage = scenes.Count == 0 ? "未使用" : string.Join("、", scenes);
-            if (missing.Length > 0 && source != HaloSource.External) status = string.Join("、", missing);
+            if (missing.Length > 0)
+                status = source == HaloSource.External ? $"{status} · {missing[0]}" : string.Join("、", missing);
             return new(name, status, usage, action, missing.Length > 0) { Source = source };
         }
 

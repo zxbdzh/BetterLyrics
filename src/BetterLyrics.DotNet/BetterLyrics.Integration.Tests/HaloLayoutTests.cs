@@ -37,24 +37,35 @@ public sealed class HaloLayoutTests
     [Fact]
     public void SourceHintsDistinguishSeparatePermissionsAndMissingConfiguration()
     {
-        var desk = new HaloDeskOptions(Hardware: true);
+        var desk = new HaloDeskOptions();
         string? Missing(HaloPart part) => HaloLayout.MissingSource(new(part), desk, false, "", 0);
         Assert.Null(Missing(HaloPart.Cpu));
+        foreach (var part in new[] { HaloPart.Network, HaloPart.Disk, HaloPart.Gpu, HaloPart.VideoMemory, HaloPart.CpuTemperature, HaloPart.GpuTemperature })
+            Assert.Contains("开启「硬件与性能」", Missing(part));
+        Assert.False(desk.Hardware);
+        Assert.Contains("开启「开机时长」", Missing(HaloPart.Uptime));
+        Assert.Contains("开启「电脑电量」", Missing(HaloPart.Battery));
+        desk = desk with { Hardware = true };
         Assert.Null(Missing(HaloPart.Gpu));
-        Assert.NotNull(Missing(HaloPart.Fps));
-        Assert.NotNull(Missing(HaloPart.Controller));
-        Assert.NotNull(Missing(HaloPart.Phase));
+        Assert.Contains("开启「游戏帧率」", Missing(HaloPart.Fps));
+        Assert.Contains("开启「外设电量」", Missing(HaloPart.Controller));
+        Assert.Contains("开启「外设电量」", Missing(HaloPart.PeripheralBattery));
+        Assert.Contains("显示 Herdr 共享的任务阶段", Missing(HaloPart.Phase));
         Assert.Null(Missing(HaloPart.Waiting));
-        Assert.NotNull(Missing(HaloPart.Phrase));
-        Assert.NotNull(Missing(HaloPart.Agenda));
-        Assert.NotNull(Missing(HaloPart.Rain));
+        Assert.Contains("本机短句", Missing(HaloPart.Phrase));
+        Assert.Contains("导入 ICS", Missing(HaloPart.Agenda));
+        Assert.Contains("天气地点", Missing(HaloPart.Rain));
         desk = desk with { Game = true, Peripherals = true, Place = new("上海", 31, 121),
             MeterPlan = new(Hidden: 1 << (int)HaloMeter.Gpu) };
-        Assert.NotNull(Missing(HaloPart.Gpu));
+        Assert.Contains("恢复这些指标", Missing(HaloPart.Gpu));
         Assert.Null(Missing(HaloPart.Fps));
         Assert.Null(Missing(HaloPart.Controller));
         Assert.Null(Missing(HaloPart.Weather));
-        Assert.NotNull(Missing(HaloPart.Rain));
+        Assert.Contains("开启「降水概率」", Missing(HaloPart.Rain));
+        Assert.Contains("开启「今日高低温」", Missing(HaloPart.Range));
+        desk = desk with { MeterPlan = new(), Rain = true, TemperatureRange = true, Uptime = true, Battery = true };
+        foreach (var part in new[] { HaloPart.Gpu, HaloPart.Rain, HaloPart.Range, HaloPart.Uptime, HaloPart.Battery })
+            Assert.Null(Missing(part));
     }
 
     [Fact]

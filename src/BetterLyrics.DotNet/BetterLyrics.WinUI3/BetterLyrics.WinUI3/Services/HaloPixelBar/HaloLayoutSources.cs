@@ -41,18 +41,25 @@ internal static partial class HaloLayout
     // 预览只有样例。这里只判断配置前提，不能拿样例、文件名或开关作为读数正常的证明。
     internal static string? MissingSource(HaloItem item, HaloDeskOptions desk, bool sharePhase, string phrases, int meetings) => item.Part switch
     {
-        HaloPart.Phase when !sharePhase => "未开启任务阶段",
-        HaloPart.Uptime when !desk.Uptime => "未允许：开机时长",
-        HaloPart.Battery when !desk.Battery => "未允许：电脑电量",
-        HaloPart.Weather or HaloPart.Range or HaloPart.Rain when desk.Place == null => "未选择城市",
-        HaloPart.Range when !desk.TemperatureRange => "未开启今日高低温",
-        HaloPart.Rain when !desk.Rain => "未开启降水概率",
-        HaloPart.Event when desk.Anniversary == null => "未设置纪念日",
-        HaloPart.Phrase when string.IsNullOrWhiteSpace(phrases) => "未填写短句",
-        HaloPart.Agenda when meetings == 0 => "未导入日程",
-        HaloPart.External when item.Path == null => "未绑定 JSON",
+        HaloPart.Phase when !sharePhase => "开启「显示 Herdr 共享的任务阶段」",
+        HaloPart.Uptime when !desk.Uptime => "开启「开机时长」",
+        HaloPart.Battery when !desk.Battery => "开启「电脑电量」",
+        HaloPart.Weather or HaloPart.Range or HaloPart.Rain when desk.Place == null => "查询城市并选择「天气地点」",
+        HaloPart.Range when !desk.TemperatureRange => "开启「今日高低温」",
+        HaloPart.Rain when !desk.Rain => "开启「降水概率」",
+        HaloPart.Event when desk.Anniversary == null => "选择纪念日",
+        HaloPart.Phrase when string.IsNullOrWhiteSpace(phrases) => "填写「本机短句」",
+        HaloPart.Agenda when meetings == 0 => "点「导入 ICS」（仅本次会话）",
+        HaloPart.External when item.Path == null => "选择 JSON 文件",
+        >= HaloPart.Network and <= HaloPart.PeripheralBattery when desk.MeterPlan?.Includes((HaloMeter)(item.Part - HaloPart.Network)) == false
+            => $"{Label(item.Part)}：点「恢复这些指标」",
         >= HaloPart.Network and <= HaloPart.PeripheralBattery when !desk.Allows((HaloMeter)(item.Part - HaloPart.Network))
-            => $"未允许：{Label(item.Part)}",
+            => item.Part switch
+            {
+                HaloPart.Fps => "开启「游戏帧率」",
+                HaloPart.Controller or HaloPart.PeripheralBattery => $"{Label(item.Part)}：开启「外设电量」",
+                _ => $"{Label(item.Part)}：开启「硬件与性能」"
+            },
         _ => null
     };
 }
