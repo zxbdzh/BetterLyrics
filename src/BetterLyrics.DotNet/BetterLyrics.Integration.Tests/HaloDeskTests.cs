@@ -87,6 +87,23 @@ public class HaloDeskTests
     }
 
     [Fact]
+    public async Task CitySearchRetriesOnlyMissingCityNamesWithASuffix()
+    {
+        var queries = new List<string>();
+        Task<HaloPlace[]> Search(string name, CancellationToken token)
+        {
+            queries.Add(name);
+            return Task.FromResult<HaloPlace[]>(name is "广州" or "北京市" ? [new(name, 30, 110)] : []);
+        }
+
+        Assert.Equal("广州", Assert.Single(await HaloWeather.SearchAsync("广州市", default, Search)).Label);
+        Assert.Equal("北京市", Assert.Single(await HaloWeather.SearchAsync("北京市", default, Search)).Label);
+        Assert.Empty(await HaloWeather.SearchAsync("沙市", default, Search));
+        Assert.Empty(await HaloWeather.SearchAsync("未知地点", default, Search));
+        Assert.Equal(["广州市", "广州", "北京市", "沙市", "未知地点"], queries);
+    }
+
+    [Fact]
     public void OnlyValidPlacesAndRecentWeatherAppear()
     {
         var places = HaloWeather.ParsePlaces("""{"results":[{"name":"bad","latitude":91,"longitude":1},{"name":"温州","admin1":"浙江","latitude":27,"longitude":120}]}""");

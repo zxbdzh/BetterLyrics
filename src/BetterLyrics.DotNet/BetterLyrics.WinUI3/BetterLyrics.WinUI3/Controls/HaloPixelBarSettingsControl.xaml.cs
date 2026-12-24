@@ -142,6 +142,8 @@ public sealed partial class HaloPixelBarSettingsControl : BaseUserControl
             if (child is StackPanel) child.Visibility = child == panel ? Visibility.Visible : Visibility.Collapsed;
         SourceHeading.Text = Array.Find(vm.SourceRows, r => r.Source == source)!.Name;
         SourceDetail.Visibility = Visibility.Visible;
+        // 先计算展开后的滚动范围，否则小窗首次点击会按折叠时的高度定位。
+        ContentScroll.UpdateLayout();
         SourceDetail.StartBringIntoView();
     }
 

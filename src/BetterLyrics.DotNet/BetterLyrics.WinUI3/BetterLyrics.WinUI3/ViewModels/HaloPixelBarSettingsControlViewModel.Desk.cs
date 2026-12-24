@@ -123,7 +123,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             if (token.IsCancellationRequested || CityQuery.Trim() != name) { CityHint = ""; return; }
             if (results.Length == 0) { CityHint = "未找到地点，可试试拼音。"; return; }
             SetCities(results, SelectedPlace);
-            CityHint = "选择城市后，应用方案才会在音响上显示天气。";
+            CityHint = $"找到 {results.Length} 个地点。请从下拉框选择城市，确认布局中已添加天气，再到控制台应用。";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { CityHint = ""; }
         catch (Exception) { CityHint = "暂时无法查询，已保留原有设置。"; }

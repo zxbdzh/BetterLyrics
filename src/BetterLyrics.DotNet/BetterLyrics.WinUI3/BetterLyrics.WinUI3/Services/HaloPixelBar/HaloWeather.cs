@@ -17,9 +17,20 @@ internal sealed record HaloWeather(long At, string Caption, int? Rain = null, st
 
     public bool Fresh(long utc) => At > 0 && At >= utc - 5400 && At <= utc + 300;
 
-    public static async Task<HaloPlace[]> SearchAsync(string name, CancellationToken token)
+    public static async Task<HaloPlace[]> SearchAsync(string name, CancellationToken token,
+        Func<string, CancellationToken, Task<HaloPlace[]>>? search = null)
     {
         if (name.Length is < 2 or > 60) return [];
+        search ??= SearchPlacesAsync;
+        var places = await search(name, token).ConfigureAwait(false);
+        // 部分中文地名只收录简称。完整地名优先，避免把「沙市」等短地名截断。
+        if (places.Length != 0 || name.Length < 3 || name[^1] != '市') return places;
+        token.ThrowIfCancellationRequested();
+        return await search(name[..^1], token).ConfigureAwait(false);
+    }
+
+    private static async Task<HaloPlace[]> SearchPlacesAsync(string name, CancellationToken token)
+    {
         var url = "https://geocoding-api.open-meteo.com/v1/search?count=8&language=zh&name=" + Uri.EscapeDataString(name);
         return ParsePlaces(await Http.GetStringAsync(url, token).ConfigureAwait(false));
     }
