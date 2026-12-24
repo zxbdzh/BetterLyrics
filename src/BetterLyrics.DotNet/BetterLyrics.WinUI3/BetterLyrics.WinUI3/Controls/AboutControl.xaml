@@ -135,12 +135,13 @@
                                 </controls:SettingsCard.Header>
                                 <Button
                                     x:Name="CheckUpdateButton"
+                                    Visibility="{x:Bind IsStoreChannel, Converter={StaticResource BoolToVisibilityConverter}}"
                                     x:Uid="AboutControlCheckUpdate"
                                     Command="{x:Bind ViewModel.CheckAppUpdateCommand}" />
                             </controls:SettingsCard>
                         </controls:SettingsExpander.Items>
                         <controls:SettingsExpander.ItemsHeader>
-                            <Grid>
+                            <Grid Visibility="{x:Bind IsStoreChannel, Converter={StaticResource BoolToVisibilityConverter}}">
                                 <InfoBar
                                     x:Uid="AboutControlUpToDate"
                                     IsClosable="False"
@@ -172,6 +173,9 @@
                             </Grid>
                         </controls:SettingsExpander.ItemsHeader>
                     </controls:SettingsExpander>
+                    <uc:HaloUpdateControl
+                        DataContext="{x:Bind HaloUpdates}"
+                        Visibility="{x:Bind IsStoreChannel, Converter={StaticResource BoolNegationToVisibilityConverter}}" />
 
                     <Grid Margin="0,-4,0,0" Style="{StaticResource CardGridStyle}">
                         <Grid.Resources>

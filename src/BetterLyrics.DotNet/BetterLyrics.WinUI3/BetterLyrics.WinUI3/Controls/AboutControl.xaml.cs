@@ -3,6 +3,7 @@ using BetterLyrics.Core.Interfaces.Services;
 using BetterLyrics.Core.ViewModels;
 using BetterLyrics.WinUI3.Helpers;
 using BetterLyrics.WinUI3.Models;
+using BetterLyrics.WinUI3.Services;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -41,6 +42,9 @@ public sealed partial class AboutControl : BaseUserControl
     };
 
     public AboutControlViewModel ViewModel => (AboutControlViewModel)DataContext;
+    public HaloUpdateController? HaloUpdates { get; } =
+        (Ioc.Default.GetRequiredService<IAppUpdateService>() as AppUpdateService)?.Halo;
+    public bool IsStoreChannel => HaloUpdates == null;
 
     public AboutControl()
     {

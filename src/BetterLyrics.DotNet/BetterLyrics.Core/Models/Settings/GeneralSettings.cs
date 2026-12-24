@@ -101,6 +101,12 @@ public partial class GeneralSettings : ObservableObject
     [ObservableProperty]
     public partial DateTime LastAppUpateCheckDateTime { get; set; } = DateTime.Now;
 
+    [ObservableProperty] public partial bool HaloAutoCheck { get; set; } = true;
+    [ObservableProperty] public partial bool HaloAutoDownload { get; set; } = true;
+    [ObservableProperty] public partial bool HaloInstallOnExit { get; set; } = true;
+    [ObservableProperty] public partial int HaloUpdateSource { get; set; }
+    [ObservableProperty] public partial string HaloUpdateMirror { get; set; } = string.Empty;
+
     [ObservableProperty]
     public partial bool ShowNowPlayingNotification { get; set; } = false;
 

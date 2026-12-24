@@ -1,0 +1,59 @@
+<UserControl
+    x:Class="BetterLyrics.WinUI3.Controls.HaloUpdateControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls">
+    <StackPanel Spacing="4">
+        <Border Padding="16,12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+            <StackPanel Spacing="8">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Text="花再版更新" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                   AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="检查更新" Click="Check_Click"
+                            Visibility="{Binding Busy, Converter={StaticResource BoolNegationToVisibilityConverter}}" />
+                    <Button Grid.Column="1" Content="取消" Click="Cancel_Click"
+                            Visibility="{Binding Busy, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </Grid>
+                <ProgressBar Value="{Binding Progress}" Maximum="100"
+                             AutomationProperties.Name="下载进度" IsIndeterminate="{Binding Indeterminate}"
+                             Visibility="{Binding Busy, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Button Content="下载更新" Click="Download_Click" Style="{StaticResource AccentButtonStyle}"
+                        Visibility="{Binding CanDownload, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Expander Header="更新内容" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          Visibility="{Binding HasNotes, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                </Expander>
+            </StackPanel>
+        </Border>
+        <controls:SettingsCard Header="自动检查更新" Description="启动时及运行期间每 8 小时检查一次">
+            <ToggleSwitch IsOn="{Binding Settings.HaloAutoCheck, Mode=TwoWay}" AutomationProperties.Name="自动检查更新" />
+        </controls:SettingsCard>
+        <controls:SettingsCard Header="自动下载" Description="发现新版本后在后台下载">
+            <ToggleSwitch IsOn="{Binding Settings.HaloAutoDownload, Mode=TwoWay}" AutomationProperties.Name="自动下载" />
+        </controls:SettingsCard>
+        <controls:SettingsCard Header="退出时安装" Description="仅在退出应用后安装已验证的更新">
+            <ToggleSwitch IsOn="{Binding Settings.HaloInstallOnExit, Mode=TwoWay}" AutomationProperties.Name="退出时安装" />
+        </controls:SettingsCard>
+        <controls:SettingsCard Header="下载源" Description="{Binding SourceHint}">
+            <ComboBox SelectedIndex="{Binding Settings.HaloUpdateSource, Mode=TwoWay}" MinWidth="132"
+                      IsEnabled="{Binding Busy, Converter={StaticResource BoolNegationConverter}}"
+                      AutomationProperties.Name="下载源">
+                <ComboBoxItem Content="自动选择" />
+                <ComboBoxItem Content="仅 GitHub" />
+                <ComboBoxItem Content="自定义镜像" />
+            </ComboBox>
+        </controls:SettingsCard>
+        <TextBox Header="镜像前缀" PlaceholderText="https://gh-proxy.com/" Margin="16,6,16,8"
+                 Text="{Binding Settings.HaloUpdateMirror, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding Busy, Converter={StaticResource BoolNegationConverter}}"
+                 Visibility="{Binding Custom, Converter={StaticResource BoolToVisibilityConverter}}" />
+    </StackPanel>
+</UserControl>

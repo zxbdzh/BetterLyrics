@@ -20,7 +20,8 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
     private readonly IAppUIThreadProvider _appUIThreadProvider;
     private readonly ILocalizationService _localizationService;
     private readonly ISettingsService _settingsService;
-    private readonly StoreContext _storeContext;
+    private readonly StoreContext? _storeContext;
+    public HaloUpdateController? Halo { get; }
     private CancellationTokenSource? _cts;
 
     [ObservableProperty] public partial AppUpdateStatus AppUpdateStatus { get; set; } = AppUpdateStatus.ErrorOccured;
@@ -35,11 +36,17 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
         _localizationService = localizationService;
         _settingsService = settingsService;
         _appUIThreadProvider = appUIThreadProvider;
-        _storeContext = StoreContext.GetDefault();
+        Halo = HaloUpdateController.Create(settingsService.AppSettings.GeneralSettings);
+        if (Halo == null) _storeContext = StoreContext.GetDefault();
     }
 
     public void StartDailyCheck()
     {
+        if (Halo != null)
+        {
+            _appUIThreadProvider.Execute(() => _ = Halo.StartAsync());
+            return;
+        }
         StopDailyCheck();
         _cts = new CancellationTokenSource();
 
@@ -48,6 +55,11 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
 
     public async Task UpdateAvailabilityAsync()
     {
+        if (Halo != null)
+        {
+            await Halo.CheckAsync();
+            return;
+        }
         await Task.Delay(Time.WaitingDuration);
 
         var appUpdateStatus = AppUpdateStatus.ErrorOccured;
@@ -57,7 +69,7 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
 #else
             try
             {
-                var packages = await _storeContext.GetAppAndOptionalStorePackageUpdatesAsync();
+                var packages = await _storeContext!.GetAppAndOptionalStorePackageUpdatesAsync();
                 if (packages != null && packages.Count > 0)
                 {
                     appUpdateStatus = AppUpdateStatus.NewAvailable;
@@ -99,6 +111,9 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
     public void Dispose()
     {
         StopDailyCheck();
+        // 此单例随应用容器释放，关闭设置页或缩到托盘不会触发安装。
+        Halo?.OnExit();
+        Halo?.Dispose();
         GC.SuppressFinalize(this);
     }
 
