@@ -1,6 +1,7 @@
 using BetterLyrics.Core.Models.Settings;
 using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using Xunit;
 
@@ -31,7 +32,7 @@ public sealed class HaloLayoutTests
         var changed = split.MoveColumn(3).Replace(new(HaloPart.Waiting));
         Assert.Equal(HaloPart.Waiting, changed.Row.Columns[2].Items[0].Part);
         Assert.Equal(HaloPart.Memory, changed.Row.Columns[1].Items[0].Part);
-        Assert.Contains("11 格", HaloLayout.Error(changed.Row, HaloScene.Day));
+        Assert.Null(HaloLayout.Error(changed.Row, HaloScene.Day));
         changed = changed.Update(changed.Group with { Width = 12 });
         Assert.Null(HaloLayout.Error(changed.Row, HaloScene.Day));
         Assert.True(HaloLayout.Same(original, HaloLayout.Preset(1)));
@@ -51,9 +52,41 @@ public sealed class HaloLayoutTests
         Assert.False(chosen.Row.Columns[2].Primary);
         Assert.False(chosen.Row.Columns[2].Alert);
         Assert.True(row.Columns[2].Primary && row.Columns[2].Alert);
-        var over = chosen.Place(0, true, 5, HaloPart.Time);
-        Assert.NotNull(HaloLayout.Error(over.Row, HaloScene.Day));
+        var added = chosen.Place(0, true, 5, HaloPart.Time);
+        Assert.Equal(4, added.Row.Columns.Length);
+        Assert.Null(HaloLayout.Error(added.Row, HaloScene.Day));
+        Assert.True(added.Row.Columns[2].Primary && added.Row.Columns[2].Alert);
+        Assert.Equal(16, row.Columns[2].Width);
         Assert.Null(HaloLayout.Error(chosen.Row, HaloScene.Day));
+    }
+
+    [Fact]
+    public void FullGapCanAddCpuThenRotateWaitingWithoutClippingProgress()
+    {
+        var row = HaloLayout.Default(HaloScene.Gap, HaloProfile.Default.ClockHome);
+        var cpu = new HaloLayoutEdit(row, 1).Place(2, true, 4, HaloPart.Cpu);
+        Assert.Equal(3, cpu.Row.Columns.Length);
+        Assert.Null(HaloLayout.Error(cpu.Row, HaloScene.Gap));
+        var joined = cpu.Place(2, false, 4, HaloPart.Waiting);
+        Assert.Equal(HaloPart.Waiting, joined.Item.Part);
+        Assert.Equal(2, joined.Group.Items.Length);
+        Assert.Null(HaloLayout.Error(joined.Row, HaloScene.Gap));
+        Assert.Equal(32, joined.Row.Columns.Sum(c => c.Width));
+        Assert.Equal(row.Columns[0], joined.Row.Columns[0]);
+        Assert.Equal(24, row.Columns[1].Width);
+        Assert.True(HaloLayout.Same(row, HaloLayout.Default(HaloScene.Gap, HaloProfile.Default.ClockHome)));
+    }
+
+    [Fact]
+    public void NoSpaceToSplitKeepsTheOriginalGroupAndItsBinding()
+    {
+        var external = new HaloItem(HaloPart.External, Path: "C:/local.json");
+        var row = new HaloRow([new(13, [new(HaloPart.Progress)]), new(11, [new(HaloPart.Waiting), external], 4),
+            new(8, [new(HaloPart.Cpu)])]);
+        var source = new HaloLayoutEdit(row, 1, 1);
+        Assert.Same(source, source.Place(3, true, 4));
+        Assert.Same(source, source.Place(3, true, 4, HaloPart.Time));
+        Assert.Same(external, source.Item);
     }
 
     [Theory]

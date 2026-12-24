@@ -26,7 +26,31 @@ internal sealed record HaloLayoutEdit(HaloRow Row, int Column = 0, int Index = 0
     {
         var items = Group.Items.ToArray();
         items[Index] = item;
-        return Update(Group with { Items = items });
+        return Fit(Update(Group with { Items = items }));
+    }
+
+    internal int MinWidth => Group.Items.Max(HaloLayout.Minimum);
+    internal int MaxWidth => Protocol.LineCells - Row.Columns.Sum(c => c.Width) + Group.Width;
+
+    // 优先用余位，再向可让出空间最多的列借格。放不下则整次取消，拖出的组员也保留。
+    private HaloLayoutEdit Fit(HaloLayoutEdit next)
+    {
+        var columns = next.Row.Columns;
+        columns[next.Column] = next.Group with { Width = Math.Max(next.Group.Width, next.MinWidth) };
+        int excess = columns.Sum(c => c.Width) - Protocol.LineCells;
+        if (excess <= 0) return next;
+        foreach (int i in Enumerable.Range(0, columns.Length)
+            .OrderByDescending(i => columns[i].Width - columns[i].Items.Max(HaloLayout.Minimum))
+            .ThenByDescending(i => columns[i].Width))
+        {
+            var column = columns[i];
+            int give = Math.Min(excess, column.Width - column.Items.Max(HaloLayout.Minimum));
+            if (give <= 0) continue;
+            columns[i] = column with { Width = column.Width - give };
+            excess -= give;
+            if (excess == 0) return next;
+        }
+        return this;
     }
 
     internal HaloLayoutEdit MoveColumn(int before)
@@ -82,7 +106,7 @@ internal sealed record HaloLayoutEdit(HaloRow Row, int Column = 0, int Index = 0
             int width = HaloLayout.Width(item.Part);
             if (left >= HaloLayout.Minimum(item)) width = Math.Min(left, width);
             columns.Insert(target, new(width, [item]));
-            return new(new([.. columns]), target);
+            return Fit(new(new([.. columns]), target));
         }
         var group = columns[target];
         if (group.Items.Length >= 32) return this;
@@ -90,6 +114,6 @@ internal sealed record HaloLayoutEdit(HaloRow Row, int Column = 0, int Index = 0
         var members = group.Items.ToList();
         members.Insert(at, item);
         columns[target] = group with { Items = [.. members], Seconds = group.Seconds > 0 ? group.Seconds : seconds };
-        return new(new([.. columns]), target, at);
+        return Fit(new(new([.. columns]), target, at));
     }
 }
