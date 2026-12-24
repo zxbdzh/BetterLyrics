@@ -272,7 +272,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         get
         {
             lock (_sync) return !IsDeviceConnected ? "未连接音响 · 实时读数仅供预览" : _locked ? "锁屏期间暂停提醒"
-                : HasYielded || IsPreviewing ? "屏幕已让出或正在预览" : Settings.ClockHome is not { Enabled: true, IsValid: true } ? "自定义时钟未启用"
+                : HasYielded || IsPreviewing ? "屏幕已让出或正在预览"
                 : _display?.Home.NoticeReason ?? "等待时钟启动";
         }
     }
@@ -402,25 +402,36 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         catch (Exception) { return null; }
     }
 
-    internal (bool Visible, bool Next, bool Pin, bool Auto, bool Resume) ClockActions
+    internal readonly record struct ClockMenuState(bool Visible, bool Next, bool Pin, bool Auto, bool Resume,
+        object? Key, HaloRow? Row, int Target);
+
+    internal ClockMenuState ClockActions
     {
         get
         {
             lock (_sync)
             {
-                var visible = Settings.Enable && (Settings.ClockHome is { Enabled: true, IsValid: true } || HasYielded);
-                if (!visible || _locked || _display == null || !IsDeviceConnected)
-                    return (visible, false, false, false, false);
-                return (true, _display.CanRun(HaloClockAction.Next), _display.CanRun(HaloClockAction.Pin),
-                    _display.CanRun(HaloClockAction.Auto), _display.CanRun(HaloClockAction.Resume));
+                var board = _display?.Board;
+                var visible = Settings.Enable && (Settings.ClockHome is { Enabled: true, IsValid: true } || board?.Row != null || HasYielded);
+                if (!visible || _locked || _display == null || !IsDeviceConnected || IsPreviewing)
+                    return new(visible, false, false, false, false, null, null, -1);
+                return new(true, _display.CanRun(HaloClockAction.Next), _display.CanRun(HaloClockAction.Pin),
+                    _display.CanRun(HaloClockAction.Auto), _display.CanRun(HaloClockAction.Resume),
+                    board!.MenuKey, HasYielded ? null : board.Row, board.Target);
             }
         }
     }
 
-    internal void RunClockAction(object? connection, HaloClockAction action) => Execute(() =>
+    internal void RunClockAction(object? connection, HaloClockAction action, object? key = null, int? target = null) => Execute(() =>
     {
         if (connection == null || !ReferenceEquals(connection, ConnectionId)) return;
         if (!Settings.Enable || _display == null || !IsDeviceConnected || HaloDesktopStatus.IsLocked()) return;
+        if (HasYielded || IsPreviewing || key != null && !ReferenceEquals(key, _display.Board.MenuKey)) return;
+        if (target is int column)
+        {
+            _display.Board.Select(column);
+            return;
+        }
         if (action == HaloClockAction.Resume) return; // 恢复必须走带连接和动作校验的 RunScreenAction。
         _display.Run(action, Environment.TickCount64);
         SendCurrentLine(false);
@@ -525,7 +536,15 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         // 外部播放器只上报进度：只有相对上一次上报明显后退才算可信回拖；
         // 其余差异只是本地插值超前/落后，对齐时钟即可，不能触发整行动画重播。
         var rewound = HaloSyncPolicy.IsCredibleRewind(_isPlaying, _lastReportedPositionMs, positionMs);
-        if (rewound || Math.Abs(positionMs - _localPositionMs) > 1500) _musicLightSession?.Seek();
+        if (rewound || Math.Abs(positionMs - _localPositionMs) > 1500)
+        {
+            _musicLightSession?.Seek();
+            if (Settings.ScreenFollowPlayback)
+            {
+                _display?.Board.Seek();
+                _display?.Home.InterruptNotice();
+            }
+        }
         _lastReportedPositionMs = positionMs;
         if (!HaloSyncPolicy.NeedsClockCorrection(_isPlaying, rewound, _localPositionMs, positionMs)) return;
         _localPositionMs = positionMs;
@@ -545,23 +564,25 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         }
         var local = DateTime.Now;
         var home = _display.Home;
-        if (!_locked && (!_isPlaying || !Settings.ScreenFollowPlayback) && !HasYielded &&
-            Settings.ClockHome is { Enabled: true, IsValid: true } clock)
+        var clock = Settings.ClockHome;
+        bool allowed = !_locked && !HasYielded && !IsPreviewing && clock.IsValid;
+        var period = clock.At(local.TimeOfDay);
+        var scene = allowed ? _display.SamplingScene(local, positionMs, _isPlaying, rewind) : null;
+        var board = _display.Board;
+        var theme = scene is { } source ? board.Sources(source) : null;
+        if (scene is HaloScene.Day or HaloScene.Night) theme ??= period;
+        home.Computer = theme?.Computer == true && (theme.Selected(1) || theme.Selected(2)) ? _desktop.Sample(now) : null;
+        if (theme != null)
         {
-            var theme = clock.At(local.TimeOfDay);
-            home.Computer = theme.Selected(1) || theme.Selected(2) ? _desktop.Sample(now) : null;
             if (theme.Selected(3) || theme.Selected(9) || theme.Selected(10)) _ = Desk.RefreshAsync(now);
             home.Desk = Desk.Snapshot(local, now, DateTimeOffset.UtcNow.ToUnixTimeSeconds(), theme.Desk,
                 HaloDesktopStatus.Battery, theme);
         }
-        else
-        {
-            home.Computer = null;
-            home.Desk = default;
-        }
-        var reminders = !_locked && !HasYielded && IsDeviceConnected &&
-            Settings.ClockHome is { Enabled: true, IsValid: true } current && current.At(local.TimeOfDay).Reminders;
-        if (reminders) _herdr ??= new HaloHerdrFeed();
+        else home.Desk = default;
+
+        // 唱词期间新事件可以等到下个空档。常驻组件不依赖提醒开关，内置钟本身不叠字。
+        bool reminders = allowed && period.Reminders && (clock.Enabled || _isPlaying && Settings.ScreenFollowPlayback);
+        if (reminders || scene is { } visible && board.ReadsHerdr(visible)) _herdr ??= new HaloHerdrFeed();
         else _herdr = null;
         home.UpdateWaiting(_herdr?.Poll(now), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), now, reminders);
         _display.Update(positionMs, now, _isPlaying, force, rewind, local, _locked);

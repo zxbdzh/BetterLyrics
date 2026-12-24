@@ -4,6 +4,7 @@ using BetterLyrics.WinUI3.Services.HaloPixelBar;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using System.Linq;
 using Windows.UI.ViewManagement;
 
 namespace BetterLyrics.WinUI3.Controls;
@@ -12,6 +13,7 @@ public sealed partial class SystemTray : UserControl
 {
     private readonly UISettings _uiSettings;
     private object? _screenConnection;
+    private object? _clockKey;
 
     private readonly IAppUIThreadProvider _appUiThreadProvider = Ioc.Default.GetRequiredService<IAppUIThreadProvider>();
 
@@ -41,6 +43,25 @@ public sealed partial class SystemTray : UserControl
         // 先记住打开菜单时的连接。随后即便断开又重连，也不能把旧菜单操作交给新设备。
         _screenConnection = halo.ConnectionId;
         var actions = halo.ClockActions;
+        _clockKey = actions.Key;
+        ClockGroupMenu.Items.Clear();
+        ClockMenu.Text = "花再时钟页";
+        if (actions.Row is { } row)
+        {
+            var connection = _screenConnection;
+            for (int i = 0; i < row.Columns.Length; i++)
+            {
+                var group = row.Columns[i];
+                if (group.Seconds == 0) continue;
+                int column = i;
+                string title = $"第 {i + 1} 列 · " + string.Join(" / ", group.Items.Take(2).Select(item => HaloLayout.Label(item.Part)));
+                var choice = new ToggleMenuFlyoutItem { Text = title, IsChecked = actions.Target == i };
+                if (choice.IsChecked) ClockMenu.Text = "花再 · " + title;
+                choice.Click += (_, _) => halo.RunClockAction(connection, HaloClockAction.Next, actions.Key, column);
+                ClockGroupMenu.Items.Add(choice);
+            }
+        }
+        ClockGroupMenu.Visibility = ClockGroupMenu.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         var ended = halo.Desk.Completion(System.DateTime.Now, System.Environment.TickCount64);
         TimerDoneItem.Text = $"倒计时已结束 · {ended:MM/dd HH:mm}（点此清除）";
         TimerDoneItem.Visibility = ended != null ? Visibility.Visible : Visibility.Collapsed;
@@ -51,7 +72,7 @@ public sealed partial class SystemTray : UserControl
         var screenAction = halo.ScreenAction;
         ResumeScreenItem.Text = screenAction ?? "";
         ResumeScreenItem.Visibility = actions.Resume && screenAction != null ? Visibility.Visible : Visibility.Collapsed;
-        ClockMenu.IsEnabled = ended != null || actions.Next || actions.Pin || actions.Auto || actions.Resume;
+        ClockMenu.IsEnabled = ended != null || ClockGroupMenu.Items.Count > 1 || actions.Next || actions.Pin || actions.Auto || actions.Resume;
     }
 
     private void DismissHaloTimer(object sender, RoutedEventArgs e) =>
@@ -65,7 +86,7 @@ public sealed partial class SystemTray : UserControl
             return;
         }
         if (sender is MenuFlyoutItem { Tag: string name } && System.Enum.TryParse<HaloClockAction>(name, out var action))
-            Ioc.Default.GetRequiredService<HaloPixelBarService>().RunClockAction(_screenConnection, action);
+            Ioc.Default.GetRequiredService<HaloPixelBarService>().RunClockAction(_screenConnection, action, _clockKey);
     }
 
     private void TrayIcon_Loaded(object sender, RoutedEventArgs e)

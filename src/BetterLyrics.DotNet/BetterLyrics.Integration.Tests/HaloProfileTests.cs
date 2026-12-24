@@ -86,6 +86,45 @@ public sealed class HaloProfileTests
     }
 
     [Fact]
+    public void Version5666DoesNotReplaceAnEditedSongOrEnableNewSources()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"halo-{Guid.NewGuid():N}.json");
+        try
+        {
+            // 按旧包的字段建样本，防止迁移把 .6 误当成 .5 来重置歌词或重拍。
+            static string Old(int mode, bool follow) => $$"""
+                {"ScreenFollowPlayback":{{(follow ? "true" : "false")}},
+                 "Lyrics":{"Mode":{{mode}},"Threshold":16,"IntervalMs":3000,"SpeedMs":180,"Alignment":2,"Sync":true,"CompensationMs":40},
+                 "MusicLight":true,"Rhythm":{"BeatEnabled":true,"BeatDensity":2,"BeatStrength":0},
+                 "ClockHome":{"Enabled":true,"DayStart":"08:00:00","NightStart":"22:00:00",
+                              "Day":{"RotationSeconds":14,"Computer":true,"Order":"2134567"},"Night":{} },
+                 "PauseReturnSeconds":9,"Phrases":"","Desk":{} }
+                """;
+            File.WriteAllText(path, $$"""
+                {"Enabled":true,"Screen":2,"Confirmed":{{Old(1, false)}},"Pending":{{Old(2, true)}},"Draft":{{Old(3, false)}}}
+                """);
+            var state = Assert.IsType<HaloProfiles>(new HaloProfileStore(path).Load());
+            Assert.Equal(HaloControl.Yielded, state.Screen);
+            Assert.False(state.Confirmed.ScreenFollowPlayback);
+            Assert.True(state.Pending!.ScreenFollowPlayback);
+            Assert.False(state.Draft.ScreenFollowPlayback);
+            Assert.Equal((1, 2, 3), (state.Confirmed.Lyrics.Mode, state.Pending.Lyrics.Mode, state.Draft.Lyrics.Mode));
+            foreach (var profile in new[] { state.Confirmed, state.Pending, state.Draft })
+            {
+                Assert.Equal(new HaloLayouts(), profile.Layouts);
+                Assert.False(profile.SharePhase);
+                Assert.True(profile.Rhythm.BeatEnabled);
+                Assert.Equal(2, profile.Rhythm.BeatDensity);
+                Assert.Equal(0, profile.Rhythm.BeatStrength);
+                Assert.Equal(9, profile.PauseReturnSeconds);
+                Assert.Equal(14, profile.ClockHome.Day.RotationSeconds);
+                Assert.StartsWith("2134567", profile.ClockHome.Day.Order);
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void Version5665KeepsThreeIndependentProfilesAndDoesNotOptInToBeats()
     {
         // .5 存档里没有屏幕跟随、歌词样式、试验重拍字段。不要用新版对象反序列化自己的输出代替这个样本。

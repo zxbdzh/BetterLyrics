@@ -37,6 +37,9 @@ internal sealed record HaloProfile
     public int PauseReturnSeconds { get; init; } = 10;
     public int ClockStyle { get; init; }
     public HaloClockSettings ClockHome { get; init; } = HaloClockSettings.Information;
+    // 未自定义的场景继续用原来的钟面或歌曲进度。旧方案只在编辑时转换，避免改变上屏结果。
+    public HaloLayouts Layouts { get; init; } = new();
+    public bool SharePhase { get; init; }
     public string Phrases { get; init; } = "";
     public HaloDeskOptions Desk { get; init; } = new();
     // 日历只随本次进程的草稿、待应用和已确认快照流转，不写入方案文件。
@@ -110,6 +113,8 @@ internal sealed record HaloProfile
     internal bool Valid() => Lyrics?.Valid() == true && LyricMode is >= 0 and <= 2 && SyncOffsetMs is >= -3000 and <= 3000 &&
         PauseReturnSeconds is >= 0 and <= 60 && ClockStyle is >= 0 and <= 11 &&
         ClockHome is { IsValid: true } && ValidPhrases(Phrases) && Desk?.Valid() == true &&
+        Layouts != null && Array.TrueForAll(Enum.GetValues<HaloScene>(),
+            scene => Layouts.Get(scene) is not { } row || HaloLayout.Error(row, scene) == null) &&
         Rhythm != null && Brightness is 0 or 20 or 40 or 60;
 
     public string[] ChangesFrom(HaloProfile baseline)
@@ -166,6 +171,15 @@ internal sealed record HaloProfile
         Add("夜间开始", baseline.ClockHome.NightStart, ClockHome.NightStart);
         Theme("白天", baseline.ClockHome.Day, ClockHome.Day);
         Theme("夜间", baseline.ClockHome.Night, ClockHome.Night);
+        Add("Herdr 任务阶段", baseline.SharePhase, SharePhase);
+        foreach (var scene in Enum.GetValues<HaloScene>())
+        {
+            var before = baseline.Layouts.Get(scene);
+            var after = Layouts.Get(scene);
+            if (HaloLayout.Same(before, after)) continue;
+            var name = scene switch { HaloScene.Day => "白天", HaloScene.Night => "夜间", HaloScene.Gap => "间奏与尾奏", _ => "纯音乐与暂无歌词" };
+            changes.Add(name + "布局  " + (after == null ? "恢复原布局" : $"已调整 · {after.Columns.Length} 列"));
+        }
         if (baseline.Phrases != Phrases) changes.Add("短句内容已修改");
         if (baseline.Desk != Desk) changes.Add("桌面信息来源或顺序已修改");
         if (!Agenda.AsSpan().SequenceEqual(baseline.Agenda))
@@ -248,6 +262,8 @@ internal sealed class HaloProfileStore(string path)
         HaloProfile Upgrade(string key, HaloProfile? profile)
         {
             if (profile?.Rhythm == null || !root.TryGetProperty(key, out var node)) throw new InvalidDataException();
+            if (!node.TryGetProperty(nameof(HaloProfile.Layouts), out _))
+                profile = profile with { Layouts = new(), SharePhase = false };
             if (!node.TryGetProperty(nameof(HaloProfile.Lyrics), out _) &&
                 !node.TryGetProperty(nameof(HaloProfile.ScreenFollowPlayback), out _) &&
                 !node.GetProperty(nameof(HaloProfile.Rhythm)).TryGetProperty(nameof(HaloRhythmSettings.BeatEnabled), out _))

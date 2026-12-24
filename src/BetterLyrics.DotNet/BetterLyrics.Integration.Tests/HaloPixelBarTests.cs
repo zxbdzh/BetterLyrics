@@ -1373,6 +1373,29 @@ public class HaloPixelBarTests
     }
 
     [Fact]
+    public void LateMetadataDoesNotRestartTheCustomInstrumentalRowOrItsRotation()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        var song = new SongInfo { DurationMs = 270000 };
+        display.SetSong(song);
+        display.Board.Configure(HaloProfile.Default with { Layouts = new(Instrumental: new([
+            new(8, [new(HaloPart.Elapsed)]), new(16, [new(HaloPart.Title), new(HaloPart.Artist)], 4)
+        ])) });
+        void Play(int ms) => display.Update(ms, ms, true, localTime: Daytime);
+        Play(0);
+        song.Title = "星港";
+        Play(500);
+        song.Artist = "乐队";
+        Play(1000);
+        Play(4000);
+        Assert.Equal(["00:00", "00:00   星港", "00:01   星港", "00:04   乐队"],
+            device.Packets.Where(IsTextPacket).Select(DecodeText));
+    }
+
+    [Fact]
     public void InstrumentalUsesFixedWidthHomeAndSeeksWithoutReplayingIntermediateFrames()
     {
         using var device = new RecordingDevice();
@@ -1726,6 +1749,132 @@ public class HaloPixelBarTests
         new(spectrumPacket[11], spectrumPacket[12], spectrumPacket[13]);
 
     private static bool IsTextPacket(byte[] packet) => packet[3] == 0xE8;
+
+    [Fact]
+    public void ActiveTimerPausesTheVisibleGroupWithoutSkippingTheNextPage()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = HaloClockSettings.Information };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Board.Configure(HaloProfile.Default with { Layouts = new(Day: new([
+            new(16, [new(HaloPart.Time), new(HaloPart.Weekday), new(HaloPart.Date)], 5)
+        ])) });
+        string At(int ms, string? timer = null)
+        {
+            display.Home.Desk = display.Home.Desk with { Timer = timer };
+            display.Update(0, ms, false, localTime: Daytime);
+            return DecodeText(device.Packets.Last());
+        }
+        Assert.Equal("21:08", At(0));
+        Assert.Contains("00:10", At(1000, "00:10"));
+        Assert.Equal("21:08", At(11000));
+        Assert.Equal("周五", At(15000));
+    }
+
+    [Fact]
+    public void BoardWritesOneAlignedLineThroughLongAndShortGapsAndReturnsToLyrics()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ShowCountdown = true };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "夜航", DurationMs = 40000 });
+        display.SetLyrics(new([
+            new() { PrimaryText = "出发", StartMs = 0, SourceEndMs = 6000 },
+            new() { PrimaryText = "靠岸", StartMs = 18000, SourceEndMs = 21000 },
+            new() { PrimaryText = "返航", StartMs = 27000, SourceEndMs = 31000 }
+        ]));
+        display.Board.Configure(HaloProfile.Default with { Layouts = new(Gap: new([
+            new(16, [new(HaloPart.Progress)]),
+            new(16, [new(HaloPart.Cpu), new(HaloPart.Memory), new(HaloPart.Waiting)], 4)
+        ])) });
+        display.Home.Computer = (18, 62);
+        string At(int ms)
+        {
+            display.Home.UpdateWaiting(new(ms + 10000, 3, 9500), ms + 10000, ms, false);
+            display.Update(ms, ms, true, localTime: Daytime);
+            var packet = device.Packets.Last();
+            Assert.True(IsTextPacket(packet));
+            return DecodeText(packet);
+        }
+        Assert.Null(display.SamplingScene(Daytime, 0, true));
+        Assert.Equal(HaloScene.Gap, display.SamplingScene(Daytime, 1000, true));
+        Assert.Equal("出发", At(0));
+        Assert.Equal("00:06 / 00:40   CPU 18%", At(6000));
+        int writes = device.Packets.Count;
+        Assert.Equal("00:06 / 00:40   CPU 18%", At(6500));
+        Assert.Equal(writes, device.Packets.Count);
+        Assert.Equal("00:10 / 00:40   内存 62%", At(10000));
+        Assert.Equal("00:14 / 00:40   内存 62%", At(14000));
+        Assert.Equal("3", At(15000));
+        Assert.Equal("1", At(17999));
+        Assert.Equal("靠岸", At(18000));
+        Assert.Equal("00:21 / 00:40   待处理 3", At(21000));
+        Assert.Equal("3", At(24000));
+        Assert.Equal("返航", At(27000));
+        Assert.Equal("00:31 / 00:40   CPU 18%", At(31000));
+        Assert.StartsWith("00:39 / 00:40", At(39500));
+    }
+
+    [Theory]
+    [InlineData(7999, false)]
+    [InlineData(8000, true)]
+    public void BoardOnlyBorrowsTheDesignatedColumnWhenFiveSecondsFitBeforeCountdown(int gap, bool notify)
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ShowCountdown = true, ClockHome = new() { Enabled = false } };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetLyrics(new([
+            new() { PrimaryText = "出发", StartMs = 0, SourceEndMs = 3000 },
+            new() { PrimaryText = "靠岸", StartMs = 3000 + gap }
+        ]));
+        display.Board.Configure(HaloProfile.Default with { Layouts = new(Gap: new([
+            new(9, [new(HaloPart.Elapsed)]), new(16, [new(HaloPart.Cpu), new(HaloPart.Memory)], 4, Alert: true)
+        ])) });
+        display.Home.Computer = (9, 62);
+        display.Home.UpdateWaiting(new(10000, 3, 9500), 10000, 0, true);
+        display.Home.UpdateWaiting(new(13000, 4, 12900), 13000, 3000, true);
+        display.Update(3000, 3000, true, localTime: Daytime);
+        Assert.Equal("00:03    " + (notify ? "待处理 4" : "CPU 9%"), DecodeText(device.Packets.Last()));
+        display.Update(4000, 4000, true, localTime: Daytime);
+        Assert.StartsWith("00:04    ", DecodeText(device.Packets.Last()));
+        display.Update(gap, gap, true, localTime: Daytime);
+        Assert.Equal("3", DecodeText(device.Packets.Last()));
+        display.Update(gap + 3000, gap + 3000, true, localTime: Daytime);
+        Assert.Equal("靠岸", DecodeText(device.Packets.Last()));
+    }
+
+    [Fact]
+    public void BoardKeepsMissingColumnsAndHonorsLockAndFollowBeforeSendingAnythingPrivate()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockHome = HaloClockSettings.Information, ScreenFollowPlayback = false };
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "夜航", Artist = "小舟", DurationMs = 60000 });
+        display.Board.Configure(HaloProfile.Default with { Layouts = new(
+            Day: new([new(12, [new(HaloPart.Waiting)]), new(8, [new(HaloPart.Time)])]),
+            Night: new([new(8, [new(HaloPart.Weekday)])]),
+            Instrumental: new([new(16, [new(HaloPart.Artist)])])) });
+        display.Update(5000, 0, true, localTime: Daytime);
+        Assert.Equal("            21:08", DecodeText(device.Packets.Last()));
+        display.Home.UpdateWaiting(new(11000, 3, 9000), 11000, 1000, false);
+        display.Update(6000, 1000, true, localTime: Daytime);
+        Assert.Equal("待处理 3    21:08", DecodeText(device.Packets.Last()));
+        display.Update(7000, 2000, true, localTime: Daytime, locked: true);
+        Assert.Null(display.Board.Active);
+        Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
+        display.Update(8000, 3000, true, localTime: Daytime.AddHours(2));
+        Assert.Equal("周五", DecodeText(device.Packets.Last()));
+        settings.ScreenFollowPlayback = true;
+        display.Update(9000, 4000, true, localTime: Daytime);
+        Assert.Equal("小舟", DecodeText(device.Packets.Last()));
+        display.SetLyrics(new([new() { PrimaryText = "已到岸", StartMs = 8000 }]));
+        display.Update(10000, 5000, true, localTime: Daytime);
+        Assert.Equal("已到岸", DecodeText(device.Packets.Last()));
+    }
 
     private static string DecodeText(byte[] packet) =>
         Encoding.UTF8.GetString(packet, 8, packet[7]);

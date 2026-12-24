@@ -1,0 +1,203 @@
+using BetterLyrics.Core.Models.Settings;
+using BetterLyrics.WinUI3.Services.HaloPixelBar;
+using System.Globalization;
+using System.Text;
+using Xunit;
+
+namespace BetterLyrics.Core.Tests;
+
+public sealed class HaloLayoutTests
+{
+    private static readonly HaloRow Group = new([new(16, [new(HaloPart.Cpu), new(HaloPart.Memory), new(HaloPart.Waiting)], 4, true, true)]);
+    private static string? Value(HaloItem item) => item.Part switch
+    {
+        HaloPart.Cpu => "CPU 18%", HaloPart.Memory => "内存 62%", HaloPart.Waiting => "待处理 3", _ => null
+    };
+
+    [Fact]
+    public void EditingAcrossColumnsPreservesOriginalAndCorrectsDropIndices()
+    {
+        var original = HaloLayout.Preset(1);
+        var cpu = new HaloLayoutEdit(original, 1);
+        var grouped = cpu.Place(2, false, 5, before: 0);
+        Assert.Equal(1, grouped.Column);
+        Assert.Equal(HaloPart.Cpu, grouped.Item.Part);
+        Assert.Equal(HaloPart.Memory, grouped.Group.Items[1].Part);
+        Assert.Equal(5, grouped.Group.Seconds);
+        var last = grouped.Place(1, false, 5, before: 2);
+        Assert.Equal(1, last.Index);
+        var split = last.Place(0, true, 5);
+        Assert.Equal(HaloPart.Cpu, split.Item.Part);
+        var changed = split.MoveColumn(3).Replace(new(HaloPart.Waiting));
+        Assert.Equal(HaloPart.Waiting, changed.Row.Columns[2].Items[0].Part);
+        Assert.Equal(HaloPart.Memory, changed.Row.Columns[1].Items[0].Part);
+        Assert.Contains("11 格", HaloLayout.Error(changed.Row, HaloScene.Day));
+        changed = changed.Update(changed.Group with { Width = 12 });
+        Assert.Null(HaloLayout.Error(changed.Row, HaloScene.Day));
+        Assert.True(HaloLayout.Same(original, HaloLayout.Preset(1)));
+        Assert.Same(changed, changed.Place(2, false, 4, HaloPart.Space));
+        Assert.Equal(2, changed.Remove().Row.Columns.Length);
+    }
+
+    [Fact]
+    public void LayoutSelectionAndOverflowNeverMutateConfirmedRow()
+    {
+        var row = new HaloRow([
+            new(8, [new(HaloPart.Time)]), new(8, [new(HaloPart.Weekday), new(HaloPart.Date)], 10),
+            new(16, [new(HaloPart.Cpu), new(HaloPart.Waiting)], 5, true, true)
+        ]);
+        var group = new HaloLayoutEdit(row, 1);
+        var chosen = group.Update(group.Group with { Primary = true, Alert = true });
+        Assert.False(chosen.Row.Columns[2].Primary);
+        Assert.False(chosen.Row.Columns[2].Alert);
+        Assert.True(row.Columns[2].Primary && row.Columns[2].Alert);
+        var over = chosen.Place(0, true, 5, HaloPart.Time);
+        Assert.NotNull(HaloLayout.Error(over.Row, HaloScene.Day));
+        Assert.Null(HaloLayout.Error(chosen.Row, HaloScene.Day));
+    }
+
+    [Theory]
+    [InlineData(2000, "内存 62%")]
+    [InlineData(1999, "CPU 18%")]
+    public void AFullTwoSecondsMustRemainAtTheSwitch(long remaining, string expected)
+    {
+        var player = new HaloLayoutPlayer();
+        Assert.Equal("CPU 18%", player.Render(Group, 0, remaining + 4000, Value));
+        Assert.Equal(expected, player.Render(Group, 4000, remaining, Value));
+        Assert.Equal(expected, player.Render(Group, 4100, remaining - 100, Value));
+        player.Restart(false);
+        Assert.Equal(expected, player.Render(Group, 4100, remaining - 100, Value));
+    }
+
+    [Fact]
+    public void HiddenTimeIsNotReadTimeAndCountInPlaceDoesNotBorrow()
+    {
+        var player = new HaloLayoutPlayer();
+        string At(int ms, bool alert) => player.Render(Group, ms, double.PositiveInfinity, Value, alert ? "待处理 4" : null);
+        Assert.Equal("待处理 4", At(0, true));
+        Assert.Equal("待处理 4", At(4900, true));
+        Assert.Equal("CPU 18%", At(5000, false));
+        Assert.Equal("CPU 18%", At(8999, false));
+        Assert.Equal("内存 62%", At(9000, false));
+        Assert.Equal("待处理 3", At(13000, false));
+        Assert.Equal("待处理 3", At(13100, true));
+        Assert.True(player.WaitingVisible);
+        Assert.Equal("CPU 18%", At(17000, false));
+        Assert.Equal("待处理 4", At(19000, true));
+        Assert.Equal("CPU 18%", At(24000, false));
+        Assert.Equal("内存 62%", At(26000, false));
+    }
+
+    [Fact]
+    public void LateTickKeepsCurrentPageButSeekChoosesThePageForItsOffset()
+    {
+        var player = new HaloLayoutPlayer();
+        Assert.Equal("CPU 18%", player.Render(Group, 0, 6100, Value));
+        Assert.Equal("CPU 18%", player.Render(Group, 5500, 600, Value));
+        player.Restart(false);
+        Assert.Equal("内存 62%", player.Render(Group, 5500, 600, Value));
+    }
+
+    [Fact]
+    public void NewWaitAtBoundaryMustBeVisibleBeforeNoticeIsConsumed()
+    {
+        var player = new HaloLayoutPlayer();
+        var row = new HaloRow([new(16, [new(HaloPart.Waiting), new(HaloPart.Cpu)], 5, Alert: true)]);
+        Assert.Equal("待处理 3", player.Render(row, 0, 30000, Value));
+        Assert.Equal("待处理 4", player.Render(row, 5000, 25000,
+            item => item.Part == HaloPart.Waiting ? "待处理 4" : Value(item), "待处理 4"));
+    }
+
+    [Fact]
+    public void TemplatesAreClosedAndOnlyTheChosenSceneMustSupportTheComponent()
+    {
+        foreach (int index in Enumerable.Range(0, HaloLayout.Presets.Length))
+        {
+            var row = HaloLayout.Preset(index);
+            var json = HaloLayout.Export(row);
+            Assert.True(HaloLayout.Same(row, HaloLayout.Import(json)));
+            Assert.Null(HaloLayout.Error(row, HaloScene.Gap));
+            Assert.NotEmpty(HaloLayout.Example(row, HaloScene.Gap, 9000));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Version\":1", "\"Version\":2")));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Version\":1", "\"Version\":1,\"Version\":1")));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Part\":", "\"Path\":\"C:/private.json\",\"Part\":")));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Part\":", "\"SharePhase\":true,\"Part\":")));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Part\":", "\"Unused\":null,\"Part\":")));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Columns\":[", "\"Columns\":[null,")));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Items\":[", "\"Items\":[null,")));
+            Assert.Null(HaloLayout.Import(json.Replace("\"Width\":", "\"Width\":100")));
+        }
+        Assert.NotNull(HaloLayout.Error(HaloLayout.Preset(3), HaloScene.Night));
+        Assert.Null(HaloLayout.Import("{"));
+        Assert.Null(HaloLayout.Import(new string(' ', 65536) + HaloLayout.Export(Group)));
+        Assert.Null(HaloLayout.Import("""{"Version":1,"Columns":[]}"""));
+        Assert.Null(HaloLayout.Import("""{"Version":1,"Columns":[{"Width":7,"Items":[{}]}]}"""));
+    }
+
+    [Fact]
+    public void LegacyEditorPreservesOrderRotationAndVisibility()
+    {
+        var settings = new HaloClockSettings { Day = new(true, true, true) { Order = "7213456", RotationSeconds = 14, Hidden = 1 } };
+        var group = HaloLayout.Default(HaloScene.Day, settings).Columns.Last();
+        Assert.Equal(14, group.Seconds);
+        Assert.Equal([HaloPart.Phrase, HaloPart.Memory], group.Items.Select(i => i.Part));
+        foreach (var scene in Enum.GetValues<HaloScene>())
+            Assert.Null(HaloLayout.Error(HaloLayout.Default(scene, settings), scene));
+    }
+
+    [Theory]
+    [InlineData(@"\\server\share\data.json")]
+    [InlineData(@"C:relative.json")]
+    [InlineData(@"C:\dir\..\data.json")]
+    [InlineData(@"C:\dir\nul.json")]
+    [InlineData(@"C:\dir\COM1 .json")]
+    [InlineData(@"C:/dir//data.json")]
+    [InlineData(@"C:\data.json:more.json")]
+    [InlineData("https://example.org/data.json")]
+    [InlineData("F:/data.exe")]
+    public void FileBindingRejectsNonLocalOrAmbiguousPaths(string path)
+    {
+        Assert.NotNull(HaloLayout.Error(new([new(20, [new(HaloPart.External, Path: path)])]), HaloScene.Day));
+    }
+
+    [Fact]
+    public void GraphemeAndBytePagesStayWholeAndRightAlignedColumnStaysPut()
+    {
+        var player = new HaloLayoutPlayer();
+        var row = new HaloRow([new(12, [new(HaloPart.Title)]), new(20, [new(HaloPart.Artist, Align: 2)])]);
+        string title = string.Concat(Enumerable.Repeat("你a\u0301很棒", 6));
+        var full = new StringBuilder();
+        for (int i = 0; full.Length < title.Length && i < 32; i++)
+        {
+            string value = player.Render(row, i * 4000, double.PositiveInfinity, item => item.Part == HaloPart.Title ? title : "小舟");
+            Assert.True(Protocol.FitsSinglePacket(value));
+            Assert.Equal(32, Protocol.DisplayWidth(value));
+            Assert.EndsWith("小舟", value);
+            full.Append(value[..^2].TrimEnd());
+            Assert.Contains(full.Length, StringInfo.ParseCombiningCharacters(title + "。"));
+        }
+        Assert.Equal(title, full.ToString());
+    }
+
+    [Theory]
+    [InlineData((int)HaloPart.Network, "下 128.5M 上12.4M/s", "下 128.5M/s", "上 12.4M/s")]
+    [InlineData((int)HaloPart.Disk, "读 256.2M 写28.5M/s", "读 256.2M/s", "写 28.5M/s")]
+    public void NarrowMeterKeepsBothDirectionsAndUnits(int part, string value, string first, string second)
+    {
+        var player = new HaloLayoutPlayer();
+        var row = new HaloRow([new(12, [new((HaloPart)part)])]);
+        Assert.Equal(first, player.Render(row, 0, 9000, _ => value));
+        Assert.Equal(second, player.Render(row, 4000, 5000, _ => value));
+    }
+
+    [Fact]
+    public void TooNarrowNumericReadingsNeverBecomeAFalseValue()
+    {
+        var player = new HaloLayoutPlayer();
+        Assert.NotNull(HaloLayout.Error(new([new(6, [new(HaloPart.Cpu)])]), HaloScene.Day));
+        Assert.Null(HaloLayout.Error(new([new(6, [new(HaloPart.Cpu, 1)])]), HaloScene.Day));
+        Assert.Equal("", player.Render(new([new(5, [new(HaloPart.Network)])]), 0, 9000, _ => "下 128.5M/s"));
+        Assert.Equal("", player.Render(new([new(6, [new(HaloPart.External)])]), 0, 9000, _ => "12.4 MB/s"));
+        Assert.Equal("", player.Render(new([new(3, [new(HaloPart.External)])]), 0, 9000, _ => "100%"));
+    }
+}

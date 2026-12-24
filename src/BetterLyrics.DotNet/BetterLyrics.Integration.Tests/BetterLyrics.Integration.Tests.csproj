@@ -25,6 +25,7 @@
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloPlaybackDisplay.cs" Link="HaloPixelBar\HaloPlaybackDisplay.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloLyricPages.cs" Link="HaloPixelBar\HaloLyricPages.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloClockHome.cs" Link="HaloPixelBar\HaloClockHome.cs" />
+    <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloLayout*.cs;..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloBoard*.cs" Link="HaloPixelBar\%(Filename)%(Extension)" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloPixels.cs" Link="HaloPixelBar\HaloPixels.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloPixelArt.cs" Link="HaloPixelBar\HaloPixelArt.cs" />
     <Compile Include="..\BetterLyrics.WinUI3\BetterLyrics.WinUI3\Services\HaloPixelBar\HaloSpectrum.cs" Link="HaloPixelBar\HaloSpectrum.cs" />

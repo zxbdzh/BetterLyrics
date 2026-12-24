@@ -20,7 +20,22 @@ internal sealed class HaloClockHome
     private long _expires;
     private long _noticeUntil;
     private bool _newNotice;
+    private HaloWaitSnapshot? _live;
+    private long _liveUntil;
     private long _seenThrough;
+    internal int? WaitingCount(long now) => now < _liveUntil ? _live?.Count : null;
+    internal string? Phase(long now) => now >= _liveUntil ? null : _live?.Signal switch
+    {
+        1 => "已完成", 2 => "思考中", 3 => "执行中", 4 => "出错", 5 => "等待中", _ => null
+    };
+
+    internal void DismissNotice()
+    {
+        _noticeUntil = 0;
+        _newNotice = false;
+    }
+
+    internal void InterruptNotice() => _noticeUntil = 0;
     private long _waitingFor;
     private bool? _dayPeriod;
     public bool Pinned { get; private set; }
@@ -135,13 +150,17 @@ internal sealed class HaloClockHome
         if (page == Details + 8 && space > 0)
             return [value[..space] + " 日程", .. Split(value[(space + 1)..], prefix)];
         if (page >= Details + 10 && Desk.Meters![page - Details - 10].Meter is HaloMeter.Network or HaloMeter.Disk)
-        {
-            int boundary = value.LastIndexOf(' ');
-            if (boundary > 0 && boundary + 1 < value.Length)
-                return [value[..boundary] + "/s", value[(boundary + 1)..].Insert(1, " ")];
-        }
+            return SplitRates(value);
         if (page == Details + 7 && value.StartsWith("今日 ") && FitsFrame(prefix + value[3..])) return [value[3..]];
         return Split(value, prefix).ToArray();
+    }
+
+    // 速率的单位写在末尾。窄屏只按方向拆分，不能把同一个读数拆成两页。
+    internal static string[]? SplitRates(string value)
+    {
+        int boundary = value.LastIndexOf(' ');
+        if (boundary <= 1 || boundary + 1 >= value.Length || value[boundary + 1] is not ('上' or '写')) return null;
+        return [value[..boundary] + "/s", value[(boundary + 1)..].Insert(1, " ")];
     }
 
     private IEnumerable<int> SinglePages(int start = 0)
@@ -321,6 +340,11 @@ internal sealed class HaloClockHome
     // 首次启用、重连、解除锁屏都只接收此后的事件。心跳续期不重复提醒。
     public void UpdateWaiting(HaloWaitSnapshot? snapshot, long utc, long now, bool enabled)
     {
+        // 常驻读数与一次性提醒相互独立，断联后重新建立事件基线。
+        var fresh = snapshot?.Fresh(utc) == true;
+        if (_live != null && (!fresh || now >= _liveUntil)) ResetWaiting();
+        _live = fresh ? snapshot : null;
+        _liveUntil = _live == null ? 0 : now + _live.Lifetime - (utc - _live.At);
         if (!enabled) _seenThrough = 0;
         else if (_seenThrough == 0) _seenThrough = utc;
         if (!enabled || snapshot is not { } value || !value.Fresh(utc) || value.Latest == 0)
@@ -362,6 +386,7 @@ internal sealed class HaloClockHome
     public void ResetWaiting()
     {
         _seenThrough = 0;
+        _live = null;
         SetPending(0, 0);
     }
 
@@ -386,7 +411,8 @@ internal sealed class HaloClockHome
             _newNotice = false;
             _noticeUntil = now + 5000;
         }
-        var showing = now < _noticeUntil && availableMs >= _noticeUntil - now;
+        if (availableMs < _noticeUntil - now) InterruptNotice();
+        var showing = now < _noticeUntil;
         NoticeReason = showing ? "正在显示 · 本次只提醒一次" : !_newNotice ? "本次已提醒，不再重播"
             : availableMs < 5000 ? $"空档剩 {Math.Max(0, availableMs) / 1000:0.###} 秒 · 还差 {(5000 - Math.Max(0, availableMs)) / 1000:0.###} 秒"
             : "数据即将失效 · 有效时间不足 5 秒";

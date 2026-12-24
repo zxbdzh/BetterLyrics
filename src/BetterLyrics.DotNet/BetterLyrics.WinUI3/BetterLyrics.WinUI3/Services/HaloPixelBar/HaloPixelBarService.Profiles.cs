@@ -268,6 +268,7 @@ public sealed partial class HaloPixelBarService
                 }
             }
         }
+        _display.Board.Configure(active);
         if (previous.ClockStyle != active.ClockStyle) _engine.ApplyClockStyle();
         SendCurrentLine(true);
     }

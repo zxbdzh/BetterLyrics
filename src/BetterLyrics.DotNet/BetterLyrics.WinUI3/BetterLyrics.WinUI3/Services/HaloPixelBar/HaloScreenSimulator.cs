@@ -44,6 +44,13 @@ internal sealed class HaloScreenSimulator : IDisposable
     public bool FreeForArt => !IsPaused && _scene == HaloPreviewScene.Lyrics && _display.FreeForArt;
     public int HoldSecondsLeft { get; private set; }
     public HaloClockHome Home => _display.Home;
+    internal HaloBoard Board => _display.Board;
+
+    internal void NextPage(long now, bool previous)
+    {
+        if (Board.Active != null) Board.Run(HaloClockAction.Next, previous);
+        else Home.Next(now, previous);
+    }
 
     // 预览只需一份固定读数，由正式轮播逻辑决定顺序和分屏，不读取日历、外设或性能计数器。
     internal static readonly HaloDeskPages ExampleDesk = new(null, "晴 26°C", "纪念日-7天", "开机 3h20", "电量 85%",
@@ -121,6 +128,7 @@ internal sealed class HaloScreenSimulator : IDisposable
     {
         SyncPreferences();
         _demo.ClockHome = _clock;
+        if (_restartLine || position < PositionMs || Math.Abs(position - PositionMs) > 1500) Board.Seek();
         if (_restartLine || position < PositionMs || pausedFor != null) _display.Reset();
         _restartLine = false;
         PositionMs = position;
@@ -207,6 +215,7 @@ internal sealed class HaloScreenSimulator : IDisposable
             if (!IsPaused && (_restartLine || _cycle != elapsed / LengthMs))
             {
                 _display.Reset();
+                Board.Seek();
                 _restartLine = false;
             }
             _cycle = elapsed / LengthMs;
@@ -225,6 +234,7 @@ internal sealed class HaloScreenSimulator : IDisposable
             var theme = night ? _clock.Night : _clock.Day;
             if (!ReferenceEquals(_clock.At(local.TimeOfDay), theme))
                 local = local.Date + (night ? _clock.NightStart : _clock.DayStart);
+            Board.StartFrame(!night);
             _display.ShowHome(theme, local, now, dayPeriod: !night);
         }
         else

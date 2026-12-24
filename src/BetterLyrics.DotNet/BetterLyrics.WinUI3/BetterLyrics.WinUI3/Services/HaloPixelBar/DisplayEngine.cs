@@ -94,7 +94,8 @@ public sealed class DisplayEngine : IDisposable
             }
 
             _showingClock = false;
-            _lastText = text.Trim();
+            // 左对齐的整行可能含空列或对齐留白，去掉前导空格会让后面的读数跳位。
+            _lastText = fixedLine && layout == Protocol.Layout.Left ? text.TrimEnd() : text.Trim();
             _lastLineStartMs = double.NaN;
             if (Protocol.DisplayWidth(_lastText) > (fixedLine ? Protocol.LineCells : _settings.ScrollThreshold) ||
                 !Protocol.FitsSinglePacket(_lastText))

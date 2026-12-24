@@ -9,7 +9,8 @@ namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 internal sealed record HaloWaitSnapshot(long At, int Count, long Latest, int Signal = -1)
 {
     internal const int LifetimeMs = 8000;
-    internal bool Fresh(long utc) => At > 0 && utc >= At && utc - At < (Count == 0 && Signal < 0 ? 65000 : LifetimeMs);
+    internal int Lifetime => Count == 0 && Signal < 0 ? 65000 : LifetimeMs;
+    internal bool Fresh(long utc) => At > 0 && utc >= At && utc - At < Lifetime;
 
     internal static HaloWaitSnapshot? Read(string path)
     {

@@ -27,6 +27,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private bool _following = true;
     private long? _pausedAt;
     private double _progressAt = double.NaN;
+    private int? _instrumentalStartMs;
     private Protocol.Layout? _fixedLayout;
     private int _pageCue = -1;
     private string? _pageSource;
@@ -36,12 +37,16 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     private double _lineEndMs;
     private int _lineCompensationMs;
     public HaloClockHome Home { get; } = new();
+    internal HaloBoard Board => field ??= new(Home);
     public bool ShowingHome { get; private set; }
     private bool Custom => settings.ClockHome is { Enabled: true, IsValid: true };
 
     public bool CanRun(HaloClockAction action) => action switch
     {
         HaloClockAction.Resume => engine.HasYielded,
+        HaloClockAction.Auto when Board.Active != null => !engine.HasYielded && Board.Pinned,
+        HaloClockAction.Pin when Board.Active != null => !engine.HasYielded && Board.CanPin,
+        HaloClockAction.Next when Board.Active != null => !engine.HasYielded && Board.CanAdvance,
         HaloClockAction.Auto => Custom && Home.Pinned && !engine.HasYielded,
         HaloClockAction.Pin => Custom && ShowingHome && Home.CanPin && !Home.Pinned && !engine.HasYielded,
         HaloClockAction.Next => Custom && ShowingHome && Home.CanAdvance && !engine.HasYielded,
@@ -51,6 +56,11 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     public void Run(HaloClockAction action, long now)
     {
         if (!CanRun(action)) return;
+        if (Board.Active != null && action != HaloClockAction.Resume)
+        {
+            Board.Run(action);
+            return;
+        }
         switch (action)
         {
             case HaloClockAction.Next: Home.Next(now); break;
@@ -64,6 +74,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
     public void SetSong(SongInfo? song)
     {
+        if (settings.ScreenFollowPlayback) Board.Seek();
         _song = song == SongInfoExtensions.Placeholder ? null : song;
 
         if (settings.ScreenFollowPlayback) Home.ResetWaiting();
@@ -146,6 +157,24 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         return null;
     }
 
+    // CPU 第一次只能建立基线。只为可信空档提前一个采样周期取数，拖进空档时允许暂时没有读数。
+    internal HaloScene? SamplingScene(DateTime local, double position, bool playing, bool rewind = false)
+    {
+        if (!playing || !settings.ScreenFollowPlayback)
+            return Custom ? IsDay(settings.ClockHome, local.TimeOfDay) ? HaloScene.Day : HaloScene.Night : null;
+        if (_cues.Count == 0) return HaloScene.Instrumental;
+        if (Board.Get(HaloScene.Gap) == null) return null;
+        double at = position + settings.SyncOffsetMs;
+        for (int i = rewind ? 0 : Math.Max(_index, 0); i < _cues.Count && _cues[i].Line.StartMs <= at + 5500; i++)
+        {
+            if (_cues[i].EndMs is not int end || end > at + 5500) continue;
+            bool last = i + 1 == _cues.Count;
+            var finish = last ? DurationMs : _cues[i + 1].Line.StartMs;
+            if (finish - end >= 6000 && at < finish - (!last && settings.ShowCountdown ? 3000 : 0)) return HaloScene.Gap;
+        }
+        return null;
+    }
+
     public void Reset()
     {
         _index = -1;
@@ -154,6 +183,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         _showingPlayback = false;
         _pausedAt = null;
         _progressAt = double.NaN;
+        _instrumentalStartMs = null;
         _pageCue = -1;
         _pageSource = null;
         _pages = [];
@@ -178,9 +208,11 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     {
         FreeForArt = false;
         if (engine.TryRecoverScreen() && (playing || !_showingPlayback)) Reset();
+        var local = localTime ?? DateTime.Now;
+        Board.StartFrame(IsDay(settings.ClockHome, local.TimeOfDay));
         if (locked)
         {
-            Home.SetPending(0, 0);
+            Home.ResetWaiting();
             if (engine.EndPreview() && engine.CheckScreen() && _caption != "")
             {
                 Reset();
@@ -189,12 +221,13 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             return;
         }
         if (!engine.EndPreview(now) || !engine.CheckScreen()) return;
-        var local = localTime ?? DateTime.Now;
         if (Custom) Home.SetPeriod(IsDay(settings.ClockHome, local.TimeOfDay));
         // 只切换屏幕内容，不伪造暂停。开关变化时丢弃旧歌词和留屏期限，保留时钟轮播位置。
         if (_following != settings.ScreenFollowPlayback)
         {
             _following = settings.ScreenFollowPlayback;
+            Board.Seek();
+            Home.InterruptNotice();
             Reset();
         }
         ShowingHome = false;
@@ -210,13 +243,13 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
                 var theme = settings.ClockHome.At(local.TimeOfDay);
                 var notice = Home.Desk.Timer == null ? Home.Notice(local, now, theme.Reminders, double.PositiveInfinity) : null;
                 ShowingHome = notice == null;
-                if (notice != null) ShowCaption(Home.Render(theme, local, now, notice: Home.WaitingText), Protocol.Layout.Left);
-                else ShowHome(theme, local, now, IsDay(settings.ClockHome, local.TimeOfDay));
+                ShowHome(theme, local, now, IsDay(settings.ClockHome, local.TimeOfDay), notice != null ? Home.WaitingText : null);
             }
             else ShowCaption("");
             return;
         }
         Home.PrioritizePlayback();
+        if (rewind) { Board.Seek(); Home.InterruptNotice(); }
         if (_pausedAt.HasValue || rewind) Reset();
 
         // 只把校准加到声画判断，不改播放器位置、计时或显示进度。
@@ -228,12 +261,19 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         {
             if (_cues.Count == 0)
             {
-                // 已经显示进度后，晚到的曲名只补在时间旁，不再从头播放标题。
-                var opening = double.IsNaN(_progressAt) ? BuildOpening(double.PositiveInfinity) : [];
-                if (opening.Length > 0 && positionMs < opening.Length * 2000L)
-                    ShowCaption(opening[Math.Clamp((int)(positionMs / 2000), 0, opening.Length - 1)],
-                        Protocol.Layout.Center, holdPlayback: true);
-                else ShowProgress(local, now, positionMs, null,
+                // 首次进入进度时固定轮播起点，晚到的曲名或歌手不能重播片头或推迟换页。
+                if (_instrumentalStartMs == null)
+                {
+                    var opening = BuildOpening(double.PositiveInfinity);
+                    if (opening.Length > 0 && positionMs < opening.Length * 2000L)
+                    {
+                        ShowCaption(opening[Math.Clamp((int)(positionMs / 2000), 0, opening.Length - 1)],
+                            Protocol.Layout.Center, holdPlayback: true);
+                        return;
+                    }
+                    _instrumentalStartMs = opening.Length * 2000;
+                }
+                ShowProgress(local, now, positionMs, positionMs - _instrumentalStartMs.Value,
                     DurationMs > 0 ? Math.Max(0, DurationMs - Math.Max(0, positionMs)) : 0,
                     instrumental: true, force);
                 return;
@@ -257,7 +297,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
             else
             {
                 var available = next.HasValue ? remaining - (settings.ShowCountdown ? 3000 : 0) : finish - _furthestMs;
-                ShowProgress(local, now, positionMs, remaining, available, instrumental: false, force);
+                ShowProgress(local, now, positionMs, _furthestMs - end, available, instrumental: false, force);
             }
             return;
         }
@@ -417,12 +457,24 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
 
     private static string Countdown(double remaining) => remaining > 2000 ? "3" : remaining > 1000 ? "2" : "1";
 
-    private void ShowProgress(DateTime local, long now, double positionMs, double? remaining, double? available,
+    private void ShowProgress(DateTime local, long now, double positionMs, double offset, double available,
         bool instrumental, bool force)
     {
-        var theme = Custom ? settings.ClockHome.At(local.TimeOfDay) : null;
-        var notice = theme is not null
-            ? Home.Notice(local, now, theme.Reminders, available ?? remaining ?? double.PositiveInfinity) : null;
+        var theme = settings.ClockHome.At(local.TimeOfDay);
+        var scene = instrumental ? HaloScene.Instrumental : HaloScene.Gap;
+        bool customRow = Board.Get(scene) != null;
+        var notice = Home.Notice(local, now, theme.Reminders, available);
+        if (customRow)
+        {
+            var line = Board.Render(scene, local, now, notice == null ? null : Home.WaitingText, _song, positionMs, offset,
+                instrumental && DurationMs <= 0 ? double.PositiveInfinity : available, _index);
+            if (line.Length > 0)
+            {
+                _progressAt = positionMs;
+                ShowCaption(line, Protocol.Layout.Left, progress: true, holdPlayback: notice == null);
+                return;
+            }
+        }
         if (notice is not null)
         {
             ShowCaption(notice, Protocol.Layout.Left);
@@ -438,9 +490,24 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         ShowCaption(text, Protocol.Layout.Left, progress: true, holdPlayback: true);
     }
 
-    internal void ShowHome(HaloClockTheme theme, DateTime local, long now, bool? dayPeriod = null)
+    internal void ShowHome(HaloClockTheme theme, DateTime local, long now, bool? dayPeriod = null, string? notice = null)
     {
-        var text = Home.Render(theme, local, now, dayPeriod);
+        if (dayPeriod is bool day && Home.Desk.Timer == null)
+        {
+            var scene = day ? HaloScene.Day : HaloScene.Night;
+            if (Board.Get(scene) != null)
+            {
+                var line = Board.Render(scene, local, now, notice);
+                ShowCaption(line.Length > 0 ? line : local.ToString("HH:mm", CultureInfo.InvariantCulture), Protocol.Layout.Left);
+                return;
+            }
+        }
+        if (Home.Desk.Timer != null)
+        {
+            Board.PauseClock(now);
+            Home.InterruptNotice();
+        }
+        var text = Home.Render(theme, local, now, dayPeriod, notice);
         ShowCaption(text, Home.Layout);
     }
 
@@ -448,6 +515,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
         bool holdPlayback = false)
     {
         if (!progress) _progressAt = double.NaN;
+        if (fixedLayout == Protocol.Layout.Center || holdPlayback && !progress) Home.InterruptNotice();
         if (text == _caption && fixedLayout == _fixedLayout && holdPlayback == _showingPlayback) return;
         _fixedLayout = fixedLayout;
         _caption = text;
