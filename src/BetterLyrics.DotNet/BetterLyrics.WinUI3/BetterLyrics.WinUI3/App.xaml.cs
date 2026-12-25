@@ -215,11 +215,26 @@ public partial class App : Application
     {
         var monitor = new WindowMessageMonitor(tray);
         tray.Closed += (_, _) => monitor.Dispose();
+        Task power = Task.CompletedTask;
         monitor.WindowMessageReceived += OnSessionEnd;
         halo.Start();
 
         void OnSessionEnd(object? sender, WindowMessageEventArgs args)
         {
+            if (args.Message.MessageId == (uint)Vanara.PInvoke.User32.WindowMessage.WM_POWERBROADCAST)
+            {
+                // PBT_APMSUSPEND / PBT_APMRESUMESUSPEND / PBT_APMRESUMEAUTOMATIC。电源通知可能重复。
+                int reason = (int)args.Message.WParam;
+                if (reason is not (4 or 7 or 18)) return;
+                power = power.ContinueWith(_ =>
+                {
+                    try { halo.SetSleeping(reason == 4); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "花再音响睡眠状态切换失败。"); }
+                }, TaskScheduler.Default);
+                // 系统仅给睡眠通知约两秒，超时后继续后台清理，唤醒顺序不能反转。
+                if (reason == 4) power.Wait(1500);
+                return;
+            }
             // 查询阶段可能取消。只在确认关机、重启或注销后恢复，保留系统默认处理。
             if (args.Message.MessageId != (uint)Vanara.PInvoke.User32.WindowMessage.WM_ENDSESSION ||
                 args.Message.WParam == 0) return;

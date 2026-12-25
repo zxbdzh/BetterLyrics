@@ -62,17 +62,23 @@ public sealed partial class SystemTray : UserControl
             }
         }
         ClockGroupMenu.Visibility = ClockGroupMenu.Items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        var quick = halo.QuickActions;
+        PauseHaloItem.Text = quick.Pause ?? "";
+        PauseHaloItem.Visibility = quick.Pause != null ? Visibility.Visible : Visibility.Collapsed;
+        FollowHaloItem.Text = quick.Follow ?? "";
+        FollowHaloItem.Visibility = quick.Follow != null ? Visibility.Visible : Visibility.Collapsed;
+        if (quick.Pause != null && actions.Row == null) ClockMenu.Text = "花再音响";
         var ended = halo.Desk.Completion(System.DateTime.Now, System.Environment.TickCount64);
         TimerDoneItem.Text = $"倒计时已结束 · {ended:MM/dd HH:mm}（点此清除）";
         TimerDoneItem.Visibility = ended != null ? Visibility.Visible : Visibility.Collapsed;
-        ClockMenu.Visibility = ended != null || actions.Visible ? Visibility.Visible : Visibility.Collapsed;
+        ClockMenu.Visibility = quick.Pause != null || ended != null || actions.Visible ? Visibility.Visible : Visibility.Collapsed;
         NextPageItem.IsEnabled = actions.Next;
         PinPageItem.IsEnabled = actions.Pin;
         AutoPageItem.IsEnabled = actions.Auto;
         var screenAction = halo.ScreenAction;
         ResumeScreenItem.Text = screenAction ?? "";
         ResumeScreenItem.Visibility = actions.Resume && screenAction != null ? Visibility.Visible : Visibility.Collapsed;
-        ClockMenu.IsEnabled = ended != null || ClockGroupMenu.Items.Count > 1 || actions.Next || actions.Pin || actions.Auto || actions.Resume;
+        ClockMenu.IsEnabled = quick.Pause != null || ended != null || ClockGroupMenu.Items.Count > 1 || actions.Next || actions.Pin || actions.Auto || actions.Resume;
     }
 
     private void DismissHaloTimer(object sender, RoutedEventArgs e) =>
@@ -80,6 +86,11 @@ public sealed partial class SystemTray : UserControl
 
     private void OnClockClick(object sender, RoutedEventArgs e)
     {
+        if (ReferenceEquals(sender, PauseHaloItem) || ReferenceEquals(sender, FollowHaloItem))
+        {
+            Ioc.Default.GetRequiredService<HaloPixelBarService>().RunQuickAction(_screenConnection, ((MenuFlyoutItem)sender).Text);
+            return;
+        }
         if (ReferenceEquals(sender, ResumeScreenItem))
         {
             Ioc.Default.GetRequiredService<HaloPixelBarService>().RunScreenAction(_screenConnection, ResumeScreenItem.Text);

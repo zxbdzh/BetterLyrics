@@ -28,6 +28,7 @@ public sealed partial class HaloPixelBarService
             lock (_sync)
             {
                 if (!_profiles.Enabled) return "未接管";
+                if (_trayPaused) return "已暂停联动";
                 if (NeedsTargetConfirmation) return "待确认";
                 if (_profiles.Light == HaloControl.Yielded) return "已让出";
                 if (_profiles.Light == HaloControl.Paused) return "已暂停更新";
@@ -79,6 +80,7 @@ public sealed partial class HaloPixelBarService
         {
             lock (_sync)
             {
+                if (_trayPaused) return null;
                 if (!Settings.Enable || !IsDeviceConnected || _locked || _musicLightSession != null) return null;
                 if (_profiles.Light == HaloControl.Yielded) return "恢复灯光接管";
                 if (_profiles.Light == HaloControl.Paused) return "重新核对灯光";

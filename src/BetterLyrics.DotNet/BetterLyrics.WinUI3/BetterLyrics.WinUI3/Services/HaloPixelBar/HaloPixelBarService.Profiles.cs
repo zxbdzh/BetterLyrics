@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 
@@ -35,7 +36,7 @@ public sealed partial class HaloPixelBarService
     internal bool Playing => _gsmtcService.CurrentIsPlaying;
     internal string? ProfileError => _loadFailed ? "本机方案无法读取，已停用自动接管，原文件已保留"
         : _unsavedControl ?? (_saveFailed ? StorageError : null);
-    internal bool NeedsTargetConfirmation { get { lock (_sync) return _profiles.Enabled && IsDeviceConnected && !Settings.Enable; } }
+    internal bool NeedsTargetConfirmation { get { lock (_sync) return !_trayPaused && !_sleeping && _profiles.Enabled && IsDeviceConnected && !Settings.Enable; } }
     internal bool CanConfirmOriginal { get { lock (_sync) return NeedsTargetConfirmation &&
         _profiles.NeedsConfirmation(_device?.SelectedKey); } }
 
@@ -122,6 +123,8 @@ public sealed partial class HaloPixelBarService
     {
         lock (_sync)
         {
+            if (_trayPaused) return "请先在托盘恢复联动";
+            if (_sleeping || _reopenAfterPause) return "正在重新确认音响";
             if (!_started || _device is not { IsConnected: true }) return "请先连接并确认目标音响";
             if (NeedsTargetConfirmation) return "请先核对原音响，换绑前须停止原接管";
             if (!_profiles.Enabled && _musicLightSession != null) return "正在恢复原灯效，请稍后接管";
@@ -131,6 +134,7 @@ public sealed partial class HaloPixelBarService
                 return "连接已变化，请重新确认目标音响";
             var next = _profiles with { Draft = draft ?? _profiles.Draft };
             if (!Save(next.Apply(_device.SelectedKey))) return ProfileError ?? StorageError;
+            if (_profiles.Confirmed.ScreenFollowPlayback != previous.ScreenFollowPlayback) _followOverride = null;
             ActivateProfile(previous);
             return null;
         }
@@ -141,6 +145,8 @@ public sealed partial class HaloPixelBarService
         lock (_sync)
         {
             if (!_profiles.Enabled) return;
+            _trayPaused = false;
+            _followOverride = null;
             Remember(_profiles.Stop());
             if (_saveFailed) _unsavedControl = "本次已停止，设置未保存。重启后仍可能自动接管，请重试保存。";
             Settings.Enable = false;
@@ -178,10 +184,88 @@ public sealed partial class HaloPixelBarService
         }
     }
 
+    private bool _sleeping;
+    private bool _trayPaused;
+    private bool? _followOverride;
+
+    internal (string? Pause, string? Follow) QuickActions
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (!_started || _sleeping || !_profiles.Enabled) return default;
+                if (_trayPaused) return ("恢复联动", null);
+                if (!Settings.Enable || !IsDeviceConnected || _locked) return default;
+                return ("暂停联动", HasYielded || IsPreviewing ? null :
+                    Settings.ScreenFollowPlayback ? "本次只显示时钟" : "本次跟随播放");
+            }
+        }
+    }
+
+    internal void RunQuickAction(object? connection, string action) => Execute(() =>
+    {
+        var menu = QuickActions;
+        if (!ReferenceEquals(connection, ConnectionId) || HaloDesktopStatus.IsLocked()) return;
+        if (action == menu.Pause && menu.Pause != null)
+        {
+            _trayPaused = !_trayPaused;
+            if (_trayPaused) PauseOutput();
+            else _reconnectTimer?.Change(0, 3000);
+        }
+        else if (action == menu.Follow && menu.Follow != null)
+        {
+            Settings.ScreenFollowPlayback = !Settings.ScreenFollowPlayback;
+            _followOverride = Settings.ScreenFollowPlayback == _profiles.Confirmed.ScreenFollowPlayback
+                ? null : Settings.ScreenFollowPlayback;
+            _display?.Reset();
+            _display?.Home.ResetWaiting();
+            SendCurrentLine(true);
+        }
+    });
+
+    // 睡眠和托盘暂停彼此独立。恢复时走原有的设备身份及手动切换核对，不重放草稿。
+    internal void SetSleeping(bool asleep)
+    {
+        Task? cleanup;
+        lock (_sync)
+        {
+            if (!_started || _sleeping == asleep) return;
+            _sleeping = asleep;
+            if (_trayPaused) return;
+            if (!asleep)
+            {
+                _reconnectTimer?.Change(0, 3000);
+                return;
+            }
+            PauseOutput();
+            cleanup = _lightCleanup;
+        }
+        cleanup?.Wait(TimeSpan.FromSeconds(1));
+    }
+
+    private void PauseOutput()
+    {
+        _deviceGeneration++;
+        Settings.Enable = false;
+        ReleaseScreen();
+        if (_musicLightSession != null) StopCurrentSongMusicLight(HaloMusicLightStopReason.SettingsDisabled);
+        else ReleaseLight();
+        _reopenAfterPause = true;
+    }
+
+    private bool _reopenAfterPause;
     private void ConnectTarget()
     {
         RetryProfileSave();
         if (_device == null) return;
+        if (_sleeping || _trayPaused) return;
+        if (_reopenAfterPause)
+        {
+            if (_musicLightSession != null) return;
+            _device.Close();
+            _reopenAfterPause = false;
+        }
         if (_device.IsConnected) TrackDuplicateKeys();
         if (_musicLightSession != null) return;
         if (!_profiles.Enabled && Environment.TickCount64 >= _discoverUntil)
@@ -217,6 +301,7 @@ public sealed partial class HaloPixelBarService
         lock (_sync)
         {
             if (!CanConfirmOriginal || connection == null || !ReferenceEquals(connection, _device?.ConnectionId)) return;
+            if (_sleeping || _trayPaused || _reopenAfterPause) return;
             ResumeTarget(confirmedOriginal: true);
         }
     }
@@ -233,6 +318,7 @@ public sealed partial class HaloPixelBarService
     {
         var active = _profiles.Confirmed;
         active.Configure(Settings);
+        if (_followOverride is bool follow) Settings.ScreenFollowPlayback = follow;
         Desk.Configure(active.Desk);
         Desk.Agenda(active.Agenda);
         if (_engine == null || _display == null)
@@ -291,10 +377,10 @@ public sealed partial class HaloPixelBarService
         _herdr = null;
     }
 
-    internal string? ScreenDetail => NeedsTargetConfirmation
+    internal string? ScreenDetail => _trayPaused ? "请在托盘的花再音响菜单中恢复联动。" : NeedsTargetConfirmation
         ? CanConfirmOriginal ? "认不出原音响。请确认是原音响，或停止原接管后重新接管。" : "当前不是原音响。换绑请先停止原接管。"
         : TakeoverEnabled && _profiles.Screen == HaloControl.Paused ? "无法确认画面类型和排版，已停止写屏。" : null;
-    internal string ScreenStatus => !TakeoverEnabled ? "未接管" : NeedsTargetConfirmation ? "待确认" : _profiles.Screen switch
+    internal string ScreenStatus => _trayPaused ? "已暂停联动" : !TakeoverEnabled ? "未接管" : NeedsTargetConfirmation ? "待确认" : _profiles.Screen switch
     {
         HaloControl.Paused => "已暂停更新",
         HaloControl.Yielded => "已让出",

@@ -60,6 +60,8 @@
                     Icon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
                                        Glyph=&#xE70B;}" />
                 <MenuFlyoutSubItem x:Name="ClockMenu" Text="花再时钟页" Visibility="Collapsed">
+                    <MenuFlyoutItem x:Name="PauseHaloItem" Click="OnClockClick" Visibility="Collapsed" />
+                    <MenuFlyoutItem x:Name="FollowHaloItem" Click="OnClockClick" Visibility="Collapsed" />
                     <MenuFlyoutItem x:Name="TimerDoneItem" Click="DismissHaloTimer" Visibility="Collapsed" />
                     <MenuFlyoutSubItem x:Name="ClockGroupMenu" Text="目标组" Visibility="Collapsed" />
                     <MenuFlyoutItem x:Name="NextPageItem" Text="下一页" Tag="Next" Click="OnClockClick" />
