@@ -569,6 +569,28 @@ public class HaloPixelBarTests
         Assert.Equal(0, settings.PauseReturnSeconds);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShutdownAndSubsequentDisposalRestoreOnlyTheOwnedScreenOnce(bool manualChange)
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings { ClockStyle = 4, ClockHome = HaloClockSettings.Information };
+        using var engine = new DisplayEngine(device, settings, takeover: true);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.Update(0, 0, false, localTime: Daytime);
+        Assert.True(device.Screen is { Mode: 2 });
+        var count = device.Packets.Count;
+        // 模拟最后一次轮询之后，用户在机身切到了频谱。
+        if (manualChange) device.Screen = new(1, 8, 2);
+
+        engine.Dispose();
+        engine.Dispose();
+
+        Assert.Equal(count + (manualChange ? 0 : 1), device.Packets.Count);
+        if (!manualChange) Assert.Equal(PatternReportEncoder.Encode(4), device.Packets.Last());
+    }
+
     [Fact]
     public async Task LockOverridesThePauseDelayAndUnlockDoesNotRestoreTheHeldLyric()
     {

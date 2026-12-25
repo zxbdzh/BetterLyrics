@@ -17,6 +17,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using WinUIEx;
+using WinUIEx.Messaging;
 using UnhandledExceptionEventArgs = Microsoft.UI.Xaml.UnhandledExceptionEventArgs;
 
 namespace BetterLyrics.WinUI3;
@@ -210,7 +211,32 @@ public partial class App : Application
         return !activeWallpaperProjectPaths.Contains(bindingPath);
     }
 
-    private static async Task InitAppServicesAsync()
+    private void StartHalo(Window tray, Services.HaloPixelBar.HaloPixelBarService halo)
+    {
+        var monitor = new WindowMessageMonitor(tray);
+        tray.Closed += (_, _) => monitor.Dispose();
+        monitor.WindowMessageReceived += OnSessionEnd;
+        halo.Start();
+
+        void OnSessionEnd(object? sender, WindowMessageEventArgs args)
+        {
+            // 查询阶段可能取消。只在确认关机、重启或注销后恢复，保留系统默认处理。
+            if (args.Message.MessageId != (uint)Vanara.PInvoke.User32.WindowMessage.WM_ENDSESSION ||
+                args.Message.WParam == 0) return;
+
+            monitor.WindowMessageReceived -= OnSessionEnd;
+            // 通知返回后进程随时可能被结束。给 USB 恢复留出时间，但不让故障设备卡住关机。
+            var restore = Task.Run(() =>
+            {
+                try { halo.Dispose(); }
+                catch (Exception ex) { _logger.LogWarning(ex, "关机前恢复花再音响失败。"); }
+            });
+            if (!restore.Wait(TimeSpan.FromSeconds(3)))
+                _logger.LogWarning("关机前恢复花再音响超时。");
+        }
+    }
+
+    private async Task InitAppServicesAsync()
     {
         var settingsService = Ioc.Default.GetRequiredService<ISettingsService>();
 
@@ -246,7 +272,7 @@ public partial class App : Application
         var pluginService = Ioc.Default.GetRequiredService<IPluginService>();
         await pluginService.LoadPluginsAsync();
 
-        Ioc.Default.GetRequiredService<Services.HaloPixelBar.HaloPixelBarService>().Start();
+        StartHalo(m_window!, Ioc.Default.GetRequiredService<Services.HaloPixelBar.HaloPixelBarService>());
 
         // 确保播放源配置内歌词源与插件保持最新
         EnsureLyricsSearchProvidersInfo();
