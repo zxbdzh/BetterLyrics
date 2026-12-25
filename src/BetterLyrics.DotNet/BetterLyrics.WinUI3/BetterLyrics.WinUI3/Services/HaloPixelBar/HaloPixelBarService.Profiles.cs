@@ -147,11 +147,14 @@ public sealed partial class HaloPixelBarService
             if (!_profiles.Enabled) return;
             _trayPaused = false;
             _followOverride = null;
+            _lightPaused = _beatMuted = _captureReported = false;
             Remember(_profiles.Stop());
             if (_saveFailed) _unsavedControl = "本次已停止，设置未保存。重启后仍可能自动接管，请重试保存。";
             Settings.Enable = false;
             _deviceGeneration++;
             ReleaseScreen();
+            // 暂停期间定时器已休眠；停止接管仍需收尾关闭原设备，必要时重试保存。
+            _reconnectTimer?.Change(3000, 3000);
             if (_musicLightSession != null) StopCurrentSongMusicLight(HaloMusicLightStopReason.SettingsDisabled);
             else ReleaseLight();
         }
@@ -187,18 +190,39 @@ public sealed partial class HaloPixelBarService
     private bool _sleeping;
     private bool _trayPaused;
     private bool? _followOverride;
+    private bool _lightPaused;
+    private bool _beatMuted;
 
-    internal (string? Pause, string? Follow) QuickActions
+    internal string TrayStatus
+    {
+        get
+        {
+            lock (_sync)
+            {
+                var screen = Settings.Enable && IsDeviceConnected && !_locked && !HasYielded && !IsPreviewing
+                    ? Settings.ScreenFollowPlayback ? "跟随播放" : "只显示时钟"
+                    : ScreenStatus;
+                var light = !_lightPaused && _musicLightStatus.State == HaloMusicLightState.Active ? "律动中" : LightStatus;
+                return $"屏幕：{screen}　灯光：{light}";
+            }
+        }
+    }
+    internal (string? Pause, string? Follow, string? Light, string? Beat) QuickActions
     {
         get
         {
             lock (_sync)
             {
                 if (!_started || _sleeping || !_profiles.Enabled) return default;
-                if (_trayPaused) return ("恢复联动", null);
+                if (_trayPaused) return ("恢复联动", null, null, null);
                 if (!Settings.Enable || !IsDeviceConnected || _locked) return default;
+                // 暂停后即使用户手动换灯，也要允许解除暂停；解除不等于重新接管。
+                bool light = _lightPaused || _profiles.Confirmed.MusicLight && _profiles.Light == HaloControl.Ready &&
+                    !_lightOff && !_lightUnsupported && _needsBreathing == null;
                 return ("暂停联动", HasYielded || IsPreviewing ? null :
-                    Settings.ScreenFollowPlayback ? "本次只显示时钟" : "本次跟随播放");
+                    Settings.ScreenFollowPlayback ? "本次只显示时钟" : "本次跟随播放",
+                    !light ? null : _lightPaused ? "恢复灯光律动" : "本次暂停灯光律动",
+                    !light || _lightPaused || !Settings.Rhythm.BeatEnabled ? null : _beatMuted ? "恢复重拍" : "本次关闭重拍");
             }
         }
     }
@@ -221,6 +245,20 @@ public sealed partial class HaloPixelBarService
             _display?.Reset();
             _display?.Home.ResetWaiting();
             SendCurrentLine(true);
+        }
+        else if (action == menu.Light && menu.Light != null)
+        {
+            _lightPaused = !_lightPaused;
+            if (_lightPaused && _musicLightSession != null)
+                StopCurrentSongMusicLight(HaloMusicLightStopReason.SettingsDisabled);
+            else if (_lightPaused) ReleaseLight();
+            else UpdateContinuousLight(Environment.TickCount64);
+        }
+        else if (action == menu.Beat && menu.Beat != null)
+        {
+            _beatMuted = !_beatMuted;
+            // 节拍分析在取音会话建立时配置。沿用跨曲交接，不重置屏幕或写回方案。
+            StopCurrentSongMusicLight(HaloMusicLightStopReason.SongChanged);
         }
     });
 
@@ -259,7 +297,11 @@ public sealed partial class HaloPixelBarService
     {
         RetryProfileSave();
         if (_device == null) return;
-        if (_sleeping || _trayPaused) return;
+        if (_sleeping || _trayPaused)
+        {
+            if (_unsavedControl == null) _reconnectTimer?.Change(-1, -1);
+            return;
+        }
         if (_reopenAfterPause)
         {
             if (_musicLightSession != null) return;
@@ -272,6 +314,7 @@ public sealed partial class HaloPixelBarService
         {
             if (_device.IsConnected) _device.Dispose();
             _device = new HaloPixelBarDevice();
+            if (_unsavedControl == null) _reconnectTimer?.Change(-1, -1);
             return;
         }
         if (_device.IsConnected)
@@ -279,6 +322,7 @@ public sealed partial class HaloPixelBarService
             if (!Settings.Enable || HasYielded) _device.ReadScreen(); // 只查存活，不能据此自动收回控制。
             if (_device.IsConnected) return;
         }
+        var wasActive = Settings.Enable;
         TrackScreen();
         _engine?.BeforeReconnect();
         _engine?.Dispose();
@@ -290,7 +334,11 @@ public sealed partial class HaloPixelBarService
         var opened = _device.Open(_profiles.Enabled, _profiles.Target, _profiles.AmbiguousKeys);
         // 没有打开接口也可能刚刚发现重号，必须在等待选择时就保存。
         TrackDuplicateKeys();
-        if (!opened) return;
+        if (!opened)
+        {
+            if (wasActive && !_locked) AttentionNeeded?.Invoke("音响已断开，正在等待原音响重新连接。");
+            return;
+        }
         _deviceGeneration++;
         // 选中接口只代表允许连接。无唯一设备标识时，不能把排队方案派发到同型号的另一台。
         ResumeTarget();
@@ -317,6 +365,8 @@ public sealed partial class HaloPixelBarService
     private void ActivateProfile(HaloProfile previous)
     {
         var active = _profiles.Confirmed;
+        if (previous.MusicLight != active.MusicLight) _lightPaused = _beatMuted = false;
+        if (previous.Rhythm.BeatEnabled != active.Rhythm.BeatEnabled) _beatMuted = false;
         active.Configure(Settings);
         if (_followOverride is bool follow) Settings.ScreenFollowPlayback = follow;
         Desk.Configure(active.Desk);
@@ -356,6 +406,7 @@ public sealed partial class HaloPixelBarService
         }
         _display.Board.Configure(active);
         if (previous.ClockStyle != active.ClockStyle) _engine.ApplyClockStyle();
+        RefreshCadence();
         SendCurrentLine(true);
     }
 
@@ -364,6 +415,9 @@ public sealed partial class HaloPixelBarService
         if (_engine == null) return;
         var state = !_engine.HasYielded ? HaloControl.Ready : _engine.Uncertain ? HaloControl.Paused : HaloControl.Yielded;
         var expected = _engine.Expected;
+        if (_started && Settings.Enable && !_locked && IsDeviceConnected &&
+            state == HaloControl.Yielded && _profiles.Screen != state)
+            AttentionNeeded?.Invoke("检测到手动换屏，已让出屏幕。可在托盘恢复接管。");
         if (state != _profiles.Screen || expected != _profiles.ExpectedScreen)
             Remember(_profiles with { Screen = state, ExpectedScreen = expected });
     }
@@ -375,6 +429,7 @@ public sealed partial class HaloPixelBarService
         _display = null;
         _engine = null;
         StopHerdr();
+        RefreshCadence();
     }
 
     internal string? ScreenDetail => _trayPaused ? "请在托盘的花再音响菜单中恢复联动。" : NeedsTargetConfirmation

@@ -60,14 +60,19 @@
                     Icon="{ui:FontIcon FontFamily={StaticResource SegoeFluentIcons},
                                        Glyph=&#xE70B;}" />
                 <MenuFlyoutSubItem x:Name="ClockMenu" Text="花再时钟页" Visibility="Collapsed">
-                    <MenuFlyoutItem x:Name="PauseHaloItem" Click="OnClockClick" Visibility="Collapsed" />
+                    <MenuFlyoutItem x:Name="HaloStatusItem" IsEnabled="False" />
                     <MenuFlyoutItem x:Name="FollowHaloItem" Click="OnClockClick" Visibility="Collapsed" />
+                    <MenuFlyoutItem x:Name="LightHaloItem" Click="OnClockClick" Visibility="Collapsed" />
+                    <MenuFlyoutItem x:Name="BeatHaloItem" Click="OnClockClick" Visibility="Collapsed" />
                     <MenuFlyoutItem x:Name="TimerDoneItem" Click="DismissHaloTimer" Visibility="Collapsed" />
                     <MenuFlyoutSubItem x:Name="ClockGroupMenu" Text="目标组" Visibility="Collapsed" />
                     <MenuFlyoutItem x:Name="NextPageItem" Text="下一页" Tag="Next" Click="OnClockClick" />
                     <MenuFlyoutItem x:Name="PinPageItem" Text="固定当前页" Tag="Pin" Click="OnClockClick" />
                     <MenuFlyoutItem x:Name="AutoPageItem" Text="恢复自动" Tag="Auto" Click="OnClockClick" />
                     <MenuFlyoutItem x:Name="ResumeScreenItem" Text="恢复控制" Tag="Resume" Click="OnClockClick" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="PauseHaloItem" Click="OnClockClick" Visibility="Collapsed" />
+                    <MenuFlyoutItem Text="打开花再设置" Click="OpenHaloSettings" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem
                     x:Uid="SystemTraySettings"

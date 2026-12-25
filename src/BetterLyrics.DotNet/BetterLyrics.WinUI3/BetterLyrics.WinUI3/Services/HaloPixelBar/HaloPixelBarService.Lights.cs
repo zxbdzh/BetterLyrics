@@ -34,6 +34,7 @@ public sealed partial class HaloPixelBarService
                 if (_profiles.Light == HaloControl.Paused) return "已暂停更新";
                 if (!IsDeviceConnected) return "待连接";
                 if (!_profiles.Confirmed.MusicLight) return "未开启";
+                if (_lightPaused) return "本次已暂停";
                 if (_lightOff) return "灯已关闭";
                 if (_needsBreathing != null || _lightUnsupported || _lightRetrySong != null) return "未生效";
                 if (_lightHold is { } hold)
@@ -58,6 +59,7 @@ public sealed partial class HaloPixelBarService
                 if (!Settings.Enable || !IsDeviceConnected || _profiles.Light == HaloControl.Yielded) return null;
                 if (_profiles.Light == HaloControl.Paused) return "无法确认灯光设置，已停止写灯。";
                 if (!_profiles.Confirmed.MusicLight) return null;
+                if (_lightPaused) return "可从托盘恢复灯光律动。";
                 if (_lightOff) return "请用音响实体键开灯。";
                 if (_lightUnsupported) return "无法安全恢复当前灯效，请先在音响上选择呼吸灯。";
                 if (_needsBreathing != null) return "当前不是呼吸灯。允许切换后才会跟随，结束时尝试恢复原灯效。";
@@ -80,7 +82,7 @@ public sealed partial class HaloPixelBarService
         {
             lock (_sync)
             {
-                if (_trayPaused) return null;
+                if (_trayPaused || _lightPaused) return null;
                 if (!Settings.Enable || !IsDeviceConnected || _locked || _musicLightSession != null) return null;
                 if (_profiles.Light == HaloControl.Yielded) return "恢复灯光接管";
                 if (_profiles.Light == HaloControl.Paused) return "重新核对灯光";
@@ -167,7 +169,7 @@ public sealed partial class HaloPixelBarService
         HaloLightPreview? owner = null;
         bool CanWrite() => ReferenceEquals(device, _device) && ReferenceEquals(id, device.ConnectionId) &&
             _profiles.Light == HaloControl.Ready && _lightPreview is { } preview && ReferenceEquals(preview, owner) &&
-            (preview.IsRestoring || _started && Settings.Enable && _profiles.Confirmed.MusicLight &&
+            (preview.IsRestoring || _started && Settings.Enable && !_lightPaused && _profiles.Confirmed.MusicLight &&
                 (preview.Dimming || !_locked && _musicLightSession is { CanWriteFrame: true } && _gsmtcService.CurrentIsPlaying && _currentTrack?.Invoke() == true));
         bool Write(byte[] packet, Func<bool> beginWrite)
         {
@@ -241,14 +243,14 @@ public sealed partial class HaloPixelBarService
         else if (_renewLight || reason is HaloMusicLightStopReason.SourceChanged or HaloMusicLightStopReason.SettingsDisabled) ReleaseLight();
         _renewLight = false;
         SetMusicLightStatusLocked(_lightRetrySong == null ? HaloMusicLightState.Off : HaloMusicLightState.Unavailable, reason);
-        if (!_started || !Settings.Enable || !_profiles.Confirmed.MusicLight || !IsDeviceConnected) ReleaseLight();
+        if (!_started || !Settings.Enable || _lightPaused || !_profiles.Confirmed.MusicLight || !IsDeviceConnected) ReleaseLight();
         else UpdateContinuousLight(Environment.TickCount64);
         if (!_started) StopDevice();
     }
 
     private void UpdateContinuousLight(long now)
     {
-        if (_musicLightSession?.IsStopping == true || _profiles.Light != HaloControl.Ready ||
+        if (_lightPaused || _musicLightSession?.IsStopping == true || _profiles.Light != HaloControl.Ready ||
             !_profiles.Confirmed.MusicLight && _musicLightSession == null && _lightPreview == null) return;
         var song = _gsmtcService.CurrentSongInfo;
         // 系统可能先报告缓冲，稍后才通知曲目信息；不要在这段间隙切回原灯效。

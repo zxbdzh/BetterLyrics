@@ -10,6 +10,10 @@ namespace BetterLyrics.WinUI3.Services.HaloPixelBar;
 /// </summary>
 public static class HaloSyncPolicy
 {
+    // 闲置仅保留半秒的锁屏检查；没有显示目标时，重连由独立的低频定时器负责。
+    internal static int RefreshInterval(bool connected, bool following, bool playing, bool previewing) =>
+        !connected ? System.Threading.Timeout.Infinite :
+        previewing || following && playing ? HaloPlaybackDisplay.RefreshMs : 500;
     // 与原有行为一致的死区：小于该值的进度差视为本地插值误差，不打断当前显示。
     public const double CorrectionDeadZoneMs = 500;
 

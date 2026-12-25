@@ -217,6 +217,8 @@ public partial class App : Application
         tray.Closed += (_, _) => monitor.Dispose();
         Task power = Task.CompletedTask;
         monitor.WindowMessageReceived += OnSessionEnd;
+        halo.AttentionNeeded += detail => tray.DispatcherQueue.TryEnqueue(() =>
+            Services.AppUpdateService.NotifyHalo("花再音响", detail, "HaloPixelBar"));
         halo.Start();
 
         void OnSessionEnd(object? sender, WindowMessageEventArgs args)

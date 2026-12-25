@@ -12,6 +12,15 @@ namespace BetterLyrics.Core.Tests;
 public class HaloPixelBarTests
 {
     [Theory]
+    [InlineData(false, true, true, false, -1)]
+    [InlineData(false, false, false, false, -1)]
+    [InlineData(true, false, true, false, 500)]
+    [InlineData(true, true, false, false, 500)]
+    [InlineData(true, true, true, false, 100)]
+    [InlineData(true, false, false, true, 100)]
+    public void OnlyLyricsAndPreviewNeedFastTicks(bool connected, bool following, bool playing, bool preview, int interval) =>
+        Assert.Equal(interval, HaloSyncPolicy.RefreshInterval(connected, following, playing, preview));
+    [Theory]
     [InlineData(0xFF140000u, true)]
     [InlineData(0xFF140001u, true)]
     [InlineData(0xFF14FFFFu, true)]
@@ -1434,6 +1443,21 @@ public class HaloPixelBarTests
             device.Packets.Where(IsTextPacket).Select(DecodeText));
     }
 
+    [Fact]
+    public void MarkedInstrumentalUsesMusicLayoutInsteadOfDesktopNotes()
+    {
+        using var device = new RecordingDevice();
+        var settings = new HaloPixelBarSettings();
+        using var engine = new DisplayEngine(device, settings);
+        var display = new HaloPlaybackDisplay(engine, settings);
+        display.SetSong(new() { Title = "蓝天", DurationMs = 270000 });
+        var lyrics = new LyricsData([new() { PrimaryText = "🎶🎶🎶" }]);
+        display.SetLyrics(lyrics);
+        Assert.Null(display.SamplingScene(Daytime, 0, true));
+        lyrics.IsMarkedAsPureMusic = true;
+        display.SetLyrics(lyrics);
+        Assert.Equal(HaloScene.Instrumental, display.SamplingScene(Daytime, 0, true));
+    }
     [Fact]
     public void LateMetadataDoesNotRestartTheCustomInstrumentalRowOrItsRotation()
     {

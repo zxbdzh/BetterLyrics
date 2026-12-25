@@ -39,6 +39,9 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
     private long _deviceGeneration;
     private DisplayEngine? _engine;
     private Timer? _syncTimer;
+    private int _refreshInterval = Timeout.Infinite;
+    internal event Action<string>? AttentionNeeded;
+    private bool _captureReported;
     private Timer? _reconnectTimer;
     private HaloPlaybackDisplay? _display;
     private readonly HaloDesktopStatus _desktop = new();
@@ -168,7 +171,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
                 async token => await _gsmtcService.GetAlbumArtAccentColorsAsync(PaletteGeneratorType.CelebiQuantizer, true, token).ConfigureAwait(false),
                 () => IsMusicLightProcessAlive(process),
                 () => device.IsConnected && ReferenceEquals(device.ConnectionId, connectionId),
-                IsCurrentTrack, true, Settings.Rhythm, colors);
+                IsCurrentTrack, true, _beatMuted ? Settings.Rhythm with { BeatEnabled = false } : Settings.Rhythm, colors);
             _musicLightSession = session;
             _musicLightSong = song;
             SetMusicLightStatusLocked(HaloMusicLightState.Starting, HaloMusicLightStopReason.None);
@@ -223,6 +226,14 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         var status = new HaloMusicLightStatus(state, reason);
         if (_musicLightStatus == status) return;
         _musicLightStatus = status;
+        if (state == HaloMusicLightState.Active) _captureReported = false;
+        if (state == HaloMusicLightState.Unavailable && !_captureReported && _started && Settings.Enable && !_locked &&
+            reason is HaloMusicLightStopReason.CaptureFailed or HaloMusicLightStopReason.UnsupportedAudioFormat or
+                HaloMusicLightStopReason.PlayerProcessNotFound or HaloMusicLightStopReason.MultiplePlayerProcesses)
+        {
+            _captureReported = true; // 成功取音前，切到下一首也不重复打扰。
+            AttentionNeeded?.Invoke("未能获取播放器音频，灯光律动已暂停。请检查 Oh MyGo Music 或重试灯光。");
+        }
         OnPropertyChanged(nameof(MusicLightStatus));
     }
 
@@ -482,8 +493,10 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
                 if (_isPlaying) _localPositionMs += now - _lastTickCount;
                 _lastTickCount = now;
                 SendCurrentLine(false);
-            }), null, HaloPlaybackDisplay.RefreshMs, HaloPlaybackDisplay.RefreshMs);
-            _reconnectTimer = new Timer(_ => Execute(ConnectTarget), null, 0, 3000);
+            }), null, Timeout.Infinite, Timeout.Infinite);
+            _refreshInterval = Timeout.Infinite;
+            _reconnectTimer = new Timer(_ => Execute(ConnectTarget), null,
+                _profiles.Enabled || _unsavedControl != null ? 0 : Timeout.Infinite, 3000);
         }
     }
 
@@ -570,6 +583,14 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         SendCurrentLine(true, rewound);
     });
 
+    private void RefreshCadence()
+    {
+        var interval = HaloSyncPolicy.RefreshInterval(_started && Settings.Enable && _display != null && IsDeviceConnected,
+            Settings.ScreenFollowPlayback && !_locked && !HasYielded, _isPlaying, IsPreviewing);
+        if (interval == _refreshInterval) return;
+        _refreshInterval = interval;
+        _syncTimer?.Change(interval, interval);
+    }
     private void SendCurrentLine(bool force, bool rewind = false)
     {
         if (!Settings.Enable || _display == null || !IsDeviceConnected) return;
@@ -620,6 +641,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
             if (!_started) return;
             try { action(); }
             catch (Exception exception) { _logger.LogError(exception, "Halo PixelBar operation failed."); }
+            finally { RefreshCadence(); }
         }
     }
 
