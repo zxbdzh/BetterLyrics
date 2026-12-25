@@ -312,8 +312,11 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
     partial void OnIsScrobbledChanged(bool value) =>
         SendMessage(new SongScrobbledMessage(value));
 
-    partial void OnCurrentSongInfoChanged(SongInfo value) =>
+    partial void OnCurrentSongInfoChanged(SongInfo value)
+    {
+        CurrentOhMyGoMusicStatus = null;
         SendMessage(new CurrentSongInfoChangedMessage(value));
+    }
 
     public async Task PlayAsync()
     {
@@ -997,6 +1000,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
                     CurrentMediaSourceProviderInfo = providerInfo;
                     if (plan.UpdatePresence) OnPresenceUpdateRequested();
                     if (plan.UpdateNowPlaying) OnSongInfoApplied();
+                    if (plan.FixedIdentityChanged || plan.SongIdChanged) SendMessage(new LyricsIdentityChangedMessage());
                     if (plan.UpdateLyrics) UpdateLyrics();
                     if (plan.UpdateAlbumArt) UpdateAlbumArt();
                 }
@@ -1284,7 +1288,7 @@ public abstract partial class GsmtcServiceBase : ObservableObject, IGsmtcService
             _ohMyGoMusicTrackId = snapshot.TrackId;
             _ohMyGoMusicLyricsRevision = snapshot.LyricsRevision;
             _ohMyGoMusicInstanceId = snapshot.InstanceId;
-            CurrentOhMyGoMusicStatus = snapshot;
+            lyricsChanged |= ApplyMyGoStatus(snapshot);
             _ohMyGoMusicLyricsReady = snapshot.LyricsReady;
             if (lyricsChanged)
             {

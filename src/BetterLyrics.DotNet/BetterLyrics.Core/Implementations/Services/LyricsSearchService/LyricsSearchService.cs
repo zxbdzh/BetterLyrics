@@ -74,7 +74,6 @@ public class LyricsSearchService : ILyricsSearchService
 
         try
         {
-            var lyricsSearchResult = new LyricsCacheItem();
 
             var overridenTitle = songInfo.Title;
             var overridenArtist = songInfo.Artist;
@@ -94,15 +93,7 @@ public class LyricsSearchService : ILyricsSearchService
 
                     _logger.LogInformation("SearchSmartlyAsync: Found mapped song search query: {MappedSongSearchQuery}", found);
 
-                    var pureMusic = found.IsMarkedAsPureMusic;
-                    if (pureMusic)
-                    {
-                        lyricsSearchResult.Title = overridenTitle;
-                        lyricsSearchResult.Artist = overridenArtist;
-                        lyricsSearchResult.Album = overridenAlbum;
-                        lyricsSearchResult.Raw = "[00:00.000]🎶🎶🎶\n[99:00.000]";
-                        return lyricsSearchResult;
-                    }
+                    if (found.IsMarkedAsPureMusic) return found.PureMusicItem();
 
                     if (found.ManualLyrics is { IsFound: true } manualLyrics)
                         return (LyricsCacheItem)manualLyrics.Clone();

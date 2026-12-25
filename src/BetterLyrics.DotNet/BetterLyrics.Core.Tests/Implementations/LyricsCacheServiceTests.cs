@@ -95,6 +95,28 @@ public sealed class LyricsCacheServiceTests
         Assert.IsNull(await _service.GetLyricsAsync(Song(), LyricsProvider.QQ, CancellationToken.None));
     }
 
+    [TestMethod]
+    public async Task CacheSeparatesSameMetadataByFilePlayerAndSourceId()
+    {
+        var first = Song();
+        first.PlayerId = "player-a";
+        first.SongId = "version-1";
+        await _service.SaveLyricsAsync(first, Item(LyricsProvider.QQ, "first"), CancellationToken.None);
+        var other = (SongInfo)first.Clone();
+        other.PlayerId = "player-b";
+        Assert.IsNull(await _service.GetLyricsAsync(other, LyricsProvider.QQ, CancellationToken.None));
+        other.PlayerId = first.PlayerId;
+        other.SongId = "version-2";
+        Assert.IsNull(await _service.GetLyricsAsync(other, LyricsProvider.QQ, CancellationToken.None));
+
+        var file = Song();
+        file.LinkedFileName = @"D:\Music\Studio.flac";
+        await _service.SaveLyricsAsync(file, Item(LyricsProvider.QQ, "studio"), CancellationToken.None);
+        file.LinkedFileName = "d:/music/studio.flac";
+        Assert.AreEqual("studio", (await _service.GetLyricsAsync(file, LyricsProvider.QQ, CancellationToken.None))?.Raw);
+        file.LinkedFileName = "d:/music/live.flac";
+        Assert.IsNull(await _service.GetLyricsAsync(file, LyricsProvider.QQ, CancellationToken.None));
+    }
     private static SongInfo Song()
     {
         return new SongInfo

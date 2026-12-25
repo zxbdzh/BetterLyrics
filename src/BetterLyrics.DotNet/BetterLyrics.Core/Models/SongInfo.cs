@@ -18,6 +18,9 @@ public partial class SongInfo : ObservableObject, ICloneable
 
     [ObservableProperty] public partial string? SongId { get; set; } = null;
 
+    // 播放器会话的 trackId 可复用，仅保留已核对过的来源和稳定歌曲标识。
+    internal Http.OhMyGoMusicSongKey? MyGoKey { get; set; }
+
     [ObservableProperty] public partial long StartedAt { get; set; } = DateTime.Now.ToBinary();
 
     public string? LinkedFileName { get; set; }
@@ -36,6 +39,7 @@ public partial class SongInfo : ObservableObject, ICloneable
             DurationMs = DurationMs,
             PlayerId = PlayerId,
             SongId = SongId,
+            MyGoKey = MyGoKey,
             LinkedFileName = LinkedFileName,
             StartedAt = StartedAt,
             AlbumArtUrl = AlbumArtUrl

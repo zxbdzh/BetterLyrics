@@ -127,6 +127,8 @@ public partial class LyricsContentParser
         await PreParseAsync(lyricsSearchResult, rule, token);
 
         var original = LyricsDataArr.First();
+        // 保留桌面音符，不把它当唱词；共享的未找到占位符不能写入单曲状态。
+        if (!original.IsPlaceholder) original.IsMarkedAsPureMusic = lyricsSearchResult?.Raw == MappedSongSearchQuery.PureMusicRaw;
 
         // 歌词过滤
         if (rule.IsFilterEnabled)

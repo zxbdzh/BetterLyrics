@@ -18,6 +18,7 @@ public class LyricsData
     public List<LyricsLine> LyricsLines { get; set; } = [];
 
     public bool IsPlaceholder { get; init; }
+    public bool IsMarkedAsPureMusic { get; set; }
 
     public LanguageTag? LanguageTag
     {

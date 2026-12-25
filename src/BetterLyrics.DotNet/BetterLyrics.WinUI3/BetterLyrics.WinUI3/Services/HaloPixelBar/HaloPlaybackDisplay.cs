@@ -88,7 +88,7 @@ internal sealed class HaloPlaybackDisplay(DisplayEngine engine, HaloPixelBarSett
     {
         if (settings.ScreenFollowPlayback) Reset();
         _cues.Clear();
-        if (data is not { IsPlaceholder: false, LyricsLines.Count: > 0 }) return;
+        if (data is not { IsPlaceholder: false, IsMarkedAsPureMusic: false, LyricsLines.Count: > 0 }) return;
 
         var lines = data.LyricsLines.OrderBy(line => line.StartMs).ToArray();
         var singers = lines.Where(l => !string.IsNullOrWhiteSpace(l.PrimaryText))

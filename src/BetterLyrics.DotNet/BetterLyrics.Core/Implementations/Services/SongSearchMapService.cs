@@ -1,3 +1,4 @@
+using BetterLyrics.Core.Extensions;
 using BetterLyrics.Core.Interfaces.Services;
 using BetterLyrics.Core.Models;
 using BetterLyrics.Core.Models.Entities;
@@ -42,13 +43,12 @@ public class SongSearchMapService : ISongSearchMapService
     {
         var col = GetCollection();
 
-        var existing = col.FindOne(x =>
-                x.OriginalTitle == mapping.OriginalTitle &&
-                x.OriginalArtist == mapping.OriginalArtist &&
-                x.OriginalAlbum == mapping.OriginalAlbum);
+        var existing = Find(mapping.OriginalTitle, mapping.OriginalArtist, mapping.OriginalAlbum, mapping.LyricsIdentity);
 
         if (existing != null)
         {
+            existing.LyricsIdentity = mapping.LyricsIdentity;
+            existing.OfflineIdentity = mapping.OfflineIdentity;
             existing.MappedTitle = mapping.MappedTitle;
             existing.MappedArtist = mapping.MappedArtist;
             existing.MappedAlbum = mapping.MappedAlbum;
@@ -73,16 +73,23 @@ public class SongSearchMapService : ISongSearchMapService
         return Task.CompletedTask;
     }
 
-    public async Task<MappedSongSearchQuery?> TryGetMappingAsync(SongInfo songInfo, CancellationToken token = default)
+    private MappedSongSearchQuery? Find(string title, string artist, string album, string? identity, bool offline = false)
     {
-        var col = GetCollection();
+        var candidates = GetCollection().Find(x => x.OriginalTitle == title && x.OriginalArtist == artist &&
+            x.OriginalAlbum == album).ToList();
+        var exact = candidates.FirstOrDefault(x => x.LyricsIdentity == identity);
+        if (exact != null) return exact;
+        // 兼容旧记录；断网重开且拿不到歌曲 ID 时，只有唯一的对应备份才可使用。
+        if (candidates.Count != 1) return null;
+        var only = candidates[0];
+        return only.LyricsIdentity == null || offline && only.OfflineIdentity == identity ? only : null;
+    }
 
-        var mapped = col.FindOne(x =>
-                x.OriginalTitle == songInfo.Title &&
-                x.OriginalArtist == songInfo.Artist &&
-                x.OriginalAlbum == songInfo.Album);
-
-        return await Task.FromResult(mapped);
+    public Task<MappedSongSearchQuery?> TryGetMappingAsync(SongInfo songInfo, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        return Task.FromResult(Find(songInfo.Title, songInfo.Artist, songInfo.Album, songInfo.LyricsIdentity(),
+            songInfo.MyGoKey == null && Helpers.PlayerIdHelper.IsOhMyGoMusic(songInfo.PlayerId)));
     }
 
     public async Task<(string Title, string Artist, string Album)> GetMappingAsync(SongInfo songInfo,
@@ -108,10 +115,7 @@ public class SongSearchMapService : ISongSearchMapService
     {
         var col = GetCollection();
 
-        var target = col.FindOne(x =>
-                x.OriginalTitle == mapping.OriginalTitle &&
-                x.OriginalArtist == mapping.OriginalArtist &&
-                x.OriginalAlbum == mapping.OriginalAlbum);
+        var target = Find(mapping.OriginalTitle, mapping.OriginalArtist, mapping.OriginalAlbum, mapping.LyricsIdentity);
 
         if (target != null)
         {

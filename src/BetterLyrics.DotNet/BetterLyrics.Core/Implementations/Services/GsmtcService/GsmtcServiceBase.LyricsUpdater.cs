@@ -3,6 +3,7 @@ using BetterLyrics.Core.Helpers;
 using BetterLyrics.Core.Interfaces.Services;
 using BetterLyrics.Core.Messages.AppSettings;
 using BetterLyrics.Core.Messages.Playback;
+using BetterLyrics.Core.Models;
 using BetterLyrics.Core.Models.Entities;
 using BetterLyrics.Core.Models.Http;
 using BetterLyrics.Core.Models.Lyrics;
@@ -20,8 +21,6 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
     private readonly Debouncer _lyricsDebouncer = new();
     private readonly Debouncer _lyricsPresentationDebouncer = new();
     private (LyricsCacheItem Result, OhMyGoMusicLyrics Source)? _ohMyGoMusicLyricsSnapshot;
-    private bool _ohMyGoMusicStatusAvailable;
-    private bool _ohMyGoMusicOverrideActive;
 
     /// <summary>
     /// 标记本次 <see cref="CurrentLyricsData"/> 变更是否只是译文（翻译 / 音译）的显示变化
@@ -91,8 +90,6 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
     private async Task RefreshLyricsAsync(CancellationToken token)
     {
         _ohMyGoMusicLyricsSnapshot = null;
-        _ohMyGoMusicStatusAvailable = false;
-        _ohMyGoMusicOverrideActive = false;
         if (CurrentSongInfo != SongInfoExtensions.Placeholder)
         {
             var maxRetries = _settingsService.AppSettings.GeneralSettings.MaxAutoRetryCount;
@@ -100,19 +97,36 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
 
             if (PlayerIdHelper.IsOhMyGoMusic(CurrentSongInfo.PlayerId))
             {
-                var mapping = await Ioc.Default.GetRequiredService<ISongSearchMapService>().TryGetMappingAsync(CurrentSongInfo, token);
-                var localLyrics = mapping?.ManualLyrics;
-                var sourceLyrics = mapping?.MyGoOverrideSaved == true
-                    ? await TryGetOhMyGoMusicLyricsAsync(token)
-                    : localLyrics?.TimedLyrics ?? await TryGetOhMyGoMusicLyricsAsync(token);
-                if (mapping?.MyGoOverrideSaved == true && _ohMyGoMusicStatusAvailable && !_ohMyGoMusicOverrideActive &&
+                // 必须先确认音源，再查本地记录；同名的另一版本不能撤销本曲的手动覆盖。
+                var song = CurrentSongInfo;
+                var status = await ReadMyGoStatusAsync(song, token);
+                token.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(CurrentSongInfo, song)) return;
+                var identity = song.LyricsIdentity();
+                var mapping = await Ioc.Default.GetRequiredService<ISongSearchMapService>().TryGetMappingAsync(song, token);
+                if (mapping?.IsMarkedAsPureMusic == true)
+                {
+                    var item = mapping.PureMusicItem();
+                    var data = await new LyricsContentParser().ParseAsync(item, token);
+                    token.ThrowIfCancellationRequested();
+                    if (!ReferenceEquals(CurrentSongInfo, song) || identity != song.LyricsIdentity()) return;
+                    CurrentLyricsSearchResult = item;
+                    CurrentLyricsData = data;
+                    return;
+                }
+                var sourceLyrics = mapping?.MyGoOverrideSaved == true ? null : mapping?.ManualLyrics?.TimedLyrics;
+                if (sourceLyrics == null && status != null) sourceLyrics = await TryGetOhMyGoMusicLyricsAsync(status, token);
+                token.ThrowIfCancellationRequested();
+                if (!ReferenceEquals(CurrentSongInfo, song) || identity != song.LyricsIdentity()) return;
+                bool cleared = status != null && status.LyricsOrigin != "override";
+                if (mapping?.MyGoOverrideSaved == true && cleared &&
                     mapping.ManualLyrics != null)
                 {
                     // MyGo 已清除覆盖时同时废弃本地备份，避免下次离线或重开又显示被撤销的歌词。
                     mapping.ManualLyrics = null;
                     await Ioc.Default.GetRequiredService<ISongSearchMapService>().SaveMappingAsync(mapping);
                 }
-                if (sourceLyrics == null && mapping?.MyGoOverrideSaved == true && !_ohMyGoMusicStatusAvailable)
+                if (sourceLyrics == null && mapping?.MyGoOverrideSaved == true && status == null)
                     sourceLyrics = mapping.ManualLyrics?.TimedLyrics;
                 if (sourceLyrics != null)
                 {
@@ -124,6 +138,7 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
                         var parser = new LyricsContentParser();
                         var lyricsData = await Task.Run(async () => await parser.ParseAsync(cacheItem, token), token);
                         token.ThrowIfCancellationRequested();
+                        if (!ReferenceEquals(CurrentSongInfo, song) || identity != song.LyricsIdentity()) return;
                         OhMyGoMusicLyricsAdapter.ApplyWordTimes(lyricsData, sourceLyrics);
                         _ohMyGoMusicLyricsSnapshot = (cacheItem, sourceLyrics);
                         CurrentLyricsData = lyricsData;
@@ -131,7 +146,7 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
                     }
                 }
                 if (mapping?.MyGoOverrideSaved == true &&
-                    (_ohMyGoMusicStatusAvailable && !_ohMyGoMusicOverrideActive || mapping.ManualLyrics == null))
+                    (cleared || mapping.ManualLyrics == null))
                 {
                     CurrentLyricsData = LyricsDataExtensions.NotFoundPlaceholder;
                     return;
@@ -180,17 +195,44 @@ public abstract partial class GsmtcServiceBase : IGsmtcService
         if (CurrentLyricsSearchResult == null) CurrentLyricsData = LyricsDataExtensions.NotFoundPlaceholder;
     }
 
-    private async Task<OhMyGoMusicLyrics?> TryGetOhMyGoMusicLyricsAsync(CancellationToken token)
+    private bool ApplyMyGoStatus(OhMyGoMusicStatus status)
+    {
+        var previous = CurrentSongInfo.MyGoKey;
+        CurrentOhMyGoMusicStatus = status;
+        if (previous?.Source == status.SongKey.Source && previous?.StableId == status.SongKey.StableId) return false;
+        CurrentSongInfo.MyGoKey = status.SongKey;
+        SendMessage(new LyricsIdentityChangedMessage());
+        return true;
+    }
+
+    private async Task<OhMyGoMusicStatus?> ReadMyGoStatusAsync(SongInfo song, CancellationToken token)
+    {
+        try
+        {
+            var previous = CurrentOhMyGoMusicStatus;
+            var status = await OhMyGoMusicClient.Shared.GetStatusAsync(_settingsService.AppSettings.GeneralSettings.OhMyGoMusicServer, token);
+            if (status == null || !OhMyGoMusicClient.MatchesSong(status, song)) return null;
+            await _appUIThreadProvider.RunAsync(() =>
+            {
+                if (token.IsCancellationRequested || !ReferenceEquals(song, CurrentSongInfo)) return;
+                // 请求期间订阅可能已切到另一个同名版本，不能用迟到的响应覆盖新身份。
+                if (!ReferenceEquals(previous, CurrentOhMyGoMusicStatus)) status = CurrentOhMyGoMusicStatus;
+                else ApplyMyGoStatus(status);
+            });
+            return status;
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested)
+        {
+            _logger.LogDebug(ex, "Oh MyGo Music status unavailable; keep local lyrics.");
+            return null;
+        }
+    }
+
+    private async Task<OhMyGoMusicLyrics?> TryGetOhMyGoMusicLyricsAsync(OhMyGoMusicStatus status, CancellationToken token)
     {
         var serverAddress = _settingsService.AppSettings.GeneralSettings.OhMyGoMusicServer;
         try
         {
-            var status = await OhMyGoMusicClient.Shared.GetStatusAsync(serverAddress, token);
-            if (status == null || !OhMyGoMusicClient.MatchesSong(status, CurrentSongInfo)) return null;
-            _ohMyGoMusicStatusAvailable = true;
-            _ohMyGoMusicOverrideActive = status.LyricsOrigin == "override";
-            CurrentOhMyGoMusicStatus = status;
-
             var lyrics = await OhMyGoMusicClient.Shared.GetLyricsAsync(serverAddress, status.TrackId, token);
             if (lyrics?.TrackId != status.TrackId) return null;
             if (!string.IsNullOrEmpty(status.SongKey.StableId) &&

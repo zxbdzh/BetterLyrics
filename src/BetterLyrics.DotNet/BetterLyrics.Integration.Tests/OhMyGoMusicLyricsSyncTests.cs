@@ -115,6 +115,96 @@ public class OhMyGoMusicLyricsSyncTests
         Assert.All(output.Lines, line => Assert.Empty(line.Words));
     }
 
+    [Fact]
+    public async Task SwitchingSongReleasesPendingSearchAndCancelsOldResults()
+    {
+        var song = CurrentSong();
+        song.PlayerId = "player";
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var media = ServiceStub.Create<IGsmtcService>((method, _) => method.Name switch
+        {
+            "get_CurrentSongInfo" => song,
+            "get_CurrentOhMyGoMusicStatus" => null,
+            _ => throw new NotSupportedException(method.Name)
+        });
+        var search = ServiceStub.Create<ILyricsSearchService>((method, args) => method.Name switch
+        {
+            "GetActiveProviders" => new List<LyricsProvider> { LyricsProvider.Netease },
+            "SearchAllAsync" => Wait((CancellationToken)args![2]!),
+            _ => throw new NotSupportedException(method.Name)
+        });
+        var vm = new LyricsSearchControlViewModel(search, media, SettingsService, Mappings, UiThread, Toasts,
+            NullLogger<LyricsSearchControlViewModel>.Instance, Localization);
+        try
+        {
+            vm.SearchCommand.Execute(null);
+            var token = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            song = new SongInfo { Title = "Next", Artist = "Artist", Album = "Album", PlayerId = "player" };
+            vm.Receive(new BetterLyrics.Core.Messages.Playback.CurrentSongInfoChangedMessage(song));
+            Assert.False(vm.IsSearching);
+            Assert.True(token.IsCancellationRequested);
+            Assert.Empty(vm.LyricsSearchResults);
+            Assert.Equal("Next", vm.MappedSongSearchQuery?.OriginalTitle);
+        }
+        finally { vm.IsActive = false; }
+
+        async IAsyncEnumerable<LyricsCacheItem> Wait([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken token)
+        {
+            started.SetResult(token);
+            await Task.Delay(TimeSpan.FromSeconds(5), token);
+            yield break;
+        }
+    }
+
+    [Fact]
+    public async Task SameMetadataDoesNotShareCacheOrOverwriteAnotherSourceOnSaveAndReset()
+    {
+        var song = CurrentSong();
+        var status = CurrentStatus();
+        var media = ServiceStub.Create<IGsmtcService>((method, _) => method.Name switch
+        {
+            "get_CurrentSongInfo" => song,
+            "get_CurrentOhMyGoMusicStatus" => status,
+            "UpdateLyrics" => null,
+            _ => throw new NotSupportedException(method.Name)
+        });
+        var vm = new LyricsSearchControlViewModel(null!, media, SettingsService, Mappings, UiThread, Toasts,
+            NullLogger<LyricsSearchControlViewModel>.Instance, Localization);
+        try
+        {
+            vm.MappedSongSearchQuery!.IsMarkedAsPureMusic = true;
+            await vm.SaveCommand.ExecuteAsync(null);
+            var original = (SongInfo)song.Clone();
+            status = new() { Title = song.Title, Artist = song.Artist, Album = song.Album, TrackId = 8,
+                SongKey = new() { Source = "another", StableId = "song" } };
+            vm.Receive(new BetterLyrics.Core.Messages.Playback.LyricsIdentityChangedMessage());
+            Assert.NotEqual(original.GetCacheKey(), song.GetCacheKey());
+            Assert.False(vm.MappedSongSearchQuery!.IsMarkedAsPureMusic);
+            await vm.SaveCommand.ExecuteAsync(null);
+            // 离线时播放器只提供三项元数据，有两个音源就不能猜用哪一个。
+            Assert.Null(await Mappings.TryGetMappingAsync(CurrentSong()));
+            await vm.ResetCommand.ExecuteAsync(null);
+            Assert.Null(await Mappings.TryGetMappingAsync(song));
+            Assert.True((await Mappings.TryGetMappingAsync(original))!.IsMarkedAsPureMusic);
+        }
+        finally { vm.IsActive = false; }
+    }
+
+    [Fact]
+    public async Task ManualInstrumentalWinsOverPlayerLyricsWithoutDeletingBackup()
+    {
+        using var endpoint = new MyGoEndpoint("[00:01.000]remote words");
+        Settings.GeneralSettings.OhMyGoMusicServer = endpoint.Address;
+        await SaveManualMappingAsync();
+        var mapping = (await Mappings.TryGetMappingAsync(CurrentSong()))!;
+        mapping.IsMarkedAsPureMusic = true;
+        await Mappings.SaveMappingAsync(mapping);
+        var service = new TestGsmtcService(ServiceStub.Create<ILyricsSearchService>((_, _) => throw new NotSupportedException()));
+        await service.RefreshAsync();
+        Assert.Contains("🎶", service.CurrentLyricsSearchResult!.Raw);
+        Assert.True(service.CurrentLyricsData?.IsMarkedAsPureMusic);
+        Assert.NotNull((await Mappings.TryGetMappingAsync(CurrentSong()))?.ManualLyrics);
+    }
     // 无论远端成功、拒绝还是离线，本地必须先存实际歌词，不能丢掉用户选中的候选。
     [Theory]
     [InlineData(200)]

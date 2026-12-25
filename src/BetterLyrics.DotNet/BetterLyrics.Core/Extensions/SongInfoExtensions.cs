@@ -58,6 +58,18 @@ public static class SongInfoExtensions
             };
         }
 
+        internal string? LyricsIdentity()
+        {
+            if (songInfo.MyGoKey is { } key && !string.IsNullOrWhiteSpace(key.Source) && !string.IsNullOrWhiteSpace(key.StableId))
+                return $"mygo:{key.Source.Length}:{key.Source}:{key.StableId}";
+            var player = songInfo.PlayerId;
+            if (!string.IsNullOrWhiteSpace(songInfo.LinkedFileName))
+                return $"file:{songInfo.LinkedFileName.Replace('/', '\\').ToUpperInvariant()}";
+            if (!string.IsNullOrWhiteSpace(songInfo.SongId)) return $"id:{player}:{songInfo.SongId}";
+            return songInfo.OfflineIdentity();
+        }
+        internal string? OfflineIdentity() => string.IsNullOrWhiteSpace(songInfo.PlayerId) ? null :
+            $"player:{songInfo.PlayerId}:{Math.Round(songInfo.Duration)}";
         public string GetCacheKey()
         {
             var title = songInfo.Title?.Trim() ?? "";
@@ -69,6 +81,7 @@ public static class SongInfoExtensions
             var durationPart = seconds.ToString(CultureInfo.InvariantCulture);
 
             var rawKey = $"{title}|{artists}|{album}|{durationPart}";
+            if (songInfo.LyricsIdentity() is { } identity) rawKey += "|" + identity;
 
             using var sha256 = SHA256.Create();
             var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(rawKey));

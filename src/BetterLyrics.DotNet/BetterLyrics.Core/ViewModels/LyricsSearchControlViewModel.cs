@@ -25,7 +25,7 @@ namespace BetterLyrics.Core.ViewModels;
 /// Singleton ViewModel
 /// </summary>
 public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingletonViewModel,
-    IRecipient<CurrentSongInfoChangedMessage>
+    IRecipient<CurrentSongInfoChangedMessage>, IRecipient<LyricsIdentityChangedMessage>
 {
     private readonly IAppUIThreadProvider _appUIThreadProvider;
     private readonly IGlobalToastProvider _globalToastProvider;
@@ -33,6 +33,7 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
     private readonly ISettingsService _settingsService;
     private readonly ISongSearchMapService _songSearchMapService;
     private readonly ILogger<LyricsSearchControlViewModel> _logger;
+    private CancellationTokenSource? _searchCancellation;
     private SongInfo? _searchSong;
     private OhMyGoMusicStatus? _searchMyGoStatus;
     private readonly ILocalizationService _localizationService;
@@ -99,14 +100,24 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
 
     private async Task InitMappedSongSearchQueryAsync()
     {
+        // 旧搜索的回调会被歌曲快照拦下，不能再由它负责解除按钮禁用。
+        _searchCancellation?.Cancel();
+        _searchCancellation = null;
+        IsSearching = false;
         LyricsSearchResults.Clear();
         LyricsDataArr = null;
         SelectedLyricsSearchResult = null;
         _searchSong = null;
         _searchMyGoStatus = null;
-        if (GsmtcService.CurrentSongInfo != SongInfoExtensions.Placeholder)
+        var song = GsmtcService.CurrentSongInfo;
+        if (song == SongInfoExtensions.Placeholder) MappedSongSearchQuery = null;
+        else
         {
-            var found = await _songSearchMapService.TryGetMappingAsync(GsmtcService.CurrentSongInfo);
+            if (PlayerIdHelper.IsOhMyGoMusic(song.PlayerId) && GsmtcService.CurrentOhMyGoMusicStatus is { } status &&
+                OhMyGoMusicClient.MatchesSong(status, song)) song.MyGoKey = status.SongKey;
+            var identity = song.LyricsIdentity();
+            var found = await _songSearchMapService.TryGetMappingAsync(song);
+            if (!ReferenceEquals(song, GsmtcService.CurrentSongInfo) || identity != song.LyricsIdentity()) return;
 
             if (found == null)
                 MappedSongSearchQuery = new MappedSongSearchQuery
@@ -154,6 +165,9 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
     {
         if (MappedSongSearchQuery == null) return;
 
+        if (IsSearching) return;
+        var cancellation = _searchCancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
         IsSearching = true;
         LyricsSearchResults.Clear();
         MappedSongSearchQuery.LyricsSearchProvider = null;
@@ -178,14 +192,16 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
                 {
                     try
                     {
-                        var snapshot = await OhMyGoMusicClient.Shared.GetStatusAsync(AppSettings.GeneralSettings.OhMyGoMusicServer);
-                        _appUIThreadProvider.Execute(() =>
+                        var snapshot = await OhMyGoMusicClient.Shared.GetStatusAsync(AppSettings.GeneralSettings.OhMyGoMusicServer, token);
+                        if (snapshot != null && OhMyGoMusicClient.MatchesSong(snapshot, searchedSong))
+                            searchedSong.MyGoKey = snapshot.SongKey;
+                        await _appUIThreadProvider.RunAsync(() =>
                         {
-                            if (ReferenceEquals(_searchSong, searchedSong) && snapshot != null &&
-                                OhMyGoMusicClient.MatchesSong(snapshot, searchedSong)) _searchMyGoStatus = snapshot;
+                            if (ReferenceEquals(_searchSong, searchedSong) && searchedSong.MyGoKey != null)
+                                _searchMyGoStatus = snapshot;
                         });
                     }
-                    catch (Exception ex)
+                    catch (Exception ex) when (!token.IsCancellationRequested)
                     {
                         _logger.LogDebug(ex, "Oh MyGo Music is unavailable while searching; keep manual lyrics locally.");
                     }
@@ -197,32 +213,23 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
 
                 var checkCache = !_settingsService.AppSettings.GeneralSettings.IgnoreCacheWhenSearching;
 
-                await foreach (var item in _lyricsSearchService.SearchAllAsync(songInfo, checkCache, CancellationToken.None))
+                await foreach (var item in _lyricsSearchService.SearchAllAsync(songInfo, checkCache, token))
                 {
-                    var index = -1;
-                    for (var i = 0; i < LyricsSearchResults.Count; i++)
+                    token.ThrowIfCancellationRequested();
+                    var index = activeProviders.IndexOf(item.Provider);
+                    if (index < 0) continue;
+                    var parser = new LyricsContentParser();
+                    await parser.ParseAsync(item, token);
+                    _appUIThreadProvider.Execute(() =>
                     {
-                        if (LyricsSearchResults[i].Provider == item.Provider)
-                        {
-                            index = i;
-                            break;
-                        }
-                    }
-
-                    if (index != -1)
-                    {
-                        var parser = new LyricsContentParser();
-                        await parser.ParseAsync(item, CancellationToken.None);
-                        _appUIThreadProvider.Execute(() =>
-                        {
-                            if (!ReferenceEquals(_searchSong, searchedSong)) return;
-                            LyricsSearchResults[index] = item;
-                            item.IsSearching = false;
-                            item.LyricsDataArr = parser.LyricsDataArr;
-                        });
-                    }
+                        if (!ReferenceEquals(_searchSong, searchedSong)) return;
+                        item.IsSearching = false;
+                        item.LyricsDataArr = parser.LyricsDataArr;
+                        LyricsSearchResults[index] = item;
+                    });
                 }
             }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Search: An error occurred while searching for lyrics.");
@@ -231,22 +238,13 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
             {
                 _appUIThreadProvider.Execute(() =>
                 {
+                    if (ReferenceEquals(_searchCancellation, cancellation)) _searchCancellation = null;
+                    cancellation.Dispose();
                     if (!ReferenceEquals(_searchSong, searchedSong)) return;
-                    for (var i = LyricsSearchResults.Count - 1; i >= 0; i--)
-                    {
-                        var result = LyricsSearchResults[i];
-                        if (result.IsSearching)
-                        {
-                            result.IsSearching = false;
-                        }
-                    }
+                    foreach (var result in LyricsSearchResults) result.IsSearching = false;
+                    IsSearching = false;
                 });
             }
-            _appUIThreadProvider.Execute(() =>
-            {
-                if (!ReferenceEquals(_searchSong, searchedSong)) return;
-                IsSearching = false;
-            });
         });
     }
 
@@ -259,10 +257,14 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
         var expected = _searchMyGoStatus;
         var selected = SelectedLyricsSearchResult;
         var isMyGo = PlayerIdHelper.IsOhMyGoMusic(currentSong.PlayerId);
+        if (isMyGo && expected != null && OhMyGoMusicClient.MatchesSong(expected, currentSong))
+            currentSong.MyGoKey ??= expected.SongKey;
+        mapping.LyricsIdentity = currentSong.LyricsIdentity();
+        mapping.OfflineIdentity = isMyGo ? currentSong.OfflineIdentity() : null;
         OhMyGoMusicLyrics? payload = null;
         if (isMyGo && selected is { IsFound: true } && !mapping.IsMarkedAsPureMusic)
         {
-            if (_searchSong?.StartedAt != currentSong.StartedAt)
+            if (_searchSong?.StartedAt != currentSong.StartedAt || _searchSong.LyricsIdentity() != mapping.LyricsIdentity)
             {
                 _globalToastProvider.Show("OhMyGoMusicLyricsTrackChanged", null, MessageSeverity.Warning);
                 return;
@@ -295,7 +297,7 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
                     _localizationService.GetLocalizedString(reason), MessageSeverity.Warning);
             }
         }
-        if (GsmtcService.CurrentSongInfo.StartedAt == currentSong.StartedAt)
+        if (GsmtcService.CurrentSongInfo.StartedAt == currentSong.StartedAt && currentSong.LyricsIdentity() == mapping.LyricsIdentity)
             MappedSongSearchQuery = mapping;
         GsmtcService.UpdateLyrics();
     }
@@ -348,6 +350,7 @@ public partial class LyricsSearchControlViewModel : ObservableRecipient, ISingle
         }
     }
 
+    public void Receive(LyricsIdentityChangedMessage message) => _ = InitMappedSongSearchQueryAsync();
     public void Receive(CurrentSongInfoChangedMessage message)
     {
         _ = InitMappedSongSearchQueryAsync();
