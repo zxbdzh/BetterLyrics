@@ -7,6 +7,21 @@ namespace BetterLyrics.WinUI3.Services.HaloUpdates;
 
 internal static class HaloUpgradeNotice
 {
+    // 失败只拦截同版自动重装。旧安装器写一行版本号，第二行仅用于跨启动去重。
+    internal static (Version? Version, bool Notify) ReadFailure(string path, Version current)
+    {
+        try
+        {
+            if (!File.Exists(path)) return default;
+            var lines = File.ReadAllLines(path);
+            if (!Version.TryParse(lines.FirstOrDefault(), out var failed) || failed <= current) return default;
+            return (failed, lines.Length == 1);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return default; }
+    }
+
+    internal static bool BlockAutomaticRetry(Version? failed, Version latest, bool automatic) =>
+        automatic && failed != null && latest <= failed;
     // 只在实际运行的版本已经变化时提示，未完成的下载和等待退出都不算成功。
     internal static string? FirstRun(string folder, Version current, string? installedPath = null)
     {
@@ -24,8 +39,8 @@ internal static class HaloUpgradeNotice
                 using var reader = File.OpenText(notes);
                 if (reader.ReadLine() == current.ToString()) return reader.ReadToEnd().Trim();
             }
-            return current == new Version(1, 3, 566, 11)
-                ? "新增睡眠唤醒恢复、托盘快捷控制、实时布局预览、天气诊断和 Herdr 主动提醒。"
+            return current == new Version(1, 3, 566, 12)
+                ? "托盘可单独暂停灯光律动或关闭重拍。修复切歌搜索、同名歌曲匹配、纯音乐标记及更新失败后不再检查的问题，减少空闲刷新。"
                 : "花再版安装成功。";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return null; }

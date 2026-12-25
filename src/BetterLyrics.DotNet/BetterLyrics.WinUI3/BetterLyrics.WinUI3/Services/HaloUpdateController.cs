@@ -24,7 +24,8 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
     private string? _verified;
     private bool _started;
     private bool _auto;
-    private bool _previousFailure;
+    private Version? _failedVersion;
+    private bool _notifyFailure;
 
     public GeneralSettings Settings { get; }
     [ObservableProperty] public partial string Status { get; private set; } = "尚未检查";
@@ -71,8 +72,8 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("BetterLyrics-Halo/" + current);
         _http.MaxResponseContentBufferSize = 4 * 1024 * 1024;
         Settings.PropertyChanged += SettingsChanged;
-        _previousFailure = File.Exists(FailurePath);
-        if (_previousFailure) Status = "上次安装未成功，请手动检查更新后重试";
+        (_failedVersion, _notifyFailure) = HaloUpgradeNotice.ReadFailure(FailurePath, current);
+        if (_failedVersion != null) Status = $"{_failedVersion} 安装未成功，可手动检查更新后重试";
     }
 
     [ObservableProperty] public partial string UpgradeMessage { get; private set; } = "";
@@ -80,7 +81,8 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
     internal void ReadUpgrade(string? installedPath)
     {
         var notes = HaloUpgradeNotice.FirstRun(_folder, _current, installedPath);
-        if (notes == null) return;
+        // 旧版首次运行记录和更新失败标记可能并存，优先展示需要用户处理的失败。
+        if (notes == null || _failedVersion != null) return;
         UpgradeMessage = $"已更新到花再版 {_current}";
         _installedNotes = Notes = notes;
     }
@@ -110,12 +112,20 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
         if (_started) return;
         _started = true;
         var token = _stop.Token;
+        if (_notifyFailure && _failedVersion != null && AppUpdateService.NotifyHalo(
+            $"花再版 {_failedVersion} 安装未成功", "可在「关于」中检查更新后重试。", "About"))
+        {
+            // 只追加提醒标记，即使中途退出也不截断原来的失败版本号。
+            try { await File.AppendAllTextAsync(FailurePath, "\nnotified"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        if (token.IsCancellationRequested) return;
         using var timer = new PeriodicTimer(TimeSpan.FromHours(8));
         try
         {
             do
             {
-                if (Settings.HaloAutoCheck && !_previousFailure) await CheckAsync(true);
+                if (Settings.HaloAutoCheck) await CheckAsync(true);
             } while (await timer.WaitForNextTickAsync(token));
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -154,12 +164,16 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
                 if (latest == null)
                 {
                     Status = "已是最新花再版";
-                    if (File.Exists(FailurePath)) File.Delete(FailurePath);
-                    _previousFailure = false;
+                    if (_failedVersion == null && File.Exists(FailurePath)) File.Delete(FailurePath);
                     ClearOldPackages(null);
                     return;
                 }
                 if (Ready) { ShowReady(); return; }
+                if (HaloUpgradeNotice.BlockAutomaticRetry(_failedVersion, latest.Version, automatic))
+                {
+                    Status = $"{latest.Version} 上次安装未成功，可手动重试";
+                    return;
+                }
                 Status = $"发现花再版 {latest.Version}";
                 if (!Settings.HaloAutoDownload) return;
             }
@@ -181,7 +195,7 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
             await HaloInstaller.VerifyAsync(release, path, token);
             token.ThrowIfCancellationRequested();
             if (File.Exists(FailurePath)) File.Delete(FailurePath);
-            _previousFailure = false;
+            _failedVersion = null;
             _verified = path;
             Ready = true;
             ShowReady();

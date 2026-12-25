@@ -23,6 +23,27 @@ public sealed class HaloUpdateTests
     };
 
     [Fact]
+    public void InstallationFailureBlocksOnlyUnattendedRetryAndNotifiesOnce()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(folder.FullName, "failed");
+            var current = new Version(1, 3, 566, 11);
+            var failed = new Version(1, 3, 566, 12);
+            File.WriteAllText(path, failed.ToString());
+            var first = HaloUpgradeNotice.ReadFailure(path, current);
+            Assert.True(first.Notify);
+            Assert.True(HaloUpgradeNotice.BlockAutomaticRetry(first.Version, failed, true));
+            Assert.False(HaloUpgradeNotice.BlockAutomaticRetry(first.Version, failed, false));
+            Assert.False(HaloUpgradeNotice.BlockAutomaticRetry(first.Version, new(1, 3, 566, 13), true));
+            File.WriteAllLines(path, [failed.ToString(), "notified"]);
+            Assert.Equal((failed, false), HaloUpgradeNotice.ReadFailure(path, current));
+            Assert.Null(HaloUpgradeNotice.ReadFailure(path, failed).Version);
+        }
+        finally { folder.Delete(true); }
+    }
+    [Fact]
     public void UpgradeNoticeRequiresANewerRunningVersionAndIsShownOnce()
     {
         var folder = Directory.CreateTempSubdirectory();

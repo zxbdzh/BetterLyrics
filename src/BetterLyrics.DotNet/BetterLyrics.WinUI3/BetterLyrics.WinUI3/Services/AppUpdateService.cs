@@ -40,6 +40,19 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
         if (Halo == null) _storeContext = StoreContext.GetDefault();
     }
 
+    internal static bool NotifyHalo(string title, string detail, string section)
+    {
+        try
+        {
+            AppNotificationManager.Default.Show(new AppNotificationBuilder()
+                .AddText(title).AddText(detail)
+                .AddButton(new AppNotificationButton(section == "About" ? "查看更新" : "打开花再设置")
+                    .SetInvokeUri(new Uri($"betterlyrics://settings/{section}")))
+                .BuildNotification());
+            return true;
+        }
+        catch (Exception) { return false; } // 禁用系统通知不能中断设备联动和自动检查。
+    }
     public void StartDailyCheck()
     {
         if (Halo != null)
