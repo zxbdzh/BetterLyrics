@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -21,6 +22,47 @@ public sealed class HaloUpdateTests
             browser_download_url = url ?? Release.Url.AbsoluteUri, digest = digest ?? "sha256:" + Release.Sha256, size = Data.Length } }
     };
 
+    [Fact]
+    public void UpgradeNoticeRequiresANewerRunningVersionAndIsShownOnce()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var before = new Version(1, 3, 566, 9);
+            Assert.Null(HaloUpgradeNotice.FirstRun(folder.FullName, before));
+            HaloUpgradeNotice.Remember(folder.FullName, Release);
+            Assert.Null(HaloUpgradeNotice.FirstRun(folder.FullName, before));
+            Assert.Equal(Release.Notes, HaloUpgradeNotice.FirstRun(folder.FullName, Release.Version));
+            Assert.Null(HaloUpgradeNotice.FirstRun(folder.FullName, Release.Version));
+            Assert.Null(HaloUpgradeNotice.FirstRun(folder.FullName, before));
+            Assert.DoesNotContain(Release.Notes, HaloUpgradeNotice.FirstRun(folder.FullName, new(1, 3, 566, 11))!);
+        }
+        finally { folder.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FirstUpgradeRequiresMatchingInstalledSignatureEvenWithOtherCaches(bool match)
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var installed = folder.CreateSubdirectory("installed");
+            File.WriteAllBytes(Path.Combine(installed.FullName, "AppxSignature.p7x"), Data);
+            File.WriteAllText(Path.Combine(folder.FullName, new string('a', 64) + ".msix"), "corrupt");
+            var package = Path.Combine(folder.FullName, new string('b', 64) + ".msix");
+            using (var zip = ZipFile.Open(package, ZipArchiveMode.Create))
+            using (var signature = zip.CreateEntry("AppxSignature.p7x").Open())
+                signature.Write(match ? Data : Data.Reverse().ToArray());
+
+            var current = new Version(1, 3, 566, 11);
+            var message = HaloUpgradeNotice.FirstRun(folder.FullName, current, installed.FullName);
+            Assert.Equal(match, !string.IsNullOrEmpty(message));
+            Assert.Null(HaloUpgradeNotice.FirstRun(folder.FullName, current, installed.FullName));
+        }
+        finally { folder.Delete(true); }
+    }
     [Fact]
     public void OnlyNewerPublishedHaloReleaseIsEligible()
     {

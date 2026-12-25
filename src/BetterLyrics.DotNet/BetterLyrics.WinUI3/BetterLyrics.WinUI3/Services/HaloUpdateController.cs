@@ -75,6 +75,17 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
         if (_previousFailure) Status = "上次安装未成功，请手动检查更新后重试";
     }
 
+    [ObservableProperty] public partial string UpgradeMessage { get; private set; } = "";
+
+    internal void ReadUpgrade(string? installedPath)
+    {
+        var notes = HaloUpgradeNotice.FirstRun(_folder, _current, installedPath);
+        if (notes == null) return;
+        UpgradeMessage = $"已更新到花再版 {_current}";
+        _installedNotes = Notes = notes;
+    }
+
+    private string _installedNotes = "";
     private string FailurePath => Path.Combine(_folder, "failed");
 
     private void SettingsChanged(object? sender, PropertyChangedEventArgs e)
@@ -139,7 +150,7 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
                     _verified = null;
                 }
                 _release = latest;
-                Notes = latest?.Notes.Trim() ?? "";
+                Notes = latest?.Notes.Trim() ?? _installedNotes;
                 if (latest == null)
                 {
                     Status = "已是最新花再版";
@@ -218,6 +229,7 @@ public sealed partial class HaloUpdateController : ObservableObject, IDisposable
         if (!Settings.HaloInstallOnExit || !Ready || _verified == null || _release == null) return;
         try
         {
+            HaloUpgradeNotice.Remember(_folder, _release);
             using var child = HaloInstaller.Start(_release, _verified, true);
             _verified = null;
         }

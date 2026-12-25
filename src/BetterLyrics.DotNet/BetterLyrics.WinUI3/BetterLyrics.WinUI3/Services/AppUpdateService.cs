@@ -44,7 +44,21 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
     {
         if (Halo != null)
         {
-            _appUIThreadProvider.Execute(() => _ = Halo.StartAsync());
+            _appUIThreadProvider.Execute(() =>
+            {
+                Halo.ReadUpgrade(Windows.ApplicationModel.Package.Current.InstalledLocation.Path);
+                if (Halo.UpgradeMessage is { Length: > 0 } message)
+                {
+                    try
+                    {
+                        var content = Halo.Notes.Length > 120 ? Halo.Notes[..120] + "…" : Halo.Notes;
+                        AppNotificationManager.Default.Show(new AppNotificationBuilder()
+                            .AddText(message).AddText(content.Length > 0 ? content : "安装成功").BuildNotification());
+                    }
+                    catch (Exception) { /* 系统通知不可用时，“关于”页仍可查看。 */ }
+                }
+                _ = Halo.StartAsync();
+            });
             return;
         }
         StopDailyCheck();

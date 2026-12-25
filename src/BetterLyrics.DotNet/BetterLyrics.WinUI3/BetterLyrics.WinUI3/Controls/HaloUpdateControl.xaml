@@ -22,6 +22,8 @@
                     <Button Grid.Column="1" Content="取消" Click="Cancel_Click"
                             Visibility="{Binding Busy, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </Grid>
+                <TextBlock Text="{Binding UpgradeMessage}" TextWrapping="Wrap" FontWeight="SemiBold"
+                           Visibility="{Binding UpgradeMessage, Converter={StaticResource StringToVisibilityConverter}}" />
                 <ProgressBar Value="{Binding Progress}" Maximum="100"
                              AutomationProperties.Name="下载进度" IsIndeterminate="{Binding Indeterminate}"
                              Visibility="{Binding Busy, Converter={StaticResource BoolToVisibilityConverter}}" />
