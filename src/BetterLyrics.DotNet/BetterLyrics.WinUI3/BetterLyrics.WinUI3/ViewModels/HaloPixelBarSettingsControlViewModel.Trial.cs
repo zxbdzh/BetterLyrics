@@ -485,13 +485,14 @@ public partial class HaloPixelBarSettingsControlViewModel
         }
         if (Following && _song != null) _trialTime = DateTime.Now;
         else if (!Frozen || _trialTime == default) _trialTime = new DateTime(2025, 6, 18, IsTrialNight ? 23 : 14, IsTrialNight ? 8 : 36, 0);
-        var time = _trialTime;
+        var time = LiveLayout && EditingLayout ? DateTime.Now : _trialTime;
+        if (LiveLayout && EditingLayout) ReadLayoutData(_trial, profile, time, now);
         // 关闭屏幕跟随时只换画面：内置钟占位照旧，灯光仍按真实播放处理。
         if (!EditingLayout && !profile.ClockHome.Enabled && (IsTrialClock || !profile.ScreenFollowPlayback || paused >= profile.PauseReturnSeconds * 1000))
             TrialFrame = new("音响内置钟", Protocol.Layout.Center);
         else TrialFrame = IsTrialClock ? _trial.Render(time, _position) : _trial.RenderAt(time, _position, pos, paused);
         EditingFrame = EditingLayout && !Comparing && _trial.Board.Active == _scene && HaloLayout.Same(Editor.Row, _trial.Board.Row);
-        TrialSource = _testingLight ? "试灯 · " + (profile.Rhythm.WindowColor != HaloWindowColor.None &&
+        TrialSource = LiveLayout && EditingLayout ? _liveSource : _testingLight ? "试灯 · " + (profile.Rhythm.WindowColor != HaloWindowColor.None &&
             _haloPixelBarService.ReadWindowColor(profile.Rhythm.WindowColor) == null ? "备用色" :
             profile.Rhythm.WindowColor == HaloWindowColor.None && profile.FollowCover ? "示例封面" : profile.ColorLabel) : _source;
         DrawTrialLamp(profile, paused);

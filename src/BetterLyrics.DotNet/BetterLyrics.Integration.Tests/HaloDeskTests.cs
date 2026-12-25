@@ -117,6 +117,24 @@ public class HaloDeskTests
     }
 
     [Fact]
+    public async Task WeatherStatusExplainsTimeoutRateLimitAndExpiredReadings()
+    {
+        int attempt = 0;
+        var desk = new HaloDesk(new(Place: new("测试", 1, 2)), (_, _) => ++attempt switch
+        {
+            1 => throw new OperationCanceledException(),
+            2 => throw new HttpRequestException("secret", null, System.Net.HttpStatusCode.TooManyRequests),
+            _ => Task.FromResult(new HaloWeather(1, "旧读数"))
+        });
+        foreach (var message in new[] { "请求超时", "请求过多", "数据已过期" })
+        {
+            await desk.RefreshAsync(1000, force: true);
+            Assert.Contains(message, desk.WeatherStatus(10000));
+            Assert.DoesNotContain("secret", desk.WeatherStatus(10000));
+        }
+    }
+
+    [Fact]
     public async Task WeatherFailureKeepsOnlyFreshReadingsAndDoesNotHideOtherPages()
     {
         var clock = Environment.TickCount64;
@@ -134,6 +152,11 @@ public class HaloDeskTests
         Assert.Null(before.Battery);
         Assert.Equal("出发-1天", before.Event);
         Assert.Contains("更新失败", desk.WeatherStatus(utc + 1900));
+        Assert.Contains("检查网络", desk.WeatherStatus(utc + 1900));
+        Assert.Equal("晴", desk.CurrentWeather(new("测试", 1, 2), utc)?.Caption);
+        Assert.Null(desk.CurrentWeather(new("另一个城市", 2, 1), utc));
+        await desk.RefreshAsync(clock + 1901_000, force: true);
+        Assert.Equal(3, attempts);
         var tomorrow = desk.Snapshot(Today.AddDays(1), clock + 100_000, utc + 6000, true, () => 255);
         Assert.Null(tomorrow.Weather);
         Assert.Null(tomorrow.Battery);

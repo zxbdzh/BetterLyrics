@@ -165,7 +165,8 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
     private HaloWeather? _weather;
     private long _next;
     private CancellationTokenSource? _request;
-    private bool _failed;
+    private string? _failure;
+    private DateTimeOffset? _updated;
     private long _batteryAt;
     private int? _battery;
     private readonly HaloSensors _sensors = new();
@@ -210,29 +211,35 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
                 _request = null;
                 _weather = null;
                 _next = 0;
-                _failed = false;
+                _failure = null;
+                _updated = null;
             }
             if (_options != value) _sensors.Reset();
             _options = value;
         }
     }
 
+    internal HaloWeather? CurrentWeather(HaloPlace place, long utc)
+    {
+        lock (_gate) return place == _options.Place && _weather?.Fresh(utc) == true ? _weather : null;
+    }
     public string WeatherStatus(long utc)
     {
         lock (_gate)
         {
             if (_options.Place == null) return "天气已关闭";
-            var report = _weather?.Fresh(utc) == true ? $"{_weather.Caption} · {DateTimeOffset.FromUnixTimeSeconds(_weather.At).ToLocalTime():HH:mm}" : "";
-            var status = _request != null ? "正在更新" : _failed ? "更新失败，稍后重试" : report == "" ? "等待更新" : "";
+            var report = _weather?.Fresh(utc) == true ? _weather.Caption : _weather != null ? "读数已过期" : "";
+            if (_updated != null) report += $" · {_updated.Value.ToLocalTime():HH:mm:ss} 更新";
+            var status = _request != null ? "正在更新" : _failure != null ? $"更新失败 · {_failure}" : report == "" ? "等待更新" : "";
             return $"{_options.Place.Label}  {report}  {status}".Trim();
         }
     }
 
-    public Task RefreshAsync(long now)
+    public Task RefreshAsync(long now, bool force = false)
     {
         lock (_gate)
         {
-            if (_options.Place is not { } place || _request != null || now < _next) return Task.CompletedTask;
+            if (_options.Place is not { } place || _request != null || !force && now < _next) return Task.CompletedTask;
             _request = new CancellationTokenSource(TimeSpan.FromSeconds(12));
             return UpdateAsync(place, _request);
         }
@@ -241,12 +248,24 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
     private async Task UpdateAsync(HaloPlace place, CancellationTokenSource request)
     {
         HaloWeather? weather = null;
+        string failure = "天气数据已过期";
         try
         {
             var load = fetch ?? HaloWeather.GetAsync;
             weather = await Task.Run(() => load(place, request.Token), request.Token).ConfigureAwait(false);
         }
-        catch (Exception) { /* 暂时保留未过期结果。地点和请求 URL 不写入日志。 */ }
+        catch (OperationCanceledException) { failure = "请求超时"; }
+        catch (System.Net.Http.HttpRequestException ex)
+        {
+            // 异常消息里可能含城市坐标，只显示状态码和可操作原因。
+            failure = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.TooManyRequests => "请求过多，请稍后重试",
+                null => "无法连接天气服务，请检查网络",
+                _ => $"天气服务返回 {(int)ex.StatusCode.Value}"
+            };
+        }
+        catch (Exception) { failure = "天气数据格式异常"; }
         finally
         {
             lock (_gate)
@@ -254,9 +273,13 @@ internal sealed class HaloDesk(HaloDeskOptions options, Func<HaloPlace, Cancella
                 if (_request == request)
                 {
                     _request = null;
-                    _failed = weather?.Fresh(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) != true;
-                    if (!_failed) _weather = weather;
-                    _next = Environment.TickCount64 + (_failed ? 300_000 : 1_800_000);
+                    _failure = weather?.Fresh(DateTimeOffset.UtcNow.ToUnixTimeSeconds()) == true ? null : failure;
+                    if (_failure == null)
+                    {
+                        _weather = weather;
+                        _updated = DateTimeOffset.Now;
+                    }
+                    _next = Environment.TickCount64 + (_failure != null ? 300_000 : 1_800_000);
                 }
                 request.Dispose();
             }

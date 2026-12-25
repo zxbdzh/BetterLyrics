@@ -23,6 +23,65 @@ public partial class HaloPixelBarSettingsControlViewModel
     [ObservableProperty] public partial string TimerAction { get; set; } = "暂停";
     [ObservableProperty] public partial bool TimerActive { get; set; }
     [ObservableProperty] public partial bool CanStartTimer { get; set; } = true;
+    private readonly HaloDesk _previewDesk = new(new());
+    private readonly HaloDesktopStatus _previewDesktop = new();
+    private string _liveSource = "";
+    [ObservableProperty] public partial bool CanRefreshWeather { get; set; }
+    [ObservableProperty] public partial bool LiveLayout { get; set; }
+
+    partial void OnLiveLayoutChanged(bool value)
+    {
+        _rendered = null;
+        _nextHerdrCheck = 0;
+    }
+
+    // 已应用的城市优先复用音响缓存，草稿的读取不能改动正式方案、计时器或日程。
+    private HaloDesk WeatherSourceFor(HaloDeskOptions options)
+    {
+        _previewDesk.Configure(options);
+        return Desk.Options.Place == options.Place ? Desk : _previewDesk;
+    }
+
+    [RelayCommand]
+    private async Task RefreshWeatherAsync()
+    {
+        if (SelectedPlace == null) return;
+        await WeatherSourceFor(DeskDraft).RefreshAsync(Environment.TickCount64, force: true);
+        UpdateDesk(null, Environment.TickCount64);
+    }
+
+    private void ReadLayoutData(HaloScreenSimulator screen, HaloProfile profile, DateTime local, long now)
+    {
+        var board = screen.Board;
+        board.LivePreview = true;
+        var theme = board.Sources(_scene);
+        var home = screen.Home;
+        var utc = DateTimeOffset.UtcNow;
+        home.Computer = theme?.Computer == true ? _previewDesktop.Sample(now) : null;
+        home.UpdateWaiting(board.ReadsHerdr(_scene) ? _herdrSnapshot : null, utc.ToUnixTimeMilliseconds(), _position, false);
+        var source = WeatherSourceFor(profile.Desk);
+        _previewDesk.Agenda(profile.Agenda);
+        var pages = _previewDesk.Snapshot(local, now, utc.ToUnixTimeSeconds(), theme?.Desk == true, HaloDesktopStatus.Battery, theme);
+        var weather = theme != null && (theme.Selected(3) || theme.Selected(9) || theme.Selected(10));
+        if (weather && profile.Desk.Place != null)
+        {
+            _ = source.RefreshAsync(now);
+            if (source != _previewDesk)
+            {
+                var reading = source.CurrentWeather(profile.Desk.Place, utc.ToUnixTimeSeconds());
+                pages = pages with
+                {
+                    Weather = reading?.Caption,
+                    Rain = profile.Desk.Rain && reading?.Rain is int rain ? $"3h 降水 {rain}%" : null,
+                    Range = profile.Desk.TemperatureRange && reading?.RangeUntil > utc.ToUnixTimeSeconds() ? reading.Range : null
+                };
+            }
+        }
+        home.Desk = pages with { Timer = Desk.Timer?.Read(now) };
+        _liveSource = "实时数据" + (IsTrialClock ? "" : " · 示例歌曲")
+            + (weather ? " · " + source.WeatherStatus(utc.ToUnixTimeSeconds()) : "")
+            + (theme?.Computer == true && home.Computer == null ? " · 正在采样电脑负载" : "");
+    }
     [ObservableProperty] public partial string CityQuery { get; set; } = "";
     [ObservableProperty] public partial string[] CityNames { get; set; } = ["关闭天气"];
     [ObservableProperty] public partial int CityIndex { get; set; }
@@ -176,8 +235,9 @@ public partial class HaloPixelBarSettingsControlViewModel
         else if (TimerStatus != "请设置至少 1 秒") TimerStatus = "未计时";
         if (ShowAddInfo || ViewingSources)
         {
-            WeatherInfo = SelectedPlace == null ? "请选择城市" : SelectedPlace != Desk.Options.Place
-                ? $"{SelectedPlace.Label} · 应用后更新" : Desk.WeatherStatus(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            CanRefreshWeather = SelectedPlace != null;
+            WeatherInfo = SelectedPlace == null ? "请选择城市" : WeatherSourceFor(DeskDraft).WeatherStatus(DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                + (SelectedPlace != Desk.Options.Place ? " · 草稿城市" : "");
             if (ViewingSources) UpdateReadingStatus(now);
             MeterStatus = Slot15 || Slot16 || Slot17
                 ? "帧率或温度需由 LibreHardwareMonitor 或 Open Hardware Monitor 提供，未检测到时跳过。" : "";

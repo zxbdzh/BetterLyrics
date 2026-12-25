@@ -117,6 +117,7 @@ public partial class HaloPixelBarSettingsControlViewModel
             MoreOpen = LabOpen = AddInfo = Comparing = false;
             EditingFrame = false;
             _workspaceIndex = value;
+            if (value == 0) LiveLayout = false;
             _rendered = null;
             foreach (var name in new[] { nameof(WorkspaceIndex), nameof(NormalView), nameof(ShowDraftTools), nameof(EditingLayout),
                 nameof(ViewingSources), nameof(WorkspaceBackLabel), nameof(ShowWorkspace), nameof(ShowClips), nameof(ShowAddInfo), nameof(ShowMain),

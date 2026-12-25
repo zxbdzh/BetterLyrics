@@ -130,7 +130,7 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
 
     private async Task RefreshHerdrAsync(long now)
     {
-        if ((!ViewingSources && !ClockExpanded && !IsHerdrPreview && !(IsLyricDemo && SignalMode == 1)) || _checkingHerdr || now < _nextHerdrCheck || InstallHerdrCommand.IsRunning) return;
+        if ((!ViewingSources && !(EditingLayout && LiveLayout && _trial?.Board.ReadsHerdr(_scene) == true) && !ClockExpanded && !IsHerdrPreview && !(IsLyricDemo && SignalMode == 1)) || _checkingHerdr || now < _nextHerdrCheck || InstallHerdrCommand.IsRunning) return;
         _nextHerdrCheck = now + (IsHerdrPreview ? 1000 : 2000);
         _checkingHerdr = true;
         var timer = _statusTimer;
@@ -473,6 +473,8 @@ public partial class HaloPixelBarSettingsControlViewModel : ObservableObject, IT
         _simulator = null;
         _previewDraft = null;
         _herdrSnapshot = null;
+        LiveLayout = false;
+        _previewDesk.Configure(new());
         ResetScore();
         IsSpeakerPreview = false;
         _virtual = new();

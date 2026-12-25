@@ -232,7 +232,7 @@ internal sealed class HaloScreenSimulator : IDisposable
         {
             var night = _scene == HaloPreviewScene.Night;
             var theme = night ? _clock.Night : _clock.Day;
-            if (!ReferenceEquals(_clock.At(local.TimeOfDay), theme))
+            if (!Board.LivePreview && !ReferenceEquals(_clock.At(local.TimeOfDay), theme))
                 local = local.Date + (night ? _clock.NightStart : _clock.DayStart);
             Board.StartFrame(!night);
             _display.ShowHome(theme, local, now, dayPeriod: !night);

@@ -193,9 +193,12 @@
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}">
                             <ComboBox HorizontalAlignment="Left" MinWidth="168" AutomationProperties.Name="布局场景" x:Name="LayoutScenePicker"
                                       ItemsSource="{x:Bind ViewModel.LayoutScenes}" SelectedIndex="{x:Bind ViewModel.LayoutIndex, Mode=TwoWay}" />
-                            <Button Grid.Column="1" Content="重播示例" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.TryLayoutCommand}" IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" />
+                            <Button Grid.Column="1" Content="重新预览" Style="{StaticResource HaloLink}" Command="{x:Bind ViewModel.TryLayoutCommand}" IsEnabled="{x:Bind ViewModel.LayoutValid, Mode=OneWay}" />
                             <Button Grid.Column="2" Content="放大屏幕" x:Name="EditorZoom" Style="{StaticResource HaloLink}" Click="ZoomScreen" />
                         </Grid>
+                        <CheckBox Content="实时数据" MinWidth="0" Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}"
+                                  IsChecked="{x:Bind ViewModel.LiveLayout, Mode=TwoWay}"
+                                  ToolTipService.ToolTip="按当前布局读取电脑负载、已选城市天气等数据。歌曲仍用示例，外部文件不读取。" />
                         <Grid x:Name="Speaker" Margin="0,6">
                             <Viewbox Stretch="Uniform" FlowDirection="LeftToRight">
                                 <Grid x:Name="Enclosure" Width="1024" Height="166" CornerRadius="26" BorderBrush="#64717A" BorderThickness="5">
@@ -236,6 +239,9 @@
                                     BorderThickness="0" AutomationProperties.Name="放大或还原点阵屏" />
                         </Grid>
                         <controls:WrapPanel x:Name="ColumnsStrip" Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}" HorizontalAlignment="Center" HorizontalSpacing="2" VerticalSpacing="4" />
+                        <TextBlock Text="{x:Bind ViewModel.TrialSource, Mode=OneWay}" TextWrapping="Wrap"
+                                   Visibility="{x:Bind ViewModel.EditingLayout, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
                         <controls:WrapPanel HorizontalAlignment="Center" HorizontalSpacing="16" Visibility="{x:Bind ViewModel.NormalView, Mode=OneWay}">
                             <TextBlock Text="{x:Bind Caption('画面', ViewModel.TrialSource), Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Text="{x:Bind Caption('灯光', ViewModel.TrialLight), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -830,10 +836,12 @@
                                 <Button Content="选择 JSON 文件" Command="{x:Bind ViewModel.LayoutFileCommand}" CommandParameter="Bind" />
                                 <Button Content="解除绑定" IsEnabled="{x:Bind ViewModel.CanUnbind, Mode=OneWay}" Command="{x:Bind ViewModel.UnbindFileCommand}" />
                             </controls:WrapPanel>
-                            <TextBlock Text="仅绑定此位置。预览用示例，应用后才按需读取本机文件。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                            <TextBlock Text="仅绑定此位置。预览不读取文件，应用后才按需读取本机文件。" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
                         </StackPanel>
                         <StackPanel x:Name="WeatherSource" Spacing="6">
                             <TextBlock Text="{x:Bind ViewModel.WeatherInfo, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <Button Content="立即刷新" Command="{x:Bind ViewModel.RefreshWeatherCommand}"
+                                    Visibility="{x:Bind ViewModel.CanRefreshWeather, Mode=OneWay}" Style="{StaticResource HaloLink}" />
                             <controls:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="6">
                                 <TextBox Width="150" MaxLength="60" PlaceholderText="城市名或拼音" AutomationProperties.Name="城市名或拼音"
                                          Text="{x:Bind ViewModel.CityQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -844,7 +852,7 @@
                             <TextBlock Text="{x:Bind ViewModel.CityHint, Mode=OneWay}" TextWrapping="Wrap"
                                        Visibility="{x:Bind ViewModel.CityHint, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
                                        Style="{StaticResource CaptionTextBlockStyle}" />
-                            <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}">查询将发送城市名。应用地点后，显示期间约每 30 分钟按城市坐标更新。天气来自 <Hyperlink NavigateUri="https://open-meteo.com/">Open-Meteo</Hyperlink>，地名来自 <Hyperlink NavigateUri="https://www.geonames.org/">GeoNames</Hyperlink>（<Hyperlink NavigateUri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Hyperlink>）。</TextBlock>
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}">查询将发送城市名。刷新或预览天气会发送城市坐标，应用后显示期间约每 30 分钟更新。天气来自 <Hyperlink NavigateUri="https://open-meteo.com/">Open-Meteo</Hyperlink>，地名来自 <Hyperlink NavigateUri="https://www.geonames.org/">GeoNames</Hyperlink>（<Hyperlink NavigateUri="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Hyperlink>）。</TextBlock>
                             <controls:WrapPanel HorizontalSpacing="16">
                                 <CheckBox Content="今日高低温" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowTemperatureRange, Mode=TwoWay}" />
                                 <CheckBox Content="降水概率" MinWidth="0" IsChecked="{x:Bind ViewModel.ShowRain, Mode=TwoWay}" />

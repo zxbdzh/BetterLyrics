@@ -27,6 +27,7 @@ internal sealed class HaloBoard(HaloClockHome home)
     internal HaloScene? Active { get; private set; }
     internal HaloRow? Row => Active is { } scene ? _layouts.Get(scene) : null;
     internal int? VisibleItem(int column) => Active is { } scene ? _players[(int)scene].VisibleItem(column) : null;
+    internal bool LivePreview { get; set; }
     internal (int Column, int Item)? PreviewItem { get; set; }
     internal int Target => Active is { } scene ? _targets[(int)scene] : -1;
     internal bool Pinned => Active is { } scene && Target >= 0 && _players[(int)scene].Pinned(Target);
@@ -145,7 +146,7 @@ internal sealed class HaloBoard(HaloClockHome home)
         var time = HaloClockHome.Stamp(position);
         var duration = song?.DurationMs > 0 ? HaloClockHome.Stamp(song.DurationMs) : null;
         var desk = home.Desk;
-        int? count = _sample ? 3 : home.WaitingCount(now);
+        int? count = _sample && !LivePreview ? 3 : home.WaitingCount(now);
         string? Read(HaloItem item)
         {
             bool compact = item.Format == 1;
@@ -160,7 +161,7 @@ internal sealed class HaloBoard(HaloClockHome home)
                 HaloPart.Cpu when home.Computer is { } load => (compact ? "C" : "CPU ") + load.Cpu + "%",
                 HaloPart.Memory when home.Computer is { } load => (compact ? "M" : "内存 ") + load.Memory + "%",
                 HaloPart.Waiting when count > 0 || count == 0 && compact => $"待处理 {count}",
-                HaloPart.Phase when _sample && _sharePhase => "执行中",
+                HaloPart.Phase when _sample && !LivePreview && _sharePhase => "执行中",
                 HaloPart.Phase when _sharePhase => home.Phase(now),
                 HaloPart.Weather => desk.Weather, HaloPart.Event => desk.Event, HaloPart.Uptime => desk.Uptime,
                 HaloPart.Battery => compact ? desk.Battery?.Replace("电量 ", "") : desk.Battery,
@@ -168,7 +169,7 @@ internal sealed class HaloBoard(HaloClockHome home)
                 HaloPart.Phrase when _phrases.Length > 0 => _phrases[elapsed / 10000 % _phrases.Length],
                 >= HaloPart.Network and <= HaloPart.PeripheralBattery =>
                     desk.Meters?.FirstOrDefault(m => m.Meter == (HaloMeter)(item.Part - HaloPart.Network)).Page,
-                HaloPart.External when _sample => "构建 72%",
+                HaloPart.External when _sample => LivePreview ? null : "构建 72%",
                 HaloPart.External when item.Path != null => (_external ??= new()).Value(item.Path, now),
                 _ => null
             };

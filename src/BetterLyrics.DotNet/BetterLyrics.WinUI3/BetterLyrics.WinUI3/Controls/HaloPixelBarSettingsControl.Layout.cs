@@ -109,8 +109,8 @@ public sealed partial class HaloPixelBarSettingsControl
             ItemFormat.ItemsSource = formats;
             ItemFormat.SelectedIndex = formats.Length == 0 ? -1 : item.Format;
             ExternalSettings.Visibility = item.Part == HaloPart.External ? Visibility.Visible : Visibility.Collapsed;
-            BindingHint.Text = item.Path == null ? "未绑定 · 仅预览示例，音响会跳过"
-                : $"已绑定 {Path.GetFileName(item.Path)} · 预览仍用示例";
+            BindingHint.Text = item.Path == null ? "未绑定 · 音响会跳过此项"
+                : $"已绑定 {Path.GetFileName(item.Path)} · 预览不读取文件";
             ClearBinding.IsEnabled = item.Path != null;
             UndoEdit.IsEnabled = ViewModel.CanUndoLayout;
             UndoPreset.Content = ViewModel.UndoTrialLabel;
@@ -142,7 +142,7 @@ public sealed partial class HaloPixelBarSettingsControl
                 ? Visibility.Collapsed : Visibility.Visible;
             ItemSourceLink.Content = missing != null ? "去设置" : "数据来源";
             ItemHint.Text = !HaloLayout.Supports(item.Part, scene) ? "此场景无法使用，请替换选中项。"
-                : missing != null ? $"{missing}。预览为示例，音响会跳过。"
+                : missing != null ? $"{missing}。音响会跳过。"
                 : item.Part switch
                 {
                     HaloPart.Title or HaloPart.Artist or HaloPart.Phrase or HaloPart.Agenda or HaloPart.Event
@@ -152,8 +152,8 @@ public sealed partial class HaloPixelBarSettingsControl
                     HaloPart.Space => "此列只占位置。",
                     HaloPart.External => "只读本机 JSON。过期或带数字的读数放不下时跳过。",
                     HaloPart.Weather when group.Width < 6 => "建议至少 6 格。列宽不足时只显示能放下的天气状况或完整温度。",
-                    HaloPart.Weather => "预览为示例。天气和温度放不下时会分两页显示，未获取到天气时跳过。",
-                    >= HaloPart.Weather and <= HaloPart.PeripheralBattery => "预览为示例。没有实际读数时跳过此项。",
+                    HaloPart.Weather => "天气和温度放不下时会分两页显示，未获取到天气时跳过。",
+                    >= HaloPart.Weather and <= HaloPart.PeripheralBattery => "没有实际读数时跳过此项。",
                     _ => $"至少 {HaloLayout.Minimum(item)} 格。数值和单位整项显示。"
                 };
             _destinations = Enumerable.Range(0, columns.Length).Where(i => i != edit.Column &&
