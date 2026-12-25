@@ -34,7 +34,7 @@ export class PendingSessions {
   }
 }
 
-// 只有本次主动打开状态灯后才读取任务阶段，不看消息、标题、路径和进程参数。
+// 仅在用户授权后读取任务阶段，不看消息、标题、路径和进程参数。
 // 只返回一个最高优先级的状态；未知阶段一律不猜。
 export function signal(agents, terminals, machines, now, waiting) {
   if (waiting > 0) return 5;

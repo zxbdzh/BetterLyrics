@@ -121,7 +121,7 @@ public partial class HaloPixelBarSettingsControlViewModel
         SignalText = state switch
         {
             5 => "等待回答或批准 · 每分钟再亮一次", 4 => "异常", 3 => "执行中", 2 => "思考中", 1 => "完成",
-            0 => "暂无任务", _ => "请在新版提醒栏点击「本次共享任务阶段」。"
+            0 => "暂无任务", _ => "请在提醒栏选择本次或一直共享任务阶段。"
         };
         if (SignalMode > 1) SignalText = "示例 · " + SignalText;
         var values = HaloStrip.Signal(state, now - _signalStart);

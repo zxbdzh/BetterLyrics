@@ -44,6 +44,7 @@ public partial class AppUpdateService : ObservableObject, IAppUpdateService, IDi
     {
         if (Halo != null)
         {
+            _ = Task.Run(HaloPixelBar.HaloHerdr.UpdateInstalled);
             _appUIThreadProvider.Execute(() =>
             {
                 Halo.ReadUpgrade(Windows.ApplicationModel.Package.Current.InstalledLocation.Path);

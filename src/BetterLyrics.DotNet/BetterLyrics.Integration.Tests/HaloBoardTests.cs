@@ -179,6 +179,27 @@ public sealed class HaloBoardTests
     }
 
     [Fact]
+    public void PinnedWaitingPageRefreshesWithoutTurningOrReplayingAnAlert()
+    {
+        var home = new HaloClockHome();
+        var board = new HaloBoard(home);
+        var row = new HaloRow([new(12, [new(HaloPart.Waiting, 1), new(HaloPart.Time)], 5)]);
+        board.Configure(HaloProfile.Default with { Layouts = new(Day: row) });
+        board.StartFrame(true);
+        string At(int ms, int count, int latest)
+        {
+            home.UpdateWaiting(new(10000 + ms, count, latest), 10000 + ms, ms, true);
+            return board.Render(HaloScene.Day, Afternoon, ms, home.Notice(Afternoon, ms, true, 5000));
+        }
+        Assert.Equal("待处理 1", At(0, 1, 0));
+        board.Run(HaloClockAction.Pin);
+        Assert.Equal("待处理 2", At(5100, 2, 15100));
+        Assert.True(board.Pinned);
+        Assert.Null(home.Notice(Afternoon, 5200, true, 5000));
+        Assert.Equal("待处理 0", At(5300, 0, 0));
+    }
+
+    [Fact]
     public void OnlyTheControllerPageRejectsPinAndRestartsRotationOnManualAdvance()
     {
         var home = new HaloClockHome { Computer = (18, 62) };

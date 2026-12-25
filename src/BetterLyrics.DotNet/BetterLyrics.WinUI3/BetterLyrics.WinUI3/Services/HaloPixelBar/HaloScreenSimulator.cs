@@ -187,8 +187,8 @@ internal sealed class HaloScreenSimulator : IDisposable
     {
         // 每次都用模拟器自己的新等待，不读取或消费服务中的事件。
         Home.SetPending(0, 0);
-        Home.SetPending(2, NoticeExample == 3 ? 4000 : 8000);
-        var gap = NoticeExample switch { 1 => 3000, 2 => 4750, 4 => 6000, _ => 5000 };
+        Home.SetPending(2, NoticeExample == 3 ? 1500 : 8000);
+        var gap = NoticeExample switch { 1 => 3000, 2 => 1750, 4 => 6000, _ => 5000 };
         return Home.Notice(local, 0, true, gap) ?? HaloClockHome.Progress(local, 17000, DemoDurationMs);
     }
 

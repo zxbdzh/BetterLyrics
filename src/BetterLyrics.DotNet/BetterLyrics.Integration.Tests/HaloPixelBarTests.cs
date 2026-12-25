@@ -1172,6 +1172,22 @@ public class HaloPixelBarTests
     }
 
     [Fact]
+    public void HerdrDoesNotInstallOnUpgradeOrTouchAnExtraFile()
+    {
+        using var folder = new HerdrTestFolder();
+        var home = folder.Root;
+        var mods = home.CreateSubdirectory("mods");
+        Assert.Empty(HaloHerdr.Upgrade(home.FullName));
+        Assert.Empty(mods.EnumerateDirectories());
+        Assert.True(HaloHerdr.Install(home.FullName));
+        Assert.Empty(HaloHerdr.Upgrade(home.FullName));
+        var extra = Path.Combine(Assert.Single(mods.EnumerateDirectories()).FullName, "personal.txt");
+        File.WriteAllText(extra, "keep");
+        Assert.Contains("保留", HaloHerdr.Upgrade(home.FullName));
+        Assert.Equal("keep", File.ReadAllText(extra));
+    }
+
+    [Fact]
     public void HerdrInstallsOnlyInAnExistingHomeAndNeverReplacesUserFiles()
     {
         using var folder = new HerdrTestFolder();
@@ -1186,6 +1202,7 @@ public class HaloPixelBarTests
         Assert.Contains("betterlyrics-halo.json", File.ReadAllText(main));
         File.WriteAllText(main, "user changes");
         Assert.False(HaloHerdr.Install(temp.FullName));
+        Assert.Contains("保留", HaloHerdr.Upgrade(temp.FullName));
         Assert.Equal("user changes", File.ReadAllText(main));
         Assert.Equal(["data", "mods"], temp.GetDirectories().Select(d => d.Name).Order());
     }
@@ -1215,7 +1232,7 @@ public class HaloPixelBarTests
     {
         using var folder = new HerdrTestFolder();
         var path = Path.Combine(folder.Root.FullName, "snapshot");
-        var feed = new HaloHerdrFeed(path);
+        using var feed = new HaloHerdrFeed(path);
         var settings = new HaloPixelBarSettings();
         using var live = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Herdr, 0);
         using var sample = new HaloScreenSimulator(settings, settings.ClockHome, [], HaloPreviewScene.Reminder, 0);
@@ -1243,13 +1260,35 @@ public class HaloPixelBarTests
         live.UpdateHerdr(snapshot, 18000);
         Assert.Equal("21:08", live.Render(Daytime, 200).Text);
         File.WriteAllText(path, """{"version":1,"at":19000,"count":1,"latest":18900}""");
-        Assert.Same(snapshot, feed.Poll(999));
-        live.UpdateHerdr(await ReadAsync(1000, 1), 19000);
+        // 时间停在下一次轮询之前，依靠文件变更通知更新。
+        live.UpdateHerdr(await ReadAsync(999, 1), 19000);
         Assert.Equal("21:08  待处理 1", live.Render(Daytime, 1000).Text);
         File.Delete(path);
         live.UpdateHerdr(await ReadAsync(2000, null), 20000);
         Assert.Equal("21:08", live.Render(Daytime, 2000).Text);
         Assert.Null(live.LiveCount);
+    }
+
+    [Fact]
+    public void HerdrUsesCurrentCountForTheRemainingGapWithoutRestartingTheNotice()
+    {
+        var home = new HaloClockHome();
+        string? Step(int ms, int count, long latest, int available)
+        {
+            long utc = 10000 + ms;
+            home.UpdateWaiting(new(utc, count, latest), utc, ms, true);
+            return home.Notice(Daytime, ms, true, available);
+        }
+
+        Assert.Null(Step(0, 0, 0, 5000));
+        Assert.Null(Step(100, 3, 10090, 1999));
+        Assert.Equal("21:08  待处理 2", Step(200, 2, 10060, 3000));
+        Assert.Equal("21:08  待处理 3", Step(1000, 3, 10950, 2200));
+        Assert.Equal("21:08  待处理 3", Step(3199, 3, 10950, 1));
+        Assert.Null(Step(3200, 3, 10950, 9000));
+        Assert.Null(Step(3400, 0, 0, 9000));
+        home.ResetWaiting();
+        Assert.Null(Step(4000, 4, 13900, 5000));
     }
 
     [Fact]
@@ -1272,7 +1311,7 @@ public class HaloPixelBarTests
         Assert.Equal("21:08  待处理 2", Check(10000, current));
         Assert.Null(Check(15000, current with { At = 15000 }));
         Assert.Equal("21:08  待处理 2", Check(16000, current with { At = 16000, Latest = 15500 }));
-        Assert.Null(Check(16100, current with { At = 16100, Count = 1 }));
+        Assert.Equal("21:08  待处理 1", Check(16100, current with { At = 16100, Count = 1 }));
         Assert.Null(Check(16200, null));
         Assert.Null(Check(16300, current with { At = 16300, Latest = 15500 }));
         Assert.Null(Check(16400, current with { At = 16400, Latest = 16350 }, false));
@@ -1296,7 +1335,7 @@ public class HaloPixelBarTests
     }
 
     [Fact]
-    public async Task HerdrWaitsForAFullGapAndYieldsToCountdownLockAndWithdrawal()
+    public async Task HerdrUsesShortGapsAndYieldsToCountdownLockAndWithdrawal()
     {
         using var device = new RecordingDevice();
         var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
@@ -1328,7 +1367,7 @@ public class HaloPixelBarTests
         Step(4000, 13400);
         Assert.Equal("21:08  00:04", DecodeText(device.Packets.Last()));
         Step(4200, 14100);
-        Assert.Equal("21:08  00:04", DecodeText(device.Packets.Last()));
+        Assert.Equal("21:08  待处理 1", DecodeText(device.Packets.Last()));
         Step(9000, 14100);
         Assert.Equal("3", DecodeText(device.Packets.Last()));
         Step(12000, 14100);
@@ -1339,11 +1378,11 @@ public class HaloPixelBarTests
     }
 
     [Fact]
-    public void HomeOnlyShowsValidCountsOnceInAFullGap()
+    public void HomeOnlyShowsValidCountsOnceInAnAvailableGap()
     {
         var home = new HaloClockHome();
         home.SetPending(2, 20000);
-        Assert.Null(home.Notice(Daytime, 100, true, 4999));
+        Assert.Null(home.Notice(Daytime, 100, true, 1999));
         Assert.Equal("21:08  待处理 2", home.Notice(Daytime, 1000, true, 5000));
         home.SetPending(2, 30000);
         Assert.Null(home.Notice(Daytime, 6000, true, 12000));
@@ -1351,7 +1390,8 @@ public class HaloPixelBarTests
         Assert.Null(home.Notice(Daytime, 7000, false, 6000));
         Assert.Null(home.Notice(Daytime, 8000, true, 6000));
         home.SetPending(1, 13000);
-        Assert.Null(home.Notice(Daytime, 8100, true, 10000));
+        Assert.Equal("21:08  待处理 1", home.Notice(Daytime, 8100, true, 10000));
+        Assert.Null(home.Notice(Daytime, 13000, true, 10000));
     }
 
     [Fact]
@@ -1438,8 +1478,10 @@ public class HaloPixelBarTests
             "夜航  00:03", "清晨  02:15"], device.Packets.Where(IsTextPacket).Select(DecodeText));
     }
 
-    [Fact]
-    public async Task HomeYieldsToCountdownAndLyricsAndOnlyHoldsActualLyrics()
+    [Theory]
+    [InlineData(8000, "21:08  待处理 1", "21:08  周五 12/20")]
+    [InlineData(9001, "21:08  00:09", "21:08  周五 12/20    待处理 1")]
+    public async Task HomeYieldsToCountdownAndLyricsAndOnlyHoldsActualLyrics(int at, string gap, string paused)
     {
         using var device = new RecordingDevice();
         var settings = new HaloPixelBarSettings { ClockHome = new() { Enabled = true } };
@@ -1453,15 +1495,16 @@ public class HaloPixelBarTests
         foreach (var ms in new[] { 0, 2100, 2500, 5500 }) display.Update(ms, ms, true, localTime: Daytime);
         await device.WaitForTextAsync("出发");
         display.Home.SetPending(1, 50000);
-        display.Update(8000, 8000, true, localTime: Daytime);
+        // 距离倒数只剩 1999 毫秒时，留到暂停回钟再提示。已在间奏提示的不能重播。
+        display.Update(at, at, true, localTime: Daytime);
         display.Update(11000, 11000, true, localTime: Daytime);
         display.Update(14000, 14000, true, localTime: Daytime);
         await device.WaitForTextAsync("靠岸");
         display.Update(14500, 14500, false, localTime: Daytime);
         display.Update(14500, 24499, false, localTime: Daytime);
-        Assert.Equal(["夜航", "3", "出发", "21:08  00:08", "3", "靠岸"], device.Packets.Where(IsTextPacket).Select(DecodeText));
+        Assert.Equal(["夜航", "3", "出发", gap, "3", "靠岸"], device.Packets.Where(IsTextPacket).Select(DecodeText));
         display.Update(14500, 24500, false, localTime: Daytime);
-        Assert.Equal("21:08  周五 12/20    待处理 1", DecodeText(device.Packets.Last()));
+        Assert.Equal(paused, DecodeText(device.Packets.Last()));
         display.Update(14500, 24600, false, locked: true);
         Assert.Equal(Protocol.BuildUIModelPacket(Protocol.UIModel.Clock), device.Packets.Last());
         display.Update(14500, 24700, false, localTime: Daytime);
@@ -1840,9 +1883,11 @@ public class HaloPixelBarTests
     }
 
     [Theory]
-    [InlineData(7999, false)]
-    [InlineData(8000, true)]
-    public void BoardOnlyBorrowsTheDesignatedColumnWhenFiveSecondsFitBeforeCountdown(int gap, bool notify)
+    [InlineData(6000, 4001, false)]
+    [InlineData(6000, 4000, true)]
+    [InlineData(6000, 3000, true)]
+    [InlineData(8000, 3000, true)]
+    public void BoardBorrowsTheDesignatedColumnWhenTwoSecondsFitBeforeCountdown(int gap, int start, bool notify)
     {
         using var device = new RecordingDevice();
         var settings = new HaloPixelBarSettings { ShowCountdown = true, ClockHome = new() { Enabled = false } };
@@ -1858,10 +1903,11 @@ public class HaloPixelBarTests
         display.Home.Computer = (9, 62);
         display.Home.UpdateWaiting(new(10000, 3, 9500), 10000, 0, true);
         display.Home.UpdateWaiting(new(13000, 4, 12900), 13000, 3000, true);
-        display.Update(3000, 3000, true, localTime: Daytime);
-        Assert.Equal("00:03    " + (notify ? "待处理 4" : "CPU 9%"), DecodeText(device.Packets.Last()));
-        display.Update(4000, 4000, true, localTime: Daytime);
-        Assert.StartsWith("00:04    ", DecodeText(device.Packets.Last()));
+        display.Update(start, start, true, localTime: Daytime);
+        var before = $"00:0{start / 1000}    ";
+        Assert.Equal(before + (notify ? "待处理 4" : "CPU 9%"), DecodeText(device.Packets.Last()));
+        display.Update(start + 500, start + 500, true, localTime: Daytime);
+        Assert.StartsWith(before, DecodeText(device.Packets.Last()));
         display.Update(gap, gap, true, localTime: Daytime);
         Assert.Equal("3", DecodeText(device.Packets.Last()));
         display.Update(gap + 3000, gap + 3000, true, localTime: Daytime);

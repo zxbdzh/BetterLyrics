@@ -212,7 +212,7 @@ public class HaloDeskTests
 
     [Theory]
     [InlineData(0, "正在显示")]
-    [InlineData(1, "还差 2 秒")]
+    [InlineData(1, "正在显示")]
     [InlineData(2, "还差 0.25 秒")]
     [InlineData(3, "即将失效")]
     [InlineData(4, "正在显示")]
@@ -221,7 +221,7 @@ public class HaloDeskTests
         using var screen = new HaloScreenSimulator(new(), new(), [], HaloPreviewScene.Reminder, 0) { NoticeExample = sample };
         var text = screen.Render(Today, 0).Text;
         Assert.Contains(reason, screen.Home.NoticeReason);
-        Assert.Equal(sample is 0 or 4, text.Contains("待处理"));
+        Assert.Equal(sample is 0 or 1 or 4, text.Contains("待处理"));
     }
 
     [Fact]

@@ -33,6 +33,7 @@ internal sealed class HaloClockHome
     {
         _noticeUntil = 0;
         _newNotice = false;
+        _waitingFor = 0;
     }
 
     internal void InterruptNotice() => _noticeUntil = 0;
@@ -347,7 +348,7 @@ internal sealed class HaloClockHome
         _liveUntil = _live == null ? 0 : now + _live.Lifetime - (utc - _live.At);
         if (!enabled) _seenThrough = 0;
         else if (_seenThrough == 0) _seenThrough = utc;
-        if (!enabled || snapshot is not { } value || !value.Fresh(utc) || value.Latest == 0)
+        if (!enabled || snapshot is not { } value || !value.Fresh(utc) || value.Count == 0)
         {
             SetPending(0, 0);
             NoticeReason = !enabled ? "此时段未启用提醒" : snapshot?.Fresh(utc) == true ? "暂无新提醒" : "提醒栏未连接或已过期";
@@ -356,10 +357,12 @@ internal sealed class HaloClockHome
 
         if (value.Latest > _seenThrough)
         {
-            _seenThrough = _waitingFor = value.Latest;
-            _newNotice = true;
+            _seenThrough = value.Latest;
+            _waitingFor = value.Latest;
+            // 新事件合并到正在显示的总数，不重新计时。最新一条先处理时，保留其余数量。
+            _newNotice = now >= _noticeUntil;
         }
-        else if (_waitingFor != value.Latest)
+        else if (_waitingFor == 0)
         {
             NoticeReason = "无新增等待，不补播旧提醒";
             // 最近一条已撤回，不能把剩余的旧等待当成新提醒。
@@ -394,7 +397,7 @@ internal sealed class HaloClockHome
 
     internal void PrioritizePlayback()
     {
-        if (_newNotice) NoticeReason = "唱词、曲名或开唱倒数优先 · 等待完整空档";
+        if (_newNotice) NoticeReason = "唱词、曲名或开唱倒数优先 · 等待至少 2 秒空档";
     }
 
     public string? Notice(DateTime local, long now, bool allowed, double availableMs)
@@ -406,16 +409,16 @@ internal sealed class HaloClockHome
             SetPending(0, 0);
         }
         if (_pending <= 0) return null;
-        if (_newNotice && availableMs >= 5000 && _expires - now >= 5000)
+        if (_newNotice && availableMs >= 2000 && _expires - now >= 2000)
         {
             _newNotice = false;
-            _noticeUntil = now + 5000;
+            _noticeUntil = now + (long)Math.Min(5000, Math.Min(availableMs, _expires - now));
         }
         if (availableMs < _noticeUntil - now) InterruptNotice();
         var showing = now < _noticeUntil;
         NoticeReason = showing ? "正在显示 · 本次只提醒一次" : !_newNotice ? "本次已提醒，不再重播"
-            : availableMs < 5000 ? $"空档剩 {Math.Max(0, availableMs) / 1000:0.###} 秒 · 还差 {(5000 - Math.Max(0, availableMs)) / 1000:0.###} 秒"
-            : "数据即将失效 · 有效时间不足 5 秒";
+            : availableMs < 2000 ? $"空档剩 {Math.Max(0, availableMs) / 1000:0.###} 秒 · 还差 {(2000 - Math.Max(0, availableMs)) / 1000:0.###} 秒"
+            : "数据即将失效 · 有效时间不足 2 秒";
         return showing ? Reminder(local, _pending) : null;
     }
 

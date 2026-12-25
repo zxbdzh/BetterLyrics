@@ -601,13 +601,18 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         // 唱词期间新事件可以等到下个空档。常驻组件不依赖提醒开关，内置钟本身不叠字。
         bool reminders = allowed && period.Reminders && (clock.Enabled || _isPlaying && Settings.ScreenFollowPlayback);
         if (reminders || scene is { } visible && board.ReadsHerdr(visible)) _herdr ??= new HaloHerdrFeed();
-        else _herdr = null;
+        else StopHerdr();
         home.UpdateWaiting(_herdr?.Poll(now), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), now, reminders);
         _display.Update(positionMs, now, _isPlaying, force, rewind, local, _locked);
         TrackScreen();
         UpdateContinuousLight(now);
     }
 
+    private void StopHerdr()
+    {
+        _herdr?.Dispose();
+        _herdr = null;
+    }
     private void Execute(Action action)
     {
         lock (_sync)
@@ -625,7 +630,7 @@ public sealed partial class HaloPixelBarService : ObservableRecipient, IDisposab
         _syncTimer = null;
         _reconnectTimer?.Dispose();
         _reconnectTimer = null;
-        _herdr = null;
+        StopHerdr();
         _display = null;
         _engine?.Dispose();
         _engine = null;

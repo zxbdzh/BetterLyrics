@@ -284,7 +284,7 @@ public sealed partial class HaloPixelBarService
         _engine?.Dispose();
         _engine = null;
         _display = null;
-        _herdr = null;
+        StopHerdr();
         Settings.Enable = false;
         ResetLight();
         var opened = _device.Open(_profiles.Enabled, _profiles.Target, _profiles.AmbiguousKeys);
@@ -374,7 +374,7 @@ public sealed partial class HaloPixelBarService
         TrackScreen();
         _display = null;
         _engine = null;
-        _herdr = null;
+        StopHerdr();
     }
 
     internal string? ScreenDetail => _trayPaused ? "请在托盘的花再音响菜单中恢复联动。" : NeedsTargetConfirmation

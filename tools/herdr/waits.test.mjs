@@ -54,6 +54,8 @@ test("startup and machine reconnection establish a baseline without announcing o
 test("a hidden view rechecks waits before renewal, retries failed writes and revokes on close", async t => {
   const { registerHooks } = await import("node:module");
   const file = "/fixture/data/betterlyrics-halo.json";
+  const consent = "/fixture/data/betterlyrics-halo-phase.txt";
+  let preference = null;
   let events = [], stored = null, failOnce = false, tick, worker;
   const cx = {
     timer: { every(ms, callback) { assert.equal(ms, 2000); tick = callback; } },
@@ -64,8 +66,9 @@ test("a hidden view rechecks waits before renewal, retries failed writes and rev
     View: class {}, div() { throw Error("unexpected render"); }, theme: () => ({}),
     appHome: () => "/fixture", checking: () => false, machines: () => [local],
     agents: () => events, terminals: () => events,
-    async readTextFile(path) { assert.equal(path, file); return stored; },
+    async readTextFile(path) { if (path === consent) return preference; assert.equal(path, file); return stored; },
     async writeTextFile(path, text, expected) {
+      if (path === consent) { assert.equal(expected, preference); preference = text; return; }
       assert.equal(path, file);
       assert.equal(expected, stored);
       if (failOnce) { failOnce = false; throw Error("temporary write failure"); }
@@ -84,6 +87,7 @@ test("a hidden view rechecks waits before renewal, retries failed writes and rev
   const { default: Reminders } = await import("./betterlyrics-halo/main.js");
   const view = new Reminders();
   view.init(null, cx);
+  await worker;
   async function sample() {
     tick(cx);
     await worker;
@@ -102,6 +106,36 @@ test("a hidden view rechecks waits before renewal, retries failed writes and rev
   assert.equal((await sample()).count, 0);
   await view.close();
   assert.deepEqual(await sample(), {});
+  const open = async () => {
+    const instance = new Reminders();
+    instance.init(null, cx);
+    await worker;
+    await sample();
+    return instance;
+  };
+  const once = await open();
+  once.share("once", cx);
+  await worker;
+  assert.equal((await sample()).signal, 0);
+  assert.equal(preference, null);
+  await once.close();
+  const remember = await open();
+  assert.equal((await sample()).version, 1);
+  remember.share("always", cx);
+  await worker;
+  assert.equal((await sample()).version, 2);
+  assert.equal(preference, "always");
+  await remember.close();
+  const revoke = await open();
+  assert.equal((await sample()).signal, 0);
+  revoke.share("off", cx);
+  await worker;
+  assert.equal((await sample()).version, 1);
+  assert.equal(preference, "off");
+  await revoke.close();
+  const reopened = await open();
+  assert.equal((await sample()).version, 1);
+  await reopened.close();
 });
 
 test("optional signal prioritizes only explicit live reports and expires done", () => {

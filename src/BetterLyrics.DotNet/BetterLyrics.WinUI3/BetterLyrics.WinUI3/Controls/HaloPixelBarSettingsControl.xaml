@@ -1102,8 +1102,8 @@
                                                   SelectedIndex="{x:Bind ViewModel.NoticeExample, Mode=TwoWay}">
                                             <ComboBoxItem Content="8 秒 · 预留倒数" />
                                             <ComboBoxItem Content="6 秒 · 预留倒数" />
-                                            <ComboBoxItem Content="8 秒 · 晚 0.25 秒" />
-                                            <ComboBoxItem Content="8 秒 · 已过去 4 秒的数据" />
+                                            <ComboBoxItem Content="5 秒 · 晚 0.25 秒" />
+                                            <ComboBoxItem Content="8 秒 · 数据只剩 1.5 秒有效" />
                                             <ComboBoxItem Content="6 秒 · 关闭倒数" />
                                         </ComboBox>
                                         <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind ViewModel.ShowRotation, Mode=OneWay}">
